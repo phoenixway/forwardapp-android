@@ -21,21 +21,24 @@ also keeps its usual downloadable artifact.
 
 ## Versioning and updates
 
-- Publishing uses the Android build workflow run number as the APK
-  `versionCode`. It must exceed the base Gradle version code. The release tag
-  matches the APK's `versionName`, for example `4.0.0.591-exp`.
+- Gradle computes the APK version code on both PCs and CI as the number of
+  whole seconds since 2025-01-01 00:00:00 UTC. An experimental APK has version
+  name `4.0.0.<code>-exp`. Its release tag matches this name. Gradle requires
+  the new code to exceed 592, the last published workflow-based code.
+- Local numbering uses the computer clock and works offline. With the SDK,
+  Gradle distribution and dependencies cached, run
+  `./gradlew --offline :app:assembleExpRelease` with the existing release signing
+  configuration to build an update. Builds in the same second share a code.
+  A clock set ahead of real time can delay later updates.
+- For repeatable builds, pass `-PbuildEpochSeconds=<Unix timestamp in seconds>`.
+  GitHub publication sets it to the workflow run creation time, so a retry keeps
+  its original code. An explicit `-PdistributionVersionCode=<number>` takes
+  precedence over both clocks.
 - The package ID and release signing configuration match the existing signed
   `exp:release` build. A device already using that build can update in place
   when the signing certificate matches and the release has a higher version code.
 - Publication verifies the APK signature and uploads the APK to a draft release
   before making it public. A retry can finish an interrupted draft. Older runs
   that finish late do not replace or supersede a newer published build.
-- Once you install from this channel, use it for subsequent updates. Standard
-  builds use the base version code and Android treats a lower version code as a
-  downgrade.
-- Local Gradle builds do not allocate a build number. To set one explicitly,
-  pass `-PdistributionVersionCode=<number>`. A local APK that uses a higher
-  code than the published APK will need a future CI build with a higher code
-  for Obtainium to offer an update.
 
 [Obtainium GitHub source documentation](https://wiki.obtainium.imranr.dev/sources/#github)

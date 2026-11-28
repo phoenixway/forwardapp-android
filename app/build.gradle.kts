@@ -1,4 +1,5 @@
 import org.gradle.api.tasks.testing.Test
+import java.time.Instant
 import java.util.Properties
 
 plugins {
@@ -26,7 +27,20 @@ val abiFilterOverride =
         ?.map(String::trim)
         ?.filter(String::isNotBlank)
         ?.distinct()
-val distributionVersionCode = providers.gradleProperty("distributionVersionCode").map { it.toInt() }.orNull
+
+abstract class BuildClock : ValueSource<Long, ValueSourceParameters.None> {
+    override fun obtain(): Long = Instant.now().epochSecond
+}
+
+val buildEpochSeconds = providers.gradleProperty("buildEpochSeconds").map { it.toLong() }
+    .orElse(providers.of(BuildClock::class) {})
+val distributionVersionCode = providers.gradleProperty("distributionVersionCode").map { it.toLong() }
+    .orElse(buildEpochSeconds.map { it - Instant.parse("2025-01-01T00:00:00Z").epochSecond })
+    .get()
+val lastWorkflowVersionCode = 592L
+require(distributionVersionCode in (lastWorkflowVersionCode + 1)..2_100_000_000L) {
+    "Build version code $distributionVersionCode must exceed $lastWorkflowVersionCode and fit the Android versionCode range."
+}
 
 if (signingPropsFile.exists()) {
     signingPropsFile.inputStream().use { signingProps.load(it) }
@@ -56,14 +70,8 @@ android {
         applicationId = "com.romankozak.forwardappmobile"
         minSdk = 29
         targetSdk = 35
-        val baseVersionCode = 54
-        distributionVersionCode?.let {
-            require(it in (baseVersionCode + 1)..2_100_000_000) {
-                "distributionVersionCode must exceed the base versionCode and fit in the Android versionCode range"
-            }
-        }
-        versionCode = distributionVersionCode ?: baseVersionCode
-        versionName = "4.0.0" + (distributionVersionCode?.let { ".$it" } ?: "")
+        versionCode = distributionVersionCode.toInt()
+        versionName = "4.0.0.$distributionVersionCode"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions.unitTests.isIncludeAndroidResources = true
