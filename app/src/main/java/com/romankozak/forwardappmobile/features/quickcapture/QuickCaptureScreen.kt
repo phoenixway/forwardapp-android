@@ -58,7 +58,6 @@ internal fun QuickCaptureContent(
     LaunchedEffect(text) {
         if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
 
     fun insert(value: String) {
         val start = field.selection.min
@@ -72,6 +71,7 @@ internal fun QuickCaptureContent(
         onDismissRequest = { if (!saving) onClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        LaunchedEffect(Unit) { focus.requestFocus() }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
