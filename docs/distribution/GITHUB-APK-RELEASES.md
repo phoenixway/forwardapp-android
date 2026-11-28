@@ -23,7 +23,7 @@ also keeps its usual downloadable artifact.
 
 - Publishing uses the Android build workflow run number as the APK
   `versionCode`. It must exceed the base Gradle version code. The release tag
-  matches the APK's `versionName`, for example `1.20.0.590-exp`.
+  matches the APK's `versionName`, for example `4.0.0.591-exp`.
 - The package ID and release signing configuration match the existing signed
   `exp:release` build. A device already using that build can update in place
   when the signing certificate matches and the release has a higher version code.
@@ -33,5 +33,9 @@ also keeps its usual downloadable artifact.
 - Once you install from this channel, use it for subsequent updates. Standard
   builds use the base version code and Android treats a lower version code as a
   downgrade.
+- Local Gradle builds do not allocate a build number. To set one explicitly,
+  pass `-PdistributionVersionCode=<number>`. A local APK that uses a higher
+  code than the published APK will need a future CI build with a higher code
+  for Obtainium to offer an update.
 
 [Obtainium GitHub source documentation](https://wiki.obtainium.imranr.dev/sources/#github)

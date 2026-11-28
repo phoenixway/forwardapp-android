@@ -63,7 +63,7 @@ android {
             }
         }
         versionCode = distributionVersionCode ?: baseVersionCode
-        versionName = "1.20.0" + (distributionVersionCode?.let { ".$it" } ?: "")
+        versionName = "4.0.0" + (distributionVersionCode?.let { ".$it" } ?: "")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions.unitTests.isIncludeAndroidResources = true
