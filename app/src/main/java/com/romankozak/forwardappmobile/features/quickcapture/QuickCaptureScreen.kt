@@ -127,18 +127,20 @@ internal fun QuickCaptureContent(
                         Text("Inbox")
                     }
                     AssistChip(onClick = { showTag = true }, enabled = !saving, label = { Text("+ Тег") })
-                    TextButton(onClick = { clipboard.getText()?.text?.let { insert(it) } }, enabled = !saving) {
-                        Icon(Icons.Default.ContentPaste, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Вставити")
-                    }
-                    TextButton(
-                        onClick = { clipboard.setText(AnnotatedString(text)) },
-                        enabled = text.isNotEmpty(),
-                    ) {
-                        Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Копіювати")
+                    Row {
+                        TextButton(onClick = { clipboard.getText()?.text?.let { insert(it) } }, enabled = !saving) {
+                            Icon(Icons.Default.ContentPaste, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Вставити")
+                        }
+                        TextButton(
+                            onClick = { clipboard.setText(AnnotatedString(text)) },
+                            enabled = text.isNotEmpty(),
+                        ) {
+                            Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Копіювати")
+                        }
                     }
                 }
                 Button(
@@ -162,7 +164,7 @@ internal fun QuickCaptureContent(
                     TextButton(
                         enabled = tag.trim().trimStart('#').isNotBlank(),
                         onClick = {
-                            val normalized = tag.trim().trimStart('#').replace(Regex("\s+"), "-")
+                            val normalized = tag.trim().trimStart('#').replace(Regex("""\s+"""), "-")
                             insert(" #$normalized ")
                             tag = ""
                             showTag = false
