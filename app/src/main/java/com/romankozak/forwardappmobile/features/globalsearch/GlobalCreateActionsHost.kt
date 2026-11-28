@@ -12,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.romankozak.forwardappmobile.features.quickcapture.QuickCaptureScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
@@ -44,7 +46,9 @@ fun GlobalCreateActionsHost(
     request: GlobalCreateRequest? = null,
     onRequestConsumed: () -> Unit = {},
     semanticEntityCreationViewModel: SemanticEntityCreationViewModel = hiltViewModel(),
+    quickCaptureEnabled: Boolean = false,
 ) {
+    var showQuickCapture by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     var newContextName by remember { mutableStateOf("") }
     var showCreateContextDialog by remember { mutableStateOf(false) }
@@ -105,8 +109,15 @@ fun GlobalCreateActionsHost(
                 semanticEntityCreationViewModel.reset()
                 showSemanticEntityDialog = true
             },
+            onQuickCapture = if (quickCaptureEnabled) ({
+                onDismissCreateSheet()
+                showQuickCapture = true
+            }) else null,
             onDismiss = onDismissCreateSheet,
         )
+    }
+    if (showQuickCapture) {
+        QuickCaptureScreen(onClose = { showQuickCapture = false })
     }
     if (showDocumentCreateActionsDialog) {
         ConnectionsCreateActionsDialog(

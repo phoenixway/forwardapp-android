@@ -5,6 +5,17 @@ Source baseline: a4d01169e, intentionally dirty tree, 2026-10-26.
 Classification: SEMANTIC_NOT_HIERARCHY presentation only. No persisted/domain
 authority or Room change. Existing UI analysis is reference, not a new contract.
 
+## 2026-11-28 - Quick catch from global Add
+
+The main-screen Add sheet starts with Quick catch. It opens a full-screen
+text editor with the fixed system Inbox destination, hashtag insertion,
+system clipboard Paste and Copy, draft clearing, and Capture. Capture uses
+the existing InboxRepository canonical command adapter. A failed save retains
+the draft and allows retry. SavedStateHandle retains the draft across editor
+closing and Android saved-state restoration. The draft is local presentation
+state, independently of canonical WorkspaceInboxRecord content. Physical
+acceptance remains pending.
+
 ## 2026-11-12 - Strategic Arc month navigation
 
 The month chip below the Arc tabs contains Previous, month/year, and Next in one

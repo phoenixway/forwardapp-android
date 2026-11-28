@@ -447,6 +447,7 @@ fun MainScreenLayout(
 
         GlobalCreateActionsHost(
             showCreateSheet = showGlobalCreateSheet,
+            quickCaptureEnabled = true,
             onDismissCreateSheet = { showGlobalCreateSheet = false },
             onCreateContext = commandDeckViewModel::createContext,
             onCreateDocument = commandDeckViewModel::createAttachmentFromCommandDeck,
