@@ -10,7 +10,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,7 +52,6 @@ internal fun QuickCaptureContent(
     val clipboard = LocalClipboardManager.current
     val focus = remember { FocusRequester() }
     var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
-    var showMenu by remember { mutableStateOf(false) }
     var showTag by remember { mutableStateOf(false) }
     var tag by remember { mutableStateOf("") }
     LaunchedEffect(text) {
@@ -79,18 +78,6 @@ internal fun QuickCaptureContent(
                         Icon(Icons.Default.Close, "Закрити")
                     }
                     Text("Швидке захоплення", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    Box {
-                        IconButton(onClick = { showMenu = true }, enabled = !saving) {
-                            Icon(Icons.Default.MoreVert, "Дії з чернеткою")
-                        }
-                        DropdownMenu(showMenu, { showMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Очистити чернетку") },
-                                onClick = { showMenu = false; onEdit("") },
-                                enabled = text.isNotEmpty(),
-                            )
-                        }
-                    }
                 }
                 Text(
                     message ?: "Чернетка",
@@ -140,6 +127,19 @@ internal fun QuickCaptureContent(
                             Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Копіювати")
+                        }
+                    }
+                    if (text.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                field = TextFieldValue("")
+                                onEdit("")
+                            },
+                            enabled = !saving,
+                        ) {
+                            Icon(Icons.Default.DeleteOutline, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Очистити")
                         }
                     }
                 }
