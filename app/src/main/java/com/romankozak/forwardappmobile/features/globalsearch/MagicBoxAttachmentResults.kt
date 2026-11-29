@@ -6,6 +6,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Adjust
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Workspaces
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import com.romankozak.forwardappmobile.features.semantic.displayLabel
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -75,9 +82,8 @@ internal fun MagicBoxCombinedResultList(
 ) {
     LazyColumn(Modifier.fillMaxSize()) {
         if (entities.isNotEmpty()) {
-            item { Text("Сутності · ${entities.size}", Modifier.padding(12.dp), style = MaterialTheme.typography.titleSmall) }
             items(entities, key = { "canonical:${it.ref.entityClass}:${it.ref.id}" }) { entity ->
-                CanonicalEntityRow(entity, onClick = { onEntity(entity.ref) })
+                MagicBoxEntityResultRow(entity, onClick = { onEntity(entity.ref) })
             }
         }
         if (showAttachments) {
@@ -101,4 +107,39 @@ internal fun MagicBoxCombinedResultList(
             item { Text("Нічого не знайдено", Modifier.padding(24.dp)) }
         }
     }
+}
+
+
+@Composable
+private fun MagicBoxEntityResultRow(entity: CanonicalEntitySummary, onClick: () -> Unit) {
+    val icon = when (entity.ref.entityClass) {
+        CanonicalEntityClass.ORIENTATION -> Icons.Default.Adjust
+        CanonicalEntityClass.ASPECT -> Icons.Default.Layers
+        CanonicalEntityClass.WORKSPACE -> Icons.Default.Workspaces
+    }
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0f)),
+        headlineContent = {
+            Text(entity.title, style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = {
+            Text(entity.subtitle ?: entity.orientationKind?.displayLabel() ?: entity.ref.entityClass.displayLabel(),
+                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        leadingContent = {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .6f)) {
+                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        },
+        trailingContent = {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f))
+        },
+    )
+    HorizontalDivider(Modifier.padding(start = 68.dp, end = 12.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
 }

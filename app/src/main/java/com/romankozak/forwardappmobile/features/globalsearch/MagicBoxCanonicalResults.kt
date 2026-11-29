@@ -62,18 +62,31 @@ internal fun MagicBoxCanonicalResultContent(
         ?: MagicBoxResultType.All
     val attachmentsOnly = type == MagicBoxResultType.Attachments
     val showAttachments = attachmentsAvailable && (type == MagicBoxResultType.All || attachmentsOnly)
+    val entities = remember(state.results, type, orientationKind) {
+        state.results.filter { type.matches(it, orientationKind) }
+    }
+    val attachments = attachmentState.results.takeIf { attachmentState.input == input }.orEmpty()
+    val loading = (!attachmentsOnly && state.input != input) ||
+        (showAttachments && attachmentState.input != input)
+    val count = if (loading || (!attachmentsOnly && state.resolution.issue != null)) null
+        else entities.size + if (showAttachments) attachments.size else 0
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Результати", modifier = Modifier.padding(12.dp))
-            if (!hasCanonicalQueryOperators(input)) TextButton(onClick = onLegacyResults) { Text("Інші результати") }
-        }
+        MagicBoxResultTabs(
+            otherSelected = false,
+            onEntities = {},
+            onOther = onLegacyResults,
+            otherEnabled = !hasCanonicalQueryOperators(input),
+        )
         MagicBoxResultFilters(
             type = type,
             onTypeChange = { selectedType = it },
             orientationKind = orientationKind,
             onOrientationKindChange = { orientationKind = it },
             attachmentsAvailable = attachmentsAvailable,
+            resultCount = count,
         )
+        HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
         if (!attachmentsOnly && state.input != input) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         } else if (!attachmentsOnly && state.resolution.issue != null) {
@@ -84,13 +97,10 @@ internal fun MagicBoxCanonicalResultContent(
                 }
             }
         } else {
-            val entities = remember(state.results, type, orientationKind) {
-                state.results.filter { type.matches(it, orientationKind) }
-            }
             key(type, orientationKind) {
                 MagicBoxCombinedResultList(
                     entities = entities,
-                    attachments = attachmentState.results.takeIf { attachmentState.input == input }.orEmpty(),
+                    attachments = attachments,
                     onEntity = onEntity,
                     onAttachment = onAttachment,
                     showAttachments = showAttachments,

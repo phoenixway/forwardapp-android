@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.features.globalsearch
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertThat
@@ -110,4 +111,17 @@ class MagicBoxAttachmentResultsUiTest {
         ui.onNodeWithText("Treatment goal").assertIsDisplayed()
         ui.onNodeWithText("Treatment project").assertIsDisplayed()
     }
+
+    @Test fun resultTabsSwitchBothWays() {
+        ui.setContent {
+            MaterialTheme {
+                var other by remember { mutableStateOf(false) }
+                MagicBoxResultTabs(other, { other = false }, { other = true })
+            }
+        }
+        ui.onNodeWithText("Сутності").assertIsSelected()
+        ui.onNodeWithText("Інші результати").performClick().assertIsSelected()
+        ui.onNodeWithText("Сутності").performClick().assertIsSelected()
+    }
+
 }

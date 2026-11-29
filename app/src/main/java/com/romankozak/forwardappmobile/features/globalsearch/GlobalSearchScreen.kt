@@ -381,58 +381,67 @@ fun MagicBoxScreen(
                             }, attachmentsEnabled = GlobalSearchType.Attachments in selectedTypes)
                         } else when (currentMode) {
                             OmniboxMode.DataSearch -> {
-                                when {
-                                    uiState.isLoading -> {
-                                        DataSearchLoadingContent(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .graphicsLayer(scaleX = loadingScale, scaleY = loadingScale),
-                                        )
-                                    }
-                                    filteredResults.isEmpty() -> {
-                                        EmptyDataSearchContent(
-                                            args = EmptyDataSearchArgs(
-                                                query = uiState.query,
-                                                commandResults = uiState.hybridCommandResults,
-                                                selectedCommandIndex = selectedCommandIndex,
-                                                accentColor = modePalette.iconTint,
-                                                onCommandClick = viewModel::onCommandClick,
-                                                actions = EmptyDataSearchActions(
-                                                    onQuickCatch = viewModel::quickCatchCurrentQuery,
-                                                    onStartActivity = viewModel::startActivityFromCurrentQuery,
-                                                    onAddActivityEvent = viewModel::addActivityEventFromCurrentQuery,
-                                                    onCreateContext = {
-                                                        showCreateContextDialog = true
-                                                    },
-                                                    onCreateDocument = { showDocumentCreateActionsDialog = true },
-                                                    onRunBestCommand = viewModel::runBestCommandForCurrentQuery,
-                                                ),
-                                            ),
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    }
-                                    else -> {
-                                        SearchResultsContent(
-                                            args = SearchResultsContentArgs(
-                                                commandResults = visibleHybridCommandResults,
-                                                selectedCommandIndex = selectedCommandIndex.takeIf {
-                                                    selectionArea == OmniboxSelectionArea.Command
-                                                },
-                                                onCommandClick = viewModel::onCommandClick,
-                                                accentColor = modePalette.iconTint,
-                                                results = filteredResults,
-                                                query = uiState.query,
-                                                viewModel = viewModel,
-                                                obsidianVaultName = obsidianVaultName,
-                                                context = context,
-                                                listState = listState,
-                                                selectedResultUniqueId = selectedDataResultUniqueId,
-                                                navController = navController,
-                                            ),
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .graphicsLayer(alpha = resultsAlpha),
-                                        )
+                                Column(Modifier.fillMaxSize()) {
+                                    MagicBoxResultTabs(
+                                        otherSelected = true,
+                                        onEntities = { showLegacyResults = false },
+                                        onOther = {},
+                                    )
+                                    Box(Modifier.weight(1f)) {
+                                        when {
+                                            uiState.isLoading -> {
+                                                DataSearchLoadingContent(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .graphicsLayer(scaleX = loadingScale, scaleY = loadingScale),
+                                                )
+                                            }
+                                            filteredResults.isEmpty() -> {
+                                                EmptyDataSearchContent(
+                                                    args = EmptyDataSearchArgs(
+                                                        query = uiState.query,
+                                                        commandResults = uiState.hybridCommandResults,
+                                                        selectedCommandIndex = selectedCommandIndex,
+                                                        accentColor = modePalette.iconTint,
+                                                        onCommandClick = viewModel::onCommandClick,
+                                                        actions = EmptyDataSearchActions(
+                                                            onQuickCatch = viewModel::quickCatchCurrentQuery,
+                                                            onStartActivity = viewModel::startActivityFromCurrentQuery,
+                                                            onAddActivityEvent = viewModel::addActivityEventFromCurrentQuery,
+                                                            onCreateContext = {
+                                                                showCreateContextDialog = true
+                                                            },
+                                                            onCreateDocument = { showDocumentCreateActionsDialog = true },
+                                                            onRunBestCommand = viewModel::runBestCommandForCurrentQuery,
+                                                        ),
+                                                    ),
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                            else -> {
+                                                SearchResultsContent(
+                                                    args = SearchResultsContentArgs(
+                                                        commandResults = visibleHybridCommandResults,
+                                                        selectedCommandIndex = selectedCommandIndex.takeIf {
+                                                            selectionArea == OmniboxSelectionArea.Command
+                                                        },
+                                                        onCommandClick = viewModel::onCommandClick,
+                                                        accentColor = modePalette.iconTint,
+                                                        results = filteredResults,
+                                                        query = uiState.query,
+                                                        viewModel = viewModel,
+                                                        obsidianVaultName = obsidianVaultName,
+                                                        context = context,
+                                                        listState = listState,
+                                                        selectedResultUniqueId = selectedDataResultUniqueId,
+                                                        navController = navController,
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .graphicsLayer(alpha = resultsAlpha),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
