@@ -73,12 +73,11 @@ internal fun QuickCaptureContent(
         LaunchedEffect(Unit) { focus.requestFocus() }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose, enabled = !saving) {
-                        Icon(Icons.Default.Close, "Закрити")
-                    }
-                    Text("Швидке захоплення", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                }
+                Text(
+                    "Швидке захоплення",
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                )
                 Text(
                     message ?: "Чернетка",
                     Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
@@ -143,15 +142,29 @@ internal fun QuickCaptureContent(
                         }
                     }
                 }
-                Button(
-                    onClick = onCapture,
-                    enabled = text.isNotBlank() && !saving,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 52.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else Icon(Icons.Default.Check, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (saving) "Збереження…" else "Захопити")
+                    OutlinedIconButton(
+                        onClick = onClose,
+                        enabled = !saving,
+                        modifier = Modifier.size(52.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
+                    ) {
+                        Icon(Icons.Default.Close, "Закрити")
+                    }
+                    Button(
+                        onClick = onCapture,
+                        enabled = text.isNotBlank() && !saving,
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    ) {
+                        if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.Check, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (saving) "Збереження…" else "Захопити")
+                    }
                 }
             }
         }
