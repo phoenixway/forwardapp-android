@@ -5,6 +5,19 @@ Source baseline: a4d01169e, intentionally dirty tree, 2026-10-26.
 Classification: SEMANTIC_NOT_HIERARCHY presentation only. No persisted/domain
 authority or Room change. Existing UI analysis is reference, not a new contract.
 
+## 2026-11-30 - Quick Capture presentation refresh
+
+The full-screen editor has an informational 20 sp heading, 22/30 sp body text,
+and a single inset boundary combining system bars and IME. Bottom controls use
+48 dp clipboard targets, a tonal system-Inbox label, the existing tag insertion
+dialog, wrapped read-only hashtag chips, conditional Clear, and rounded
+Close/Capture buttons. Capture and clipboard commands retain their existing
+ownership. SavedStateHandle retains the session draft; there is no disk-backed
+draft-save acknowledgement, so the UI shows no persistent saved-draft claim.
+The existing destination remains system Inbox; selecting another context
+requires a separately scoped command/UI extension. Main states have Compose
+previews; physical keyboard/inset and theme acceptance remains pending.
+
 ## 2026-11-28 - Quick catch from global Add
 
 The main-screen Add sheet starts with Quick catch. It opens a full-screen
