@@ -1,5 +1,13 @@
 # Next
 
+## Local Wi-Fi merge timeout retry
+
+Run filtered app-prod `*WifiFullPeerExchangeTest` CI against the pushed fix,
+then retry two-phone exchange on updated APKs using verified peer IP:port.
+Local merge and backup preparation should be allowed to exceed 90 seconds.
+If another timeout occurs, copy the exact journal stage; receiving and sending
+still have network deadlines and require separate diagnosis.
+
 ## Personal day sync and recurring Realizes acceptance
 
 On two updated Android devices, open the same calendar date in the same named zone offline, then sync in both directions. Verify a recurring task with a theme and a recurring priority on the next matching day, including a one-day exclusion and a forward edit. Historical independently created plans require separate recovery. See [same-day merge](../sync/architecture/ANDROID-SAME-DAY-PLANNING-MERGE.md).

@@ -8,8 +8,12 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Test
 
 class WifiFullPeerExchangeTest {
@@ -62,6 +66,38 @@ class WifiFullPeerExchangeTest {
         val error = runCatching { exchangeFullSnapshotWithPeer(repository, peer) }.exceptionOrNull()
 
         assertThat(error?.message).contains("conflict")
+        coVerify(exactly = 0) { repository.pushFullBackupToPeer(any(), any(), any()) }
+    }
+
+    @Test fun `local merge and export may each exceed ninety seconds`() = runTest {
+        coEvery { repository.fetchFullBackupFromPeer(peer.address, peer.key) } returns Result.success("remote")
+        coEvery { repository.importBackupJsonString("remote", false, true) } coAnswers {
+            delay(120_000)
+            Result.success(1)
+        }
+        coEvery { repository.createFullBackupJsonString() } coAnswers {
+            delay(120_000)
+            "merged"
+        }
+        coEvery { repository.pushFullBackupToPeer(peer.address, peer.key, "merged") } returns Result.success(Unit)
+
+        exchangeFullSnapshotWithPeer(repository, peer)
+
+        coVerify(exactly = 1) { repository.pushFullBackupToPeer(peer.address, peer.key, "merged") }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun `caller can cancel a long local merge without sending data`() = runTest {
+        coEvery { repository.fetchFullBackupFromPeer(peer.address, peer.key) } returns Result.success("remote")
+        coEvery { repository.importBackupJsonString("remote", false, true) } coAnswers { awaitCancellation() }
+
+        val exchange = launch { exchangeFullSnapshotWithPeer(repository, peer) }
+        runCurrent()
+        coVerify(exactly = 1) { repository.importBackupJsonString("remote", false, true) }
+        exchange.cancelAndJoin()
+
+        assertThat(exchange.isCancelled).isTrue()
+        coVerify(exactly = 0) { repository.createFullBackupJsonString() }
         coVerify(exactly = 0) { repository.pushFullBackupToPeer(any(), any(), any()) }
     }
 }

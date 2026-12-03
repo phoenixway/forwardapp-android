@@ -21,11 +21,11 @@ internal suspend fun exchangeFullSnapshotWithPeer(
         repository.fetchFullBackupFromPeer(peer.address, peer.key).getOrThrow()
     }
     onStage("Злиття даних")
-    withTimeout(STAGE_TIMEOUT_MILLIS) {
-        repository.importBackupJsonString(remoteJson, restoreSettings = false, allowEmpty = true).getOrThrow()
-    }
+    // Local database work can outlast a network deadline on a large backup or slower phone.
+    // Keep caller cancellation, but do not abort a progressing merge/export after 90 seconds.
+    repository.importBackupJsonString(remoteJson, restoreSettings = false, allowEmpty = true).getOrThrow()
     onStage("Підготовка даних")
-    val localJson = withTimeout(STAGE_TIMEOUT_MILLIS) { repository.createFullBackupJsonString() }
+    val localJson = repository.createFullBackupJsonString()
     onStage("Надсилання даних")
     // The full-backup HTTP request owns the deadline through the peer's merge and response.
     repository.pushFullBackupToPeer(peer.address, peer.key, localJson).getOrThrow()

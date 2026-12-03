@@ -1,5 +1,15 @@
 # ForwardApp Project State
 
+## 2026-12-03 - Local Wi-Fi merge deadline correction (validation pending)
+
+After correcting a peer IP, two-phone acceptance reached local merge and
+reported a timeout. Full peer exchange imposed a 90-second coroutine deadline
+on local merge and backup preparation, independently of network timeouts.
+Those two local deadlines are removed; caller cancellation, failure propagation,
+exchange serialization and network deadlines remain. Regression tests cover
+merge/export each exceeding 90 seconds and cancellation without outbound push.
+The new tests have not run; focused CI and updated-APK acceptance remain pending.
+
 ## 2026-11-26 - Device sync control screen, second UI pass (device pending)
 
 The sync screen now separates local connection controls from the global auto
