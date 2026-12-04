@@ -91,7 +91,7 @@ The following directories contain subsystem documentation:
 - `architecture/`
 
 `sync/architecture/SYNC-DIAGNOSTICS.md`
-- `CURRENT` implementation; CI and device acceptance pending.
+- `CURRENT` implementation; focused CI verified, device acceptance pending.
 - Authenticated Android sync diagnostic report, local/remote file sharing,
   redaction boundary, bounded format and UI entry points.
 

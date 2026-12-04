@@ -1,6 +1,6 @@
 # ForwardApp Project State
 
-## 2026-12-04 - Wi-Fi sync diagnostic reports (validation pending)
+## 2026-12-04 - Wi-Fi sync diagnostic reports (focused CI verified; device pending)
 
 The device-sync journal now offers local JSON report sharing; each saved
 peer's menu can fetch its report over the existing authenticated Wi-Fi
@@ -9,7 +9,9 @@ New journal entries include timestamped stages and message-free stack/cause
 frames. Old entries remain readable. Reports exclude pairing keys, exception
 messages, raw logs and backup/database content. Diagnostics have their own
 bounded format and read-only FileProvider grant; no sync/backup/domain
-authority changes. Focused CI and physical two-phone acceptance remain pending.
+authority changes. App-prod compilation and focused diagnostics/journal tests
+passed GitHub Actions run `47294899265` on `b003360b9`; physical two-phone
+acceptance remains pending.
 Contract: `docs/sync/architecture/SYNC-DIAGNOSTICS.md`.
 
 ## 2026-12-03 - Local Wi-Fi merge deadline correction (validation pending)

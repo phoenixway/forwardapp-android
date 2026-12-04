@@ -2,8 +2,8 @@
 
 ## Sync diagnostic report acceptance
 
-Run app-prod `*SyncDiagnostics*Test,*WifiSyncEventJournalTest` on the pushed
-implementation. On updated APKs, share a local report offline; fetch another
+App-prod compilation and `*SyncDiagnostics*Test,*WifiSyncEventJournalTest`
+passed run `47294899265` on `b003360b9`. On updated APKs, share a local report offline; fetch another
 phone's report from its peer menu and share it, verifying remote metadata.
 Exercise wrong key, unreachable peer, older APK/404 and an empty journal.
 Confirm new failed sync entries include message-free stack frames and stage

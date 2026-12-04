@@ -1,6 +1,9 @@
 # Android sync diagnostics
 
-Status: CURRENT implementation; focused CI and physical acceptance pending.
+Status: CURRENT implementation; focused CI verified; physical acceptance pending.
+
+App-prod compilation and `*SyncDiagnostics*Test,*WifiSyncEventJournalTest` passed
+GitHub Actions run `47294899265` on source commit `b003360b9` (2026-12-04).
 
 The device-sync screen can share this phone's diagnostic report from the
 journal section. Each saved peer's action menu can fetch its report over
