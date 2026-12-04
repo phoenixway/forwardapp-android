@@ -13,7 +13,6 @@ import com.romankozak.forwardappmobile.sync.SyncRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
@@ -133,21 +132,17 @@ class WifiSyncManager(
         var firstError: String? = null
         peers.forEach { peer ->
             _autoSyncStatus.value = WifiAutoSyncStatus.Syncing(peer.name.ifBlank { peer.address }, peers.size)
-            val eventId = eventJournal.begin(peer, "Автоматично")
             try {
-                check(currentWifiIpv4Address(application) != null) { "Wi‑Fi недоступний" }
-                exchangeFullSnapshotWithPeer(syncRepository, peer) { eventJournal.stage(eventId, it) }
-                eventJournal.finish(eventId)
+                exchangeFullSnapshotWithJournal(syncRepository, peer, eventJournal, "Автоматично") {
+                    check(currentWifiIpv4Address(application) != null) { "Wi‑Fi недоступний" }
+                }
                 successful++
                 lastAutoSyncSuccessAt = System.currentTimeMillis()
             } catch (timeout: TimeoutCancellationException) {
-                eventJournal.finish(eventId, timeout)
                 if (firstError == null) firstError = "${peer.name.ifBlank { peer.address }}: перевищено час очікування"
             } catch (cancelled: CancellationException) {
-                withContext(NonCancellable) { eventJournal.finish(eventId, cancelled) }
                 throw cancelled
             } catch (error: Exception) {
-                eventJournal.finish(eventId, error)
                 Log.w(SYNC_LOG_TAG, "Auto sync with ${peer.address} failed: ${error.message}", error)
                 if (firstError == null) firstError = "${peer.name.ifBlank { peer.address }}: ${wifiSyncErrorMessage(error)}"
             }

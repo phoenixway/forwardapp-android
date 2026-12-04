@@ -42,3 +42,33 @@ Android sharing writes a uniquely named JSON file under private cache
 URI grant. Preparing a report removes cache files older than seven days;
 the OS may evict cache files earlier. Fetch errors remain visible in the sync
 screen and do not replace the local journal.
+
+## Outgoing exchange lifecycle
+
+The process-local full-exchange coordinator owns live `QUEUED` / `RUNNING`
+state, keyed by normalized peer address, for both manual and automatic calls.
+It serializes exchanges across peers. Concurrent calls for the same peer
+observe the existing result and do not create a second transfer or journal
+entry. Cancelling an observer does not cancel the owner; owner cancellation
+is reported to observers as an interrupted exchange without cancelling their
+own automatic scheduling loop.
+
+Only the owner records `queued` before acquiring the exchange mutex, then
+`running` on transfer admission. Success, failure and cancellation close the
+owner's journal entry, including cancellation while queued. Listener-side
+incoming import/export records remain distinct diagnostics, outside this
+outgoing coordinator. This is not a durable work queue.
+
+Before first read or write, the journal singleton reconciles unfinished
+`queued` / `running` records from its previous process lifetime to `cancelled`.
+Recovery runs once under a mutex before admitting new entries, so later
+collectors and requests cannot interrupt live entries from this process.
+Completed records are preserved. Recovery leaves the unknown finish timestamp
+unset and explains that completion time is unknown; it does not infer a sync
+result or resume data mutation.
+
+The peer card derives busy state from the live coordinator, not journal
+history. Manual sync remains visible and enabled between scheduled automatic
+rounds. It is disabled for that peer while queued or running, with the
+corresponding button label. The global auto-sync switch alone does not
+disable manual sync. Focused lifecycle CI and device acceptance are pending.

@@ -12,14 +12,12 @@ import com.romankozak.forwardappmobile.sync.SyncRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
@@ -31,7 +29,7 @@ data class DeviceSyncUiState(
     val localAddress: String? = null,
     val localPort: Int = 8080,
     val localKey: String = "",
-    val syncingPeerId: String? = null,
+    val exchangePhases: Map<String, WifiPeerExchangePhase> = emptyMap(),
     val message: String? = null,
     val preparingDiagnostics: Boolean = false,
     val diagnosticsPeerId: String? = null,
@@ -71,6 +69,7 @@ class DeviceSyncViewModel @Inject constructor(
         viewModelScope.launch { settings.wifiSyncPortFlow.collect { port -> _state.update { it.copy(localPort = port) } } }
         viewModelScope.launch { syncUseCase.syncUiState.collect { sync -> _state.update { it.copy(listenerStatus = sync.syncStatus) } } }
         viewModelScope.launch { journal.eventsFlow.collect { entries -> _events.value = entries } }
+        viewModelScope.launch { wifiPeerExchanges.states.collect { phases -> _state.update { it.copy(exchangePhases = phases) } } }
         refreshLocalAddress()
     }
 
@@ -174,24 +173,17 @@ class DeviceSyncViewModel @Inject constructor(
     }
 
     fun syncNow(peer: WifiAutoSyncPeer) = viewModelScope.launch {
-        if (_state.value.syncingPeerId != null) return@launch
-        _state.update { it.copy(syncingPeerId = peer.id, message = null) }
-        val eventId = journal.begin(peer, "Вручну")
+        if (wifiPeerExchanges.isBusy(peer.address)) return@launch
+        _state.update { it.copy(message = null) }
         try {
-            exchangeFullSnapshotWithPeer(syncRepository, peer) { journal.stage(eventId, it) }
-            journal.finish(eventId)
+            exchangeFullSnapshotWithJournal(syncRepository, peer, journal, "Вручну")
             _state.update { it.copy(message = "${peer.name}: синхронізовано") }
         } catch (error: TimeoutCancellationException) {
-            journal.finish(eventId, error)
             _state.update { it.copy(message = "Час очікування вичерпано. Перевірте Wi‑Fi, адресу й приймання на іншому пристрої.") }
         } catch (error: CancellationException) {
-            withContext(NonCancellable) { journal.finish(eventId, error) }
             throw error
         } catch (error: Exception) {
-            journal.finish(eventId, error)
             _state.update { it.copy(message = wifiSyncErrorMessage(error)) }
-        } finally {
-            _state.update { it.copy(syncingPeerId = null) }
         }
     }
 }

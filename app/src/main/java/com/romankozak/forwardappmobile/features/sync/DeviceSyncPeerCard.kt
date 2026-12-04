@@ -49,7 +49,7 @@ import java.util.Locale
 internal fun DeviceSyncPeerCard(
     peer: WifiAutoSyncPeer,
     globalAutoSyncEnabled: Boolean,
-    syncing: Boolean,
+    phase: WifiPeerExchangePhase?,
     latestEvent: WifiSyncEvent?,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
@@ -61,9 +61,16 @@ internal fun DeviceSyncPeerCard(
     shape: Shape = RoundedCornerShape(0.dp),
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val outcome = if (syncing) "running" else latestEvent?.outcome ?: "idle"
-    val statusText = if (latestEvent == null && !syncing) "Ще не синхронізовано"
-        else if (syncing) "Синхронізація триває" else syncEventTitle(latestEvent!!)
+    val outcome = when (phase) {
+        WifiPeerExchangePhase.QUEUED -> "queued"
+        WifiPeerExchangePhase.RUNNING -> "running"
+        null -> latestEvent?.outcome ?: "idle"
+    }
+    val statusText = when (phase) {
+        WifiPeerExchangePhase.QUEUED -> "Синхронізація у черзі"
+        WifiPeerExchangePhase.RUNNING -> "Синхронізація триває"
+        null -> latestEvent?.let(::syncEventTitle) ?: "Ще не синхронізовано"
+    }
     val timeText = latestEvent?.let { event ->
         SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(event.startedAt))
     }
@@ -106,11 +113,11 @@ internal fun DeviceSyncPeerCard(
                 val stack = maxWidth < 330.dp || LocalDensity.current.fontScale >= 1.3f
                 if (stack) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     PeerAutoSwitch(peer.enabled, onAutoSyncChange)
-                    SyncPeerButton(syncing, peer, onSync, Modifier.fillMaxWidth())
+                    SyncPeerButton(phase, peer, onSync, Modifier.fillMaxWidth())
                 } else Row(verticalAlignment = Alignment.CenterVertically) {
                     PeerAutoSwitch(peer.enabled, onAutoSyncChange)
                     androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    SyncPeerButton(syncing, peer, onSync)
+                    SyncPeerButton(phase, peer, onSync)
                 }
             }
             if (peer.enabled && !globalAutoSyncEnabled) Text("Автозапуски призупинено глобально",
@@ -129,10 +136,14 @@ private fun PeerAutoSwitch(enabled: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun SyncPeerButton(syncing: Boolean, peer: WifiAutoSyncPeer, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SyncPeerButton(phase: WifiPeerExchangePhase?, peer: WifiAutoSyncPeer, onClick: () -> Unit, modifier: Modifier = Modifier) {
     FilledTonalButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
-        enabled = !syncing && peer.address.isNotBlank() && peer.key.isNotBlank()) {
+        enabled = phase == null && peer.address.isNotBlank() && peer.key.isNotBlank()) {
         Icon(Icons.Outlined.Sync, null, Modifier.size(18.dp))
-        Text(if (syncing) "Синхронізація…" else "Синхронізувати", modifier = Modifier.padding(start = 6.dp))
+        Text(when (phase) {
+            WifiPeerExchangePhase.QUEUED -> "У черзі…"
+            WifiPeerExchangePhase.RUNNING -> "Синхронізація…"
+            null -> "Синхронізувати"
+        }, modifier = Modifier.padding(start = 6.dp))
     }
 }

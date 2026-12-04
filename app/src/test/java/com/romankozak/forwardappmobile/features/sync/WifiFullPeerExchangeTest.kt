@@ -56,7 +56,7 @@ class WifiFullPeerExchangeTest {
         }
         val stages = mutableListOf<String>()
         exchangeFullSnapshotWithPeer(repository, peer) { stages.add(it) }
-        assertThat(stages).containsExactly("Отримання даних", "Злиття даних", "Підготовка даних", "Надсилання даних").inOrder()
+        assertThat(stages).containsExactly("У черзі", "Отримання даних", "Злиття даних", "Підготовка даних", "Надсилання даних").inOrder()
     }
 
     @Test fun `merge failure never sends a snapshot to the peer`() = runBlocking {

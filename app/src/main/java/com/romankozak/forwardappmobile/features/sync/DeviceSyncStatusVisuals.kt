@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +17,7 @@ import androidx.compose.ui.graphics.luminance
 internal fun syncStatusColor(outcome: String): Color = when (outcome) {
     "success" -> if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF8CC9A5) else Color(0xFF287653)
     "error" -> MaterialTheme.colorScheme.error
-    "running" -> MaterialTheme.colorScheme.primary
+    "running", "queued" -> MaterialTheme.colorScheme.primary
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
@@ -26,6 +27,7 @@ internal fun SyncStatusIcon(outcome: String, contentDescription: String?, modifi
         "success" -> Icons.Outlined.CheckCircleOutline
         "error" -> Icons.Outlined.ErrorOutline
         "running" -> Icons.Outlined.Sync
+        "queued" -> Icons.Outlined.Schedule
         else -> Icons.Outlined.RemoveCircleOutline
     }
     Icon(image, contentDescription, modifier, tint = syncStatusColor(outcome))
@@ -45,9 +47,9 @@ internal fun syncEventTitle(event: WifiSyncEvent): String = when (event.outcome)
         "Отримання даних" -> "Помилка отримання"
         "Злиття даних" -> "Помилка злиття"
         "Підключення" -> "Помилка підключення"
-        "Підготовка даних" -> "Помилка підготовки даних"
         else -> "Помилка · ${event.stage}"
     }
+    "queued" -> "Синхронізація у черзі"
     "cancelled" -> "Синхронізацію перервано"
     else -> "Синхронізація триває"
 }

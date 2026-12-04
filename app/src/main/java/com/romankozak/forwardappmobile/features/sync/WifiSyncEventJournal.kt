@@ -12,6 +12,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -40,16 +43,20 @@ data class WifiSyncStageMark(val stage: String, val at: Long)
 class WifiSyncEventJournal @Inject constructor(@ApplicationContext private val context: Context) {
     private val gson = Gson()
     private val listType = object : TypeToken<List<WifiSyncEvent>>() {}.type
+    private val startupMutex = Mutex()
+    private var recovered = false
 
-    val eventsFlow: Flow<List<WifiSyncEvent>> = context.wifiSyncJournalDataStore.data.map { prefs ->
+    val eventsFlow: Flow<List<WifiSyncEvent>> = context.wifiSyncJournalDataStore.data.onStart { recoverPreviousSession() }.map { prefs ->
         decode(prefs[eventsKey].orEmpty())
     }
 
-    suspend fun begin(peer: WifiAutoSyncPeer, mode: String): String {
+    suspend fun begin(peer: WifiAutoSyncPeer, mode: String, queued: Boolean = false): String {
+        recoverPreviousSession()
         val id = UUID.randomUUID().toString()
+        val initialStage = if (queued) "У черзі" else "Підключення"
         val event = WifiSyncEvent(id, System.currentTimeMillis(), peerName = peer.name.ifBlank { peer.address },
-            address = peer.address, mode = mode, stage = "Підключення",
-            stages = listOf(WifiSyncStageMark("Підключення", System.currentTimeMillis())))
+            address = peer.address, mode = mode, stage = initialStage, outcome = if (queued) "queued" else "running",
+            stages = listOf(WifiSyncStageMark(initialStage, System.currentTimeMillis())))
         runCatching {
             context.wifiSyncJournalDataStore.edit { prefs ->
                 prefs[eventsKey] = gson.toJson((listOf(event) + decode(prefs[eventsKey].orEmpty())).take(50))
@@ -59,7 +66,8 @@ class WifiSyncEventJournal @Inject constructor(@ApplicationContext private val c
     }
 
     suspend fun stage(id: String, stage: String) = update(id) {
-        it.copy(stage = stage, stages = (it.stages.orEmpty() + WifiSyncStageMark(stage, System.currentTimeMillis())).takeLast(16))
+        it.copy(stage = stage, outcome = if (stage == "У черзі") "queued" else "running",
+            stages = (it.stages.orEmpty() + WifiSyncStageMark(stage, System.currentTimeMillis())).takeLast(16))
     }
 
     suspend fun finish(id: String, error: Throwable? = null) = update(id) { event ->
@@ -80,6 +88,7 @@ class WifiSyncEventJournal @Inject constructor(@ApplicationContext private val c
     }
 
     private suspend fun update(id: String, transform: (WifiSyncEvent) -> WifiSyncEvent) {
+        recoverPreviousSession()
         runCatching {
             context.wifiSyncJournalDataStore.edit { prefs ->
                 prefs[eventsKey] = gson.toJson(decode(prefs[eventsKey].orEmpty()).map { event ->
@@ -87,6 +96,21 @@ class WifiSyncEventJournal @Inject constructor(@ApplicationContext private val c
                 })
             }
         }
+    }
+
+    /** Singleton lifetime matches the app process. Recover before admitting any new event. */
+    private suspend fun recoverPreviousSession() = startupMutex.withLock {
+        if (recovered) return@withLock
+        context.wifiSyncJournalDataStore.edit { prefs ->
+            val previous = decode(prefs[eventsKey].orEmpty())
+            val repaired = previous.map { event ->
+                if (event.outcome in setOf("queued", "running") && event.finishedAt == null) {
+                    event.copy(outcome = "cancelled", detail = "Попередній сеанс застосунку завершився. Час завершення операції невідомий.")
+                } else event
+            }
+            if (repaired != previous) prefs[eventsKey] = gson.toJson(repaired)
+        }
+        recovered = true
     }
 
     private fun decode(raw: String): List<WifiSyncEvent> =

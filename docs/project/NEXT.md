@@ -1,5 +1,15 @@
 # Next
 
+## Sync lifecycle acceptance
+
+Run focused coordinator, journal recovery, journaled exchange and full exchange
+tests. On an updated APK, verify old unfinished records become interrupted
+without an invented duration. Enable auto sync: manual Sync remains available
+between rounds and disables during the peer's queued/running exchange. Reopen
+the screen during auto sync and verify button state. Overlap manual/auto
+triggers: only one outgoing exchange/entry per peer. With two peers, verify
+queued status and cancellation; cancel/restart the app and check recovery.
+
 ## Sync diagnostic report acceptance
 
 App-prod compilation and `*SyncDiagnostics*Test,*WifiSyncEventJournalTest`

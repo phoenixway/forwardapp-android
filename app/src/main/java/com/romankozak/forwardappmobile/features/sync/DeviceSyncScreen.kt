@@ -138,7 +138,7 @@ fun DeviceSyncScreen(onBack: () -> Unit, viewModel: DeviceSyncViewModel = hiltVi
                 val latest = events.firstOrNull { event ->
                     event.address == peer.address && event.mode in listOf("Вручну", "Автоматично")
                 }
-                DeviceSyncPeerCard(peer, state.autoSyncEnabled, state.syncingPeerId == peer.id,
+                DeviceSyncPeerCard(peer, state.autoSyncEnabled, state.exchangePhases[wifiPeerExchangeKey(peer.address)],
                     latest, onEdit = { editing = peer }, onRemove = { removing = peer },
                     onAutoSyncChange = { viewModel.setPeerAutoSync(peer, it) }, onSync = { viewModel.syncNow(peer) },
                     onFetchDiagnostics = { viewModel.fetchDiagnostics(peer) }, diagnosticsEnabled = !state.preparingDiagnostics,

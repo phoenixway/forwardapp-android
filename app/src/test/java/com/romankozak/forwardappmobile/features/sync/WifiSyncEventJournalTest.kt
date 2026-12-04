@@ -40,4 +40,40 @@ class WifiSyncEventJournalTest {
         assertThat(event.detail).contains("Некоректний JSON")
         assertThat(event.detail).doesNotContain("snapshot-content")
     }
+
+    @Test fun `new session recovers unfinished queued and running records without invented completion time`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val previous = WifiSyncEventJournal(context)
+        val peer = WifiAutoSyncPeer("peer", "Phone B", "192.168.1.3:8080", "secret-key")
+        val queued = previous.begin(peer, "Автоматично", queued = true)
+        val running = previous.begin(peer, "Вручну")
+        val finished = previous.begin(peer, "Вручну")
+        previous.finish(finished)
+        val completed = previous.eventsFlow.first().first { it.id == finished }
+
+        val restarted = WifiSyncEventJournal(context)
+        val entries = restarted.eventsFlow.first()
+
+        for (id in listOf(queued, running)) {
+            val recovered = entries.first { it.id == id }
+            assertThat(recovered.outcome).isEqualTo("cancelled")
+            assertThat(recovered.finishedAt).isNull()
+            assertThat(recovered.detail).contains("Час завершення операції невідомий")
+        }
+        assertThat(entries.first { it.id == finished }).isEqualTo(completed)
+    }
+
+    @Test fun `collecting and admitting later operations never recovers live operations in the same session`() = runBlocking {
+        val journal = WifiSyncEventJournal(ApplicationProvider.getApplicationContext<Context>())
+        val peer = WifiAutoSyncPeer("peer", "Phone B", "192.168.1.3:8080", "secret-key")
+        val id = journal.begin(peer, "Вручну", queued = true)
+        assertThat(journal.eventsFlow.first().first { it.id == id }.outcome).isEqualTo("queued")
+        journal.stage(id, "Отримання даних")
+        journal.begin(peer.copy(id = "other"), "Вхідний експорт")
+
+        val live = journal.eventsFlow.first().first { it.id == id }
+        assertThat(live.outcome).isEqualTo("running")
+        assertThat(live.finishedAt).isNull()
+        journal.finish(id)
+    }
 }

@@ -1,5 +1,18 @@
 # ForwardApp Project State
 
+## 2026-12-04 - Sync queue and abandoned journal recovery (validation pending)
+
+Outgoing manual/auto full exchanges now share live per-address queued/running
+ownership, coalescing concurrent calls to one peer into one transfer and one
+journal entry. Queued cancellation closes its entry. The journal reconciles
+unfinished records from its previous process lifetime to interrupted on first
+read/write, once per singleton lifetime, without inventing a finish timestamp.
+Peer cards use live coordinator state to disable and label the manual button
+while queued/running; auto-sync enablement alone leaves manual sync available.
+This changes local diagnostic/control state (`SEMANTIC_NOT_HIERARCHY`), not
+domain, snapshot, ACK or hierarchy authority. Focused lifecycle CI and updated
+APK acceptance are pending. Contract: `sync/architecture/SYNC-DIAGNOSTICS.md`.
+
 ## 2026-12-04 - Wi-Fi sync diagnostic reports (focused CI verified; device pending)
 
 The device-sync journal now offers local JSON report sharing; each saved
