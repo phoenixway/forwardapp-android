@@ -71,4 +71,5 @@ The peer card derives busy state from the live coordinator, not journal
 history. Manual sync remains visible and enabled between scheduled automatic
 rounds. It is disabled for that peer while queued or running, with the
 corresponding button label. The global auto-sync switch alone does not
-disable manual sync. Focused lifecycle CI and device acceptance are pending.
+disable manual sync. App-prod compilation and the four focused lifecycle suites
+passed run `47352976356` on `f6fd2e0fd`; physical UI acceptance is pending.

@@ -2,8 +2,9 @@
 
 ## Sync lifecycle acceptance
 
-Run focused coordinator, journal recovery, journaled exchange and full exchange
-tests. On an updated APK, verify old unfinished records become interrupted
+App-prod compilation and coordinator, journal recovery, journaled exchange and
+full exchange tests passed run `47352976356` on `f6fd2e0fd`.
+On an updated APK, verify old unfinished records become interrupted
 without an invented duration. Enable auto sync: manual Sync remains available
 between rounds and disables during the peer's queued/running exchange. Reopen
 the screen during auto sync and verify button state. Overlap manual/auto
@@ -21,8 +22,8 @@ timings, and shared JSON excludes keys and task/snapshot content.
 
 ## Local Wi-Fi merge timeout retry
 
-Run filtered app-prod `*WifiFullPeerExchangeTest` CI against the pushed fix,
-then retry two-phone exchange on updated APKs using verified peer IP:port.
+`*WifiFullPeerExchangeTest` passed with the lifecycle suites in run
+`47352976356`. Retry two-phone exchange on updated APKs using verified peer IP:port.
 Local merge and backup preparation should be allowed to exceed 90 seconds.
 If another timeout occurs, copy the exact journal stage; receiving and sending
 still have network deadlines and require separate diagnosis.
