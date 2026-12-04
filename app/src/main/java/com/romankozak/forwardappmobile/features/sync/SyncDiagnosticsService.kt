@@ -11,7 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.request.get
+import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -52,25 +52,26 @@ class SyncDiagnosticsService @Inject constructor(
 
 internal suspend fun fetchSyncDiagnostics(client: HttpClient, peer: WifiAutoSyncPeer): SyncDiagnosticsDump = withContext(Dispatchers.IO) {
     require(peer.key.isNotBlank()) { "Вкажіть ключ іншого пристрою" }
-    val response = client.get(syncDiagnosticsUrl(peer.address)) {
+    client.prepareGet(syncDiagnosticsUrl(peer.address)) {
         headers.append(WIFI_PEER_KEY_HEADER, peer.key)
-    }
-    val body = response.bodyAsChannel()
-    try {
-        when (response.status) {
-            HttpStatusCode.Unauthorized -> error("Неправильний ключ іншого пристрою")
-            HttpStatusCode.NotFound -> error("Оновіть ForwardApp на іншому пристрої: отримання дампу ще не підтримується")
-            else -> check(response.status.isSuccess()) { "Не вдалося отримати дамп (HTTP ${response.status.value})" }
-        }
-        val bytes = body.readRemaining(MAX_SYNC_DIAGNOSTICS_BYTES + 1).readBytes()
-        require(bytes.size <= MAX_SYNC_DIAGNOSTICS_BYTES) { "Дамп завеликий" }
+    }.execute { response ->
+        val body = response.bodyAsChannel()
         try {
-            decodeSyncDiagnostics(bytes.toString(Charsets.UTF_8))
-        } catch (error: Exception) {
-            throw IllegalArgumentException("Інший пристрій повернув некоректний дамп діагностики", error)
+            when (response.status) {
+                HttpStatusCode.Unauthorized -> error("Неправильний ключ іншого пристрою")
+                HttpStatusCode.NotFound -> error("Оновіть ForwardApp на іншому пристрої: отримання дампу ще не підтримується")
+                else -> check(response.status.isSuccess()) { "Не вдалося отримати дамп (HTTP ${response.status.value})" }
+            }
+            val bytes = body.readRemaining(MAX_SYNC_DIAGNOSTICS_BYTES + 1).readBytes()
+            require(bytes.size <= MAX_SYNC_DIAGNOSTICS_BYTES) { "Дамп завеликий" }
+            try {
+                decodeSyncDiagnostics(bytes.toString(Charsets.UTF_8))
+            } catch (error: Exception) {
+                throw IllegalArgumentException("Інший пристрій повернув некоректний дамп діагностики", error)
+            }
+        } finally {
+            body.cancel(null)
         }
-    } finally {
-        body.cancel()
     }
 }
 

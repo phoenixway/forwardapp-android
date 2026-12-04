@@ -7,7 +7,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import io.ktor.utils.io.ByteChannel
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 
 class SyncDiagnosticsClientTest {
@@ -44,6 +49,26 @@ class SyncDiagnosticsClientTest {
     @Test fun `peer URL cannot introduce credentials paths or query parameters`() {
         for (address in listOf("user:secret@192.168.1.2:8080", "192.168.1.2:8080/export", "192.168.1.2:8080?key=secret")) {
             assertThat(runCatching { syncDiagnosticsUrl(address) }.isFailure).isTrue()
+        }
+    }
+
+    @Test fun `oversized streaming body is rejected without waiting for EOF`() = runBlocking {
+        val body = ByteChannel(autoFlush = true)
+        val writer = launch {
+            runCatching {
+                val bytes = ByteArray(MAX_SYNC_DIAGNOSTICS_BYTES.toInt() + 1)
+                body.writeFully(bytes, 0, bytes.size)
+                awaitCancellation() // Peer keeps the response open after exceeding the limit.
+            }
+        }
+        val client = HttpClient(MockEngine { respond(body) })
+        try {
+            val error = withTimeout(5_000) { runCatching { fetchSyncDiagnostics(client, peer) }.exceptionOrNull() }
+            assertThat(error?.message).contains("завеликий")
+        } finally {
+            body.cancel(null)
+            writer.cancelAndJoin()
+            client.close()
         }
     }
 }
