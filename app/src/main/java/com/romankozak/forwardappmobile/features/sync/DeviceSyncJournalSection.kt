@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -35,7 +36,12 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-internal fun DeviceSyncJournalSection(events: List<WifiSyncEvent>, modifier: Modifier = Modifier) {
+internal fun DeviceSyncJournalSection(
+    events: List<WifiSyncEvent>,
+    onShareDiagnostics: () -> Unit,
+    diagnosticsBusy: Boolean,
+    modifier: Modifier = Modifier,
+) {
     var showAll by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<WifiSyncEvent?>(null) }
     val clipboard = LocalClipboardManager.current
@@ -51,6 +57,14 @@ internal fun DeviceSyncJournalSection(events: List<WifiSyncEvent>, modifier: Mod
             val recent = events.take(3)
             recent.forEachIndexed { index, event ->
                 JournalRow(event, showDivider = index < recent.lastIndex) { selected = event }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text("Дамп цього телефона: журнал, час етапів і технічні подробиці помилок. Без вмісту задач і ключів.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp))
+            TextButton(onClick = onShareDiagnostics, enabled = !diagnosticsBusy, modifier = Modifier.heightIn(min = 48.dp)) {
+                Icon(Icons.Outlined.Share, null, Modifier.size(18.dp))
+                Text("Поділитися дампом", Modifier.padding(start = 6.dp))
             }
         }
     }
@@ -68,7 +82,8 @@ internal fun DeviceSyncJournalSection(events: List<WifiSyncEvent>, modifier: Mod
     )
     selected?.let { event -> AlertDialog(
         onDismissRequest = { selected = null }, title = { Text(syncEventTitle(event)) },
-        text = { Text(formatTechnicalEvent(event), style = MaterialTheme.typography.bodySmall) },
+        text = { Text(formatTechnicalEvent(event), style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = { clipboard.setText(AnnotatedString(formatTechnicalEvent(event))) }) {
             Icon(Icons.Outlined.ContentCopy, null); Text("Копіювати діагностику")
         } },
@@ -109,4 +124,8 @@ private fun formatTechnicalEvent(event: WifiSyncEvent): String = buildString {
     append("\nСтан: ").append(event.outcome)
     event.finishedAt?.let { append(" · ").append((it - event.startedAt).coerceAtLeast(0) / 1000).append(" с") }
     event.detail?.let { append("\nДеталі: ").append(it) }
+    event.stages.orEmpty().forEach { mark ->
+        append("\n+").append((mark.at - event.startedAt).coerceAtLeast(0) / 1000).append(" с: ").append(mark.stage)
+    }
+    event.trace?.let { append("\n\n").append(it) }
 }

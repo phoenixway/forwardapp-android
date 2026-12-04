@@ -25,6 +25,8 @@ class WifiSyncEventJournalTest {
         assertThat(event.outcome).isEqualTo("error")
         assertThat(event.toString()).doesNotContain("secret-key")
         assertThat(event.toString()).doesNotContain("snapshot-content")
+        assertThat(event.trace).contains("IllegalStateException")
+        assertThat(event.stages.orEmpty().map { it.stage }).containsExactly("Підключення", "Отримання даних").inOrder()
     }
 
     @Test fun `malformed export is identified without recording raw data`() = runBlocking {

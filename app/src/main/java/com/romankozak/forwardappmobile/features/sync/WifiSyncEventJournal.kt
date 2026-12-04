@@ -29,7 +29,11 @@ data class WifiSyncEvent(
     val stage: String,
     val outcome: String = "running",
     val detail: String? = null,
+    val trace: String? = null,
+    val stages: List<WifiSyncStageMark>? = null,
 )
+
+data class WifiSyncStageMark(val stage: String, val at: Long)
 
 /** Device-local diagnostics. Never stores pairing keys or snapshot content. */
 @Singleton
@@ -44,7 +48,8 @@ class WifiSyncEventJournal @Inject constructor(@ApplicationContext private val c
     suspend fun begin(peer: WifiAutoSyncPeer, mode: String): String {
         val id = UUID.randomUUID().toString()
         val event = WifiSyncEvent(id, System.currentTimeMillis(), peerName = peer.name.ifBlank { peer.address },
-            address = peer.address, mode = mode, stage = "Підключення")
+            address = peer.address, mode = mode, stage = "Підключення",
+            stages = listOf(WifiSyncStageMark("Підключення", System.currentTimeMillis())))
         runCatching {
             context.wifiSyncJournalDataStore.edit { prefs ->
                 prefs[eventsKey] = gson.toJson((listOf(event) + decode(prefs[eventsKey].orEmpty())).take(50))
@@ -53,7 +58,9 @@ class WifiSyncEventJournal @Inject constructor(@ApplicationContext private val c
         return id
     }
 
-    suspend fun stage(id: String, stage: String) = update(id) { it.copy(stage = stage) }
+    suspend fun stage(id: String, stage: String) = update(id) {
+        it.copy(stage = stage, stages = (it.stages.orEmpty() + WifiSyncStageMark(stage, System.currentTimeMillis())).takeLast(16))
+    }
 
     suspend fun finish(id: String, error: Throwable? = null) = update(id) { event ->
         event.copy(
@@ -68,6 +75,7 @@ class WifiSyncEventJournal @Inject constructor(@ApplicationContext private val c
                 val type = it.javaClass.simpleName.takeIf { name -> name.length > 3 } ?: "Помилка"
                 "$type: ${safeErrorDetail(it)}"
             },
+            trace = error?.let(::safeSyncStackTrace),
         )
     }
 

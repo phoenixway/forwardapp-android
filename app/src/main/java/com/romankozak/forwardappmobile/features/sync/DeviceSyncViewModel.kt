@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.features.sync
 
 import android.app.Application
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.romankozak.forwardappmobile.data.repository.SettingsRepository
@@ -32,7 +33,12 @@ data class DeviceSyncUiState(
     val localKey: String = "",
     val syncingPeerId: String? = null,
     val message: String? = null,
+    val preparingDiagnostics: Boolean = false,
+    val diagnosticsPeerId: String? = null,
+    val diagnostics: SyncDiagnosticsPreview? = null,
 )
+
+data class SyncDiagnosticsPreview(val source: String, val dump: SyncDiagnosticsDump)
 
 @HiltViewModel
 class DeviceSyncViewModel @Inject constructor(
@@ -42,11 +48,14 @@ class DeviceSyncViewModel @Inject constructor(
     private val journal: WifiSyncEventJournal,
     private val syncUseCase: SyncUseCase,
     private val application: Application,
+    private val diagnosticsService: SyncDiagnosticsService,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DeviceSyncUiState())
     val state = _state.asStateFlow()
     private val _events = MutableStateFlow<List<WifiSyncEvent>>(emptyList())
     val events = _events.asStateFlow()
+    private val _shareIntent = MutableStateFlow<Intent?>(null)
+    val shareIntent = _shareIntent.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -126,6 +135,42 @@ class DeviceSyncViewModel @Inject constructor(
     fun setPeerAutoSync(peer: WifiAutoSyncPeer, enabled: Boolean) = viewModelScope.launch {
         if (peer.id == "primary") store.setPrimaryEnabled(enabled)
         else store.setExtraPeerEnabled(peer.id, enabled)
+    }
+
+    fun fetchDiagnostics(peer: WifiAutoSyncPeer) = viewModelScope.launch {
+        if (_state.value.preparingDiagnostics) return@launch
+        _state.update { it.copy(preparingDiagnostics = true, diagnosticsPeerId = peer.id, message = null) }
+        try {
+            val dump = diagnosticsService.fetch(peer)
+            _state.update { it.copy(diagnostics = SyncDiagnosticsPreview(peer.name.ifBlank { peer.address }, dump)) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            _state.update { it.copy(message = "Дамп «${peer.name.ifBlank { peer.address }}»: ${wifiSyncErrorMessage(error)}") }
+        } finally {
+            _state.update { it.copy(preparingDiagnostics = false, diagnosticsPeerId = null) }
+        }
+    }
+
+    fun shareDiagnostics(dump: SyncDiagnosticsDump? = null) = viewModelScope.launch {
+        if (_state.value.preparingDiagnostics) return@launch
+        _state.update { it.copy(preparingDiagnostics = true, message = null) }
+        try {
+            _shareIntent.value = prepareSyncDiagnosticsShare(application, dump ?: diagnosticsService.localDump())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            _state.update { it.copy(message = "Не вдалося підготувати файл діагностики") }
+        } finally {
+            _state.update { it.copy(preparingDiagnostics = false) }
+        }
+    }
+
+    fun dismissDiagnostics() { _state.update { it.copy(diagnostics = null) } }
+
+    fun onDiagnosticsShareHandled(failed: Boolean) {
+        _shareIntent.value = null
+        if (failed) _state.update { it.copy(message = "Не вдалося відкрити меню поширення файлу") }
     }
 
     fun syncNow(peer: WifiAutoSyncPeer) = viewModelScope.launch {

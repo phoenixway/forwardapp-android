@@ -98,6 +98,7 @@ class WifiSyncServer(
                         }
                     }
                     routing {
+                        syncDiagnosticsRoute(context, eventJournal, settingsRepository)
                         fun dumpToFileDebug(
                             prefix: String,
                             content: String,

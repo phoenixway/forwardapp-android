@@ -90,6 +90,11 @@ The following directories contain subsystem documentation:
 - `desktop/`
 - `architecture/`
 
+`sync/architecture/SYNC-DIAGNOSTICS.md`
+- `CURRENT` implementation; CI and device acceptance pending.
+- Authenticated Android sync diagnostic report, local/remote file sharing,
+  redaction boundary, bounded format and UI entry points.
+
 ### Canonical architecture evolution
 
 `architecture/CANONICAL-ARCHITECTURE-VISION.md`

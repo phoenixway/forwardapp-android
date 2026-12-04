@@ -1,5 +1,6 @@
 package com.romankozak.forwardappmobile.features.sync
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,12 +30,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,14 @@ import com.romankozak.forwardappmobile.data.repository.WifiAutoSyncPeer
 fun DeviceSyncScreen(onBack: () -> Unit, viewModel: DeviceSyncViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val events by viewModel.events.collectAsStateWithLifecycle()
+    val shareIntent by viewModel.shareIntent.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(shareIntent) {
+        shareIntent?.let { intent ->
+            val failed = runCatching { context.startActivity(Intent.createChooser(intent, "Поділитися дампом")) }.isFailure
+            viewModel.onDiagnosticsShareHandled(failed)
+        }
+    }
     val clipboard = LocalClipboardManager.current
     var editing by remember { mutableStateOf<WifiAutoSyncPeer?>(null) }
     var removing by remember { mutableStateOf<WifiAutoSyncPeer?>(null) }
@@ -74,6 +85,11 @@ fun DeviceSyncScreen(onBack: () -> Unit, viewModel: DeviceSyncViewModel = hiltVi
                 Text(message, modifier = Modifier.padding(vertical = 8.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             } }
+            if (state.preparingDiagnostics) item {
+                DeviceSyncDiagnosticsProgress(state.diagnosticsPeerId?.let { id ->
+                    state.peers.firstOrNull { it.id == id }?.let { it.name.ifBlank { it.address } }
+                })
+            }
             if (scanError) item {
                 Text("Цей QR-код не містить даних підключення ForwardApp.",
                     modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error,
@@ -125,11 +141,17 @@ fun DeviceSyncScreen(onBack: () -> Unit, viewModel: DeviceSyncViewModel = hiltVi
                 DeviceSyncPeerCard(peer, state.autoSyncEnabled, state.syncingPeerId == peer.id,
                     latest, onEdit = { editing = peer }, onRemove = { removing = peer },
                     onAutoSyncChange = { viewModel.setPeerAutoSync(peer, it) }, onSync = { viewModel.syncNow(peer) },
+                    onFetchDiagnostics = { viewModel.fetchDiagnostics(peer) }, diagnosticsEnabled = !state.preparingDiagnostics,
                     shape = if (index == state.peers.lastIndex) RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
                         else RoundedCornerShape(0.dp))
             }
-            item { DeviceSyncJournalSection(events, Modifier.padding(top = 24.dp, bottom = 12.dp)) }
+            item { DeviceSyncJournalSection(events, onShareDiagnostics = { viewModel.shareDiagnostics() },
+                diagnosticsBusy = state.preparingDiagnostics, modifier = Modifier.padding(top = 24.dp, bottom = 12.dp)) }
         }
+    }
+    state.diagnostics?.let { preview ->
+        DeviceSyncDiagnosticsDialog(preview, state.preparingDiagnostics,
+            onShare = { viewModel.shareDiagnostics(preview.dump) }, onDismiss = viewModel::dismissDiagnostics)
     }
     if (showHelp) AlertDialog(onDismissRequest = { showHelp = false }, title = { Text("Як підключити пристрої") },
         text = { Text("Під’єднайте телефони до однієї мережі Wi‑Fi та увімкніть приймання на кожному. Додайте інший пристрій, відсканувавши його QR-код або ввівши адресу й ключ. Натисніть «Синхронізувати» для ручного обміну. Автосинхронізація працює, поки додаток відкритий.") },

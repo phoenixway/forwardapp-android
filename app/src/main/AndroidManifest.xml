@@ -90,6 +90,13 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/peer_apk_paths" />
         </provider>
+        <provider
+            android:name=".features.sync.SyncDiagnosticsFileProvider"
+            android:authorities="${applicationId}.sync-diagnostics"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/sync_diagnostics_paths" />
+        </provider>
     </application>
 
 </manifest>

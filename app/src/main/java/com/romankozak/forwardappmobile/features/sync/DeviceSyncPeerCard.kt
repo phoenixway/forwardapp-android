@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -54,6 +55,8 @@ internal fun DeviceSyncPeerCard(
     onRemove: () -> Unit,
     onAutoSyncChange: (Boolean) -> Unit,
     onSync: () -> Unit,
+    onFetchDiagnostics: () -> Unit,
+    diagnosticsEnabled: Boolean,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(0.dp),
 ) {
@@ -80,6 +83,10 @@ internal fun DeviceSyncPeerCard(
                 Box {
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreVert, "Дії пристрою", Modifier.size(20.dp)) }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Отримати дамп через Wi-Fi") },
+                            enabled = diagnosticsEnabled && peer.address.isNotBlank() && peer.key.isNotBlank(),
+                            onClick = { menuOpen = false; onFetchDiagnostics() },
+                            leadingIcon = { Icon(Icons.Outlined.Download, null) })
                         DropdownMenuItem(text = { Text("Редагувати") }, onClick = { menuOpen = false; onEdit() },
                             leadingIcon = { Icon(Icons.Outlined.Edit, null) })
                         DropdownMenuItem(text = { Text("Видалити") }, onClick = { menuOpen = false; onRemove() },

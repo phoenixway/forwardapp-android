@@ -312,6 +312,8 @@ dependencies {
 
     // Testing
     testImplementation(libs.junit)
+    testImplementation("io.ktor:ktor-client-mock:2.3.12")
+    testImplementation("io.ktor:ktor-server-test-host:2.3.12")
     testImplementation(libs.androidx.ui.test.junit4)
     testImplementation(libs.androidx.espresso.core)
     testImplementation(libs.kotlinx.coroutines.test)
