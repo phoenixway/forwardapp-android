@@ -15,8 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material3.Icon
@@ -147,9 +148,10 @@ private fun TaskListContent(
                 onThemeClick = onSelectTheme,
             )
         }
-        items(tasks, key = { it.dayTask.id }) { taskWithReminder ->
+        itemsIndexed(tasks, key = { _, task -> task.dayTask.id }) { index, taskWithReminder ->
             TaskListItem(
                 taskWithReminder = taskWithReminder,
+                isHighlighted = index < 3,
                 linkedProjectTitles = linkedProjectTitles,
                 contextMarkerToEmojiMap = contextMarkerToEmojiMap,
                 reorderableState = reorderableState,
@@ -168,6 +170,7 @@ private fun TaskListContent(
 @Composable
 private fun LazyItemScope.TaskListItem(
     taskWithReminder: DayTaskWithReminder,
+    isHighlighted: Boolean,
     linkedProjectTitles: Map<String, String>,
     contextMarkerToEmojiMap: Map<String, String>,
     reorderableState: sh.calvin.reorderable.ReorderableLazyListState,
@@ -187,7 +190,12 @@ private fun LazyItemScope.TaskListItem(
                     .padding(vertical = elevation / 8),
         ) {
             Surface(modifier = Modifier.fillMaxWidth(),
-                color = if (isDragging) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+                color = when {
+                    isDragging -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    isHighlighted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
+                    else -> Color.Transparent
+                },
+                shape = RoundedCornerShape(10.dp),
                 shadowElevation = elevation) {
                 Column {
                     DayTaskCard(
