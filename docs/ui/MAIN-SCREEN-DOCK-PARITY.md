@@ -12,6 +12,9 @@ icon between MagicBox and global Add on every tab. It opens the same full-screen
 Quick Capture editor as the Add sheet through GlobalCreateActionsHost. The
 compact rail is unchanged. Device layout and interaction acceptance is pending.
 
+The shared dock icon row scrolls horizontally when its buttons exceed the
+available width, preserving their 48 dp touch targets and existing order.
+
 ## 2026-11-30 - Quick Capture presentation refresh
 
 The full-screen editor has an informational 20 sp heading, 22/30 sp body text,
