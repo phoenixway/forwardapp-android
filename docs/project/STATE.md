@@ -1,6 +1,6 @@
 # ForwardApp Project State
 
-## 2026-12-07 - Create related entities from Day task Properties (validation pending)
+## 2026-12-07 - Create related entities from Day task Properties (focused CI verified; device pending)
 
 The «Реалізує» tab's canonical «Сутності» picker now offers explicit creation
 of an Orientation, Aspect, or standalone Workspace and immediately attaches the
@@ -8,8 +8,10 @@ new typed identity as RELATED. Existing canonical creation commands and the
 reference write share a transaction; late failure rolls back both, including
 normal Workspace placement. No task participation, SOURCE or semantic REALIZES
 edge is inferred. Other pickers retain selection-only behavior. Version base is
-4.0.1 with the existing distribution-code suffix. Focused CI and device acceptance
-are pending. Contract: `architecture/CANONICAL-PLANNING-CONTRACT-V3.md`.
+4.0.1 with the existing distribution-code suffix. App-prod compilation and six
+focused tests passed GitHub Actions run `47730404099` on `512f2b2f7`, including
+Workspace placement rollback and guarded retries. Device acceptance is pending.
+Contract: `architecture/CANONICAL-PLANNING-CONTRACT-V3.md`.
 
 ## 2026-12-04 - Sync queue and abandoned journal recovery (focused CI verified; device pending)
 

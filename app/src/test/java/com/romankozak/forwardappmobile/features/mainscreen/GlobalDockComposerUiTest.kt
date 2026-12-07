@@ -108,10 +108,11 @@ class GlobalDockComposerUiTest {
             ui.runOnIdle { route = tab }
             val descriptions = listOf("Показати журнал життя", "Navigation", "Magicbox", "Quick catch", "Створити", "Більше дій")
             val positions = descriptions.map { description ->
-                ui.onNodeWithContentDescription(description).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left
+                ui.onNodeWithContentDescription(description).assertExists().fetchSemanticsNode().positionInRoot.x
             }
             assertEquals(positions.sorted(), positions)
-            descriptions.take(5).forEach { ui.onNodeWithContentDescription(it).performClick() }
+            descriptions.forEach { ui.onNodeWithContentDescription(it).performScrollTo().assertIsDisplayed() }
+            descriptions.take(5).forEach { ui.onNodeWithContentDescription(it).performScrollTo().performClick() }
         }
         assertEquals(List(6) { listOf("journal", "navigation", "magic", "quick-catch", "global-create") }.flatten(), events)
     }
