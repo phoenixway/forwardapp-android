@@ -9,13 +9,10 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -27,17 +24,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -107,14 +99,6 @@ private data class EditorReadModeState(
     val collapsedHeadingLines: List<Int>,
     val onToggleHeading: (Int) -> Unit,
     val onAnnotationClick: (AnnotatedString.Range<String>?) -> Unit,
-)
-
-private data class EditorEditModeState(
-    val content: TextFieldValue,
-    val isEditing: Boolean,
-    val highlightColor: Color,
-    val textColor: Color,
-    val textLayoutResult: TextLayoutResult?,
 )
 
 private data class InlineSuggestionsState(
@@ -786,7 +770,6 @@ private fun Editor(
             scrollState = scrollState,
             bringIntoViewRequester = bringIntoViewRequester,
             highlightColor = highlightColor,
-            textLayoutResult = textLayoutResult,
             onTextLayout = { result -> textLayoutResult = result },
         )
 
@@ -889,7 +872,6 @@ private fun EditorMainContent(
     scrollState: ScrollState,
     bringIntoViewRequester: BringIntoViewRequester,
     highlightColor: Color,
-    textLayoutResult: TextLayoutResult?,
     onTextLayout: (TextLayoutResult) -> Unit,
 ) {
     Row(
@@ -944,7 +926,6 @@ private fun EditorMainContent(
                         isEditing = args.isEditing,
                         highlightColor = highlightColor,
                         textColor = editorState.textColor,
-                        textLayoutResult = textLayoutResult,
                     ),
                 modifier = baseModifier,
                 onContentChange = args.onContentChange,
@@ -1082,97 +1063,6 @@ private fun findEditorAnnotation(
     transformedText.getStringAnnotations("wikilink", clickOffset, clickOffset).firstOrNull()
         ?: transformedText.getStringAnnotations("tag", clickOffset, clickOffset).firstOrNull()
         ?: transformedText.getStringAnnotations("context", clickOffset, clickOffset).firstOrNull()
-
-@Composable
-private fun EditorEditModeContent(
-    state: EditorEditModeState,
-    modifier: Modifier,
-    onContentChange: (TextFieldValue) -> Unit,
-    onToggleCheckbox: (Int) -> Unit,
-    onTextLayout: (TextLayoutResult) -> Unit,
-) {
-    BasicTextField(
-        value = state.content,
-        onValueChange = onContentChange,
-        onTextLayout = onTextLayout,
-        modifier =
-            modifier
-                .pointerInput(state.content.text, state.isEditing) {
-                    detectTapGestures { offset ->
-                        handleCheckboxTap(
-                            content = state.content,
-                            textLayoutResult = state.textLayoutResult,
-                            offset = offset,
-                            onToggleCheckbox = onToggleCheckbox,
-                        )
-                    }
-                }
-                .drawBehind {
-                    if (!state.isEditing) return@drawBehind
-                    drawCurrentLineHighlight(
-                        content = state.content,
-                        textLayoutResult = state.textLayoutResult,
-                        highlightColor = state.highlightColor,
-                        width = size.width,
-                    )
-                },
-        textStyle = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, color = state.textColor),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        visualTransformation = VisualTransformation.None,
-        readOnly = false,
-        interactionSource = remember { MutableInteractionSource() },
-        singleLine = false,
-        maxLines = Int.MAX_VALUE,
-    )
-}
-
-private fun handleCheckboxTap(
-    content: TextFieldValue,
-    textLayoutResult: TextLayoutResult?,
-    offset: Offset,
-    onToggleCheckbox: (Int) -> Unit,
-) {
-    val layout = textLayoutResult ?: return
-    val clickedOffset = layout.getOffsetForPosition(offset)
-    val lineIndex = layout.getLineForOffset(clickedOffset)
-    val lines = content.text.lines()
-    if (lineIndex >= lines.size) return
-
-    val line = lines[lineIndex]
-    val trimmedLine = line.trimStart()
-    val checkboxRegex = Regex("""^\s*-\s\[[ x]\]\s?.*""", RegexOption.IGNORE_CASE)
-    if (!checkboxRegex.matches(trimmedLine)) return
-
-    val lineStartOffset = layout.getLineStart(lineIndex)
-    val originalIndentLength = line.takeWhile { it.isWhitespace() }.length
-    val offsetInLine = clickedOffset - lineStartOffset
-    val checkboxStart = originalIndentLength
-    val checkboxEnd = originalIndentLength + 8
-
-    if (offsetInLine in checkboxStart until checkboxEnd) {
-        onToggleCheckbox(lineIndex)
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCurrentLineHighlight(
-    content: TextFieldValue,
-    textLayoutResult: TextLayoutResult?,
-    highlightColor: Color,
-    width: Float,
-) {
-    textLayoutResult?.let { layoutResult ->
-        val currentLine = layoutResult.getLineForOffset(content.selection.start)
-        if (currentLine < layoutResult.lineCount) {
-            val top = layoutResult.getLineTop(currentLine)
-            val bottom = layoutResult.getLineBottom(currentLine)
-            drawRect(
-                color = highlightColor,
-                topLeft = Offset(0f, top),
-                size = Size(width, bottom - top),
-            )
-        }
-    }
-}
 
 @Composable
 private fun InlineSuggestionsCard(
