@@ -2,7 +2,6 @@ package com.romankozak.forwardappmobile.features.attachments.specifictypes.check
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +81,13 @@ internal fun ChecklistItemRow(
     var wasFocusedAtLeastOnce by remember(item.id) { mutableStateOf(false) }
     var editorValue by remember(item.id) {
         mutableStateOf(TextFieldValue(item.content, TextRange(item.content.length)))
+    }
+
+    LaunchedEffect(isSelectionMode) {
+        if (isSelectionMode) {
+            hasInputFocus = false
+            focusManager.clearFocus()
+        }
     }
 
     LaunchedEffect(shouldRequestFocus) {
@@ -184,7 +190,8 @@ internal fun ChecklistItemRow(
                 if (isSelectionMode) {
                     ChecklistReadOnlyText(
                         text = item.content.ifBlank { stringResource(R.string.checklist_item_placeholder) },
-                        onWikiLinkClick = onWikiLinkClick,
+                        onWikiLinkClick = { onToggleSelected() },
+                        onLongPress = onLongPress,
                         onPlainTextClick = { onToggleSelected() },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                     )
@@ -249,15 +256,17 @@ internal fun ChecklistItemRow(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    onRequestFocus()
-                                }
+                                .combinedClickable(
+                                    onClick = onRequestFocus,
+                                    onLongClick = onLongPress,
+                                )
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                     )
                 } else {
                     ChecklistReadOnlyText(
                         text = item.content,
                         onWikiLinkClick = onWikiLinkClick,
+                        onLongPress = onLongPress,
                         onPlainTextClick = { offset ->
                             editorValue = TextFieldValue(item.content, TextRange(offset))
                             onRequestFocus()
