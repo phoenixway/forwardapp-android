@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +34,7 @@ fun CanonicalEntityPickerScreen(
     onBack: () -> Unit,
     onResult: (Set<CanonicalEntityRef>) -> Unit,
     viewModel: CanonicalEntityPickerViewModel = hiltViewModel(),
+    onCreate: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) {
@@ -48,6 +50,11 @@ fun CanonicalEntityPickerScreen(
         topBar = {
             TopAppBar(
                 title = { Text(title) },
+                actions = {
+                    onCreate?.let { create ->
+                        IconButton(onClick = create) { Icon(Icons.Default.Add, contentDescription = "Створити сутність") }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")

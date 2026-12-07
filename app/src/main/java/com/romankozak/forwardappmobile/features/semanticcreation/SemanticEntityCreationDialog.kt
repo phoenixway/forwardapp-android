@@ -101,7 +101,7 @@ fun SemanticEntityTypeFields(
 }
 
 @Composable
-private fun OrientationKindSelector(
+internal fun OrientationKindSelector(
     selected: OrientationKind?,
     enabled: Boolean,
     onSelected: (OrientationKind) -> Unit,

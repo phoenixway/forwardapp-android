@@ -550,6 +550,16 @@ their accepted structural/provenance epochs and authority, unchanged here.
 
 ### Creation versus linking
 
+DayTask Properties → «Реалізує» → «Сутності» additionally offers explicit
+«Створити сутність». The user authors a native Orientation (ordinary supported
+kind), Aspect, or standalone Workspace and attaches its exact typed identity as
+RELATED in one Room transaction. A late reference failure rolls back creation,
+including the Workspace's normal root appearance. This does not adopt the task
+into Planning participation or synthesize SOURCE/REALIZES semantics. Existing
+selection-only consumers retain their behavior. References and semantic state
+are SEMANTIC_NOT_HIERARCHY; normal Workspace appearances remain under CURRENT
+V2 H1 authority through CanonicalWorkspaceRepository. No schema/transport change.
+
 Tactical Mission and Strategic Quest creation on an existing Orientation use that
 exact Orientation in MISSION/FOCUS participation and record SOURCE. No extra
 INTENT/QUEST or fake legacy mapping is created. Existing scope/role uniqueness

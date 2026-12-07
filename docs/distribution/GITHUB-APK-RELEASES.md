@@ -23,7 +23,7 @@ also keeps its usual downloadable artifact.
 
 - Gradle computes the APK version code on both PCs and CI as the number of
   whole seconds since 2025-01-01 00:00:00 UTC. An experimental APK has version
-  name `4.0.0.<code>-exp`. Its release tag matches this name. Gradle requires
+  name `4.0.1.<code>-exp`. Its release tag matches this name. Gradle requires
   the new code to exceed 592, the last published workflow-based code.
 - Local numbering uses the computer clock and works offline. With the SDK,
   Gradle distribution and dependencies cached, run

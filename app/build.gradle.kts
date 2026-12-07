@@ -71,7 +71,7 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = distributionVersionCode.toInt()
-        versionName = "4.0.0.$distributionVersionCode"
+        versionName = "4.0.1.$distributionVersionCode"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     testOptions.unitTests.isIncludeAndroidResources = true

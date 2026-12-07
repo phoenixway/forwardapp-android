@@ -49,5 +49,5 @@ fun PlanningReferencesPanel(owner: PlanningReferenceOwner, compact: Boolean = fa
     if (picker) PlanningEntityPickerDialog(onDismiss = { picker = false }, onSelected = {
         picker = false
         model.attach(it.ref)
-    }, host = model)
+    }, host = model, creationOwner = owner.takeIf { it.kind == PlanningReferenceOwnerKind.DAY_TASK })
 }
