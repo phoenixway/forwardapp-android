@@ -31,7 +31,7 @@ import com.romankozak.forwardappmobile.ui.components.CreateConnectionType
 import com.romankozak.forwardappmobile.ui.components.connectionspanel.ConnectionsCreateActionsDialog
 import kotlinx.coroutines.launch
 
-enum class GlobalCreateRequest { WORKSPACE, DOCUMENT, REMINDER }
+enum class GlobalCreateRequest { WORKSPACE, DOCUMENT, REMINDER, QUICK_CAPTURE }
 
 @Composable
 fun GlobalCreateActionsHost(
@@ -63,6 +63,7 @@ fun GlobalCreateActionsHost(
             GlobalCreateRequest.WORKSPACE -> { newContextName = ""; showCreateContextDialog = true }
             GlobalCreateRequest.DOCUMENT -> showDocumentCreateActionsDialog = true
             GlobalCreateRequest.REMINDER -> showCreateReminderDialog = true
+            GlobalCreateRequest.QUICK_CAPTURE -> showQuickCapture = true
             null -> return@LaunchedEffect
         }
         onRequestConsumed()

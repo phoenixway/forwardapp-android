@@ -38,6 +38,7 @@ class GlobalDockComposerUiTest {
         every { onNavigateToTracker } returns { events += "journal" }
         every { onNavigateToProjectHierarchy } returns { events += "navigation" }
         every { onNavigateToGlobalSearch } returns { events += "magic" }
+        every { onNavigateToQuickCatch } returns { events += "quick-catch" }
         every { onShowCreateActions } returns { events += "global-create" }
         every { onNavigateToEntityLibrary } returns { events += "library" }
         every { onNavigateToAiChat } returns { events += "ai-chat" }
@@ -99,20 +100,20 @@ class GlobalDockComposerUiTest {
         ui.runOnIdle { assertEquals(emptyList<String>(), events) }
     }
 
-    @Test fun `all tabs expose the same five dock actions in stable order`() {
+    @Test fun `all tabs expose the same six dock actions in stable order`() {
         var route by mutableStateOf(MAIN_SCREEN_DASHBOARD_ROUTE)
         ui.setContent { MaterialTheme { MainScreenDock(route, global, recent) {} } }
         listOf(MAIN_SCREEN_DASHBOARD_ROUTE, MAIN_SCREEN_TODAY_ROUTE, MAIN_SCREEN_TACTICS_ROUTE,
             MAIN_SCREEN_STRATEGIC_ARC_ROUTE, MAIN_SCREEN_CORE_ROUTE, "strategic_management").forEach { tab ->
             ui.runOnIdle { route = tab }
-            val descriptions = listOf("Показати журнал життя", "Navigation", "Magicbox", "Створити", "Більше дій")
+            val descriptions = listOf("Показати журнал життя", "Navigation", "Magicbox", "Quick catch", "Створити", "Більше дій")
             val positions = descriptions.map { description ->
                 ui.onNodeWithContentDescription(description).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.left
             }
             assertEquals(positions.sorted(), positions)
-            descriptions.take(4).forEach { ui.onNodeWithContentDescription(it).performClick() }
+            descriptions.take(5).forEach { ui.onNodeWithContentDescription(it).performClick() }
         }
-        assertEquals(List(6) { listOf("journal", "navigation", "magic", "global-create") }.flatten(), events)
+        assertEquals(List(6) { listOf("journal", "navigation", "magic", "quick-catch", "global-create") }.flatten(), events)
     }
 
     @Test fun `global overflow retains gated tools and Library dispatch from Today`() {

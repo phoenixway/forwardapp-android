@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,15 @@ fun BottomPanelGlobalRail(
         onLongClick = if (mode == BottomPanelGlobalRailMode.FULL) ({ showRecentSheet = true }) else null,
         onLongClickLabel = "Відкрити недавні",
     )
+    if (mode == BottomPanelGlobalRailMode.FULL) {
+        BottomPanelIconButton(
+            imageVector = Icons.Outlined.Bolt,
+            buttonSize = 48.dp,
+            iconSize = 24.dp,
+            contentDescription = "Quick catch",
+            onClick = actions.onNavigateToQuickCatch,
+        )
+    }
     BottomPanelIconButton(
         imageVector = Icons.Default.Add,
         buttonSize = 48.dp,

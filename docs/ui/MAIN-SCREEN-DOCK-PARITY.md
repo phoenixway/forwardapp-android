@@ -5,6 +5,13 @@ Source baseline: a4d01169e, intentionally dirty tree, 2026-10-26.
 Classification: SEMANTIC_NOT_HIERARCHY presentation only. No persisted/domain
 authority or Room change. Existing UI analysis is reference, not a new contract.
 
+## 2026-12-07 - Direct Quick catch shortcut
+
+The shared main-screen dock includes a 48 dp Quick catch button with a lightning
+icon between MagicBox and global Add on every tab. It opens the same full-screen
+Quick Capture editor as the Add sheet through GlobalCreateActionsHost. The
+compact rail is unchanged. Device layout and interaction acceptance is pending.
+
 ## 2026-11-30 - Quick Capture presentation refresh
 
 The full-screen editor has an informational 20 sp heading, 22/30 sp body text,
@@ -158,7 +165,7 @@ Day task properties remain untouched.
 
 - One unkeyed global dock below a route-keyed, saveable contextual subtree.
 - Dock order always matches visible Command Deck: journal, Navigation, MagicBox,
-  global create, global More. Global callbacks do not depend on current tab.
+  Quick catch, global create, global More. Global callbacks do not depend on current tab.
 - Local Blocks button beside the composer opens a titled, scrollable modal;
   its contextual label/location remain distinct from global More in the dock.
   Existing stateful components/callbacks are reused; mode selection is explicit.

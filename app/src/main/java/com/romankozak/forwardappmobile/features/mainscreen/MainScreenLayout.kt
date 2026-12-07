@@ -70,6 +70,7 @@ import com.romankozak.forwardappmobile.features.daymanagement.ui.dayfocus.DayFoc
 import com.romankozak.forwardappmobile.features.daymanagement.ui.dayplan.DayPlanViewModel
 import com.romankozak.forwardappmobile.features.daymanagement.ui.daythemes.DayThemesViewModel
 import com.romankozak.forwardappmobile.features.globalsearch.GlobalCreateActionsHost
+import com.romankozak.forwardappmobile.features.globalsearch.GlobalCreateRequest
 import com.romankozak.forwardappmobile.features.missions.presentation.TacticalManagementScreen
 import com.romankozak.forwardappmobile.features.missions.presentation.TacticalMissionViewModel
 import com.romankozak.forwardappmobile.features.mainscreen.session.SessionModeState
@@ -190,6 +191,7 @@ fun MainScreenLayout(
     var showStateSwitchDialog by remember { mutableStateOf(false) }
     var showContextMarkersSheet by remember { mutableStateOf(false) }
     var showGlobalCreateSheet by remember { mutableStateOf(false) }
+    var globalCreateRequest by remember { mutableStateOf<GlobalCreateRequest?>(null) }
 
     LaunchedEffect(commandDeckViewModel) {
         commandDeckViewModel.importExportUiEvents.collect { message ->
@@ -347,7 +349,7 @@ fun MainScreenLayout(
                     onShowContextMarkersSheet = { showContextMarkersSheet = true },
                     onNavigateToPresets = onNavigateToPresets,
                     onNavigateToGlobalSearch = onNavigateToGlobalSearch,
-                    onNavigateToQuickCatch = onNavigateToQuickCatch,
+                    onNavigateToQuickCatch = { globalCreateRequest = GlobalCreateRequest.QUICK_CAPTURE },
                     onShowCreateActions = { showGlobalCreateSheet = true },
                     onNavigateToSettings = onNavigateToSettings,
                     onNavigateToDeviceSync = onNavigateToDeviceSync,
@@ -447,6 +449,8 @@ fun MainScreenLayout(
 
         GlobalCreateActionsHost(
             showCreateSheet = showGlobalCreateSheet,
+            request = globalCreateRequest,
+            onRequestConsumed = { globalCreateRequest = null },
             quickCaptureEnabled = true,
             onDismissCreateSheet = { showGlobalCreateSheet = false },
             onCreateContext = commandDeckViewModel::createContext,
