@@ -1,5 +1,7 @@
 package com.romankozak.forwardappmobile.sync
 
+import android.content.Context
+import android.provider.Settings
 import android.util.Log
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonParser
@@ -14,9 +16,11 @@ import com.romankozak.forwardappmobile.shared.contracts.contexts.WorkspaceSnapsh
 import com.romankozak.forwardappmobile.shared.domain.contexts.WorkspaceSnapshotResolver
 import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
 import com.romankozak.forwardappmobile.sync.datasource.SnapshotRestoreCanonicalizer
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.*
 import javax.inject.Inject
@@ -35,6 +39,7 @@ class SyncFileService @Inject constructor(
     private val mergeRepository: MergeRepository,
     private val restoreCanonicalizer: SnapshotRestoreCanonicalizer,
     private val restoreRepository: SnapshotRestoreRepository,
+    @ApplicationContext private val context: Context,
 ) {
     private val tag = "SyncFileService"
     private val workspaceSnapshotResolver = WorkspaceSnapshotResolver(Json { ignoreUnknownKeys = true })
@@ -45,14 +50,33 @@ class SyncFileService @Inject constructor(
         .registerTypeAdapter(Long::class.java, LongDeserializer())
         .create()
 
+    private val backupDeviceTag by lazy {
+        val androidId = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        val identifier = androidId ?: run {
+            val preferences = context.getSharedPreferences("backup_file_identity", Context.MODE_PRIVATE)
+            preferences.getString("id", null) ?: UUID.randomUUID().toString().also {
+                preferences.edit().putString("id", it).apply()
+            }
+        }
+        MessageDigest.getInstance("SHA-256")
+            .digest("forwardapp-backup:$identifier".toByteArray(Charsets.UTF_8))
+            .take(5).joinToString("") { "%02x".format(Locale.ROOT, it) }
+    }
+
+    private fun backupFileName(prefix: String): String {
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
+        return "${prefix}_${backupDeviceTag}_$timestamp.json"
+    }
+
     // === Legacy Methods (V1) ===
 
     suspend fun exportFullBackupToFile(): Result<String> = withContext(Dispatchers.IO) {
         Timber.tag(tag).d( "Attempting to export full backup to file.")
         try {
             val json = createFullBackupJsonString()
-            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            val name = "forward_full_backup_$ts.json"
+            val name = backupFileName("forward_full_backup")
 
             contentProvider.saveFile(name, json).fold(
                 onSuccess = {
@@ -215,8 +239,7 @@ class SyncFileService @Inject constructor(
         Timber.tag(tag).d( "Attempting to export snapshot backup to file.")
         try {
             val json = createFullSnapshotJsonString()
-            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            val name = "forward_snapshot_backup_$ts.json"
+            val name = backupFileName("forward_snapshot_backup")
 
             contentProvider.saveFile(name, json).fold(
                 onSuccess = {

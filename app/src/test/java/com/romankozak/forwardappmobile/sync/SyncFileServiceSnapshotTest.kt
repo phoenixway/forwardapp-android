@@ -49,6 +49,7 @@ class SyncFileServiceSnapshotTest {
                 mergeRepository = mockMergeRepository,
                 restoreCanonicalizer = mockRestoreCanonicalizer,
                 restoreRepository = mockRestoreRepository,
+                context = mockk(),
             )
     }
 

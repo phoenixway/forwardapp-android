@@ -25,7 +25,7 @@ class SubjectConversionFileImportTest {
             val content = mockk<IContentProvider>()
             coEvery { content.readText("legacy") } returns Result.success(com.google.gson.Gson().toJson(payload))
             val service = SyncFileService(content, mockk<FullBackupLocalDataSource>(), mockk<MergeRepository>(),
-                mockk<SnapshotRestoreCanonicalizer>(), mockk<SnapshotRestoreRepository>())
+                mockk<SnapshotRestoreCanonicalizer>(), mockk<SnapshotRestoreRepository>(), mockk())
             val resolved = service.resolveSnapshotBundleForImport("legacy").getOrThrow()
             assertThat(resolved.descriptor.format).isEqualTo(WorkspaceSnapshotFormat.AndroidSnapshotBundleV2)
             assertThat(resolved.snapshotBundle.managedSubjects).isEqualTo(payload.managedSubjects)
@@ -42,7 +42,7 @@ class SubjectConversionFileImportTest {
             val codec = GsonBuilder().registerTypeAdapterFactory(SubjectConversionSnapshotAdapter()).create()
             val content = mockk<IContentProvider>()
             val service = SyncFileService(content, mockk<FullBackupLocalDataSource>(), mockk<MergeRepository>(),
-                mockk<SnapshotRestoreCanonicalizer>(), mockk<SnapshotRestoreRepository>())
+                mockk<SnapshotRestoreCanonicalizer>(), mockk<SnapshotRestoreRepository>(), mockk())
             for (text in listOf(codec.toJson(payload), codec.toJson(FullAppBackup(snapshotBundle = payload)))) {
                 coEvery { content.readText("memory") } returns Result.success(text)
                 val resolved = service.resolveSnapshotBundleForImport("memory").getOrThrow()
