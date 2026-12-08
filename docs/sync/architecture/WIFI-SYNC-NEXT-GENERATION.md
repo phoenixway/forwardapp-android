@@ -88,6 +88,14 @@ snapshot, Day theme reconciliation and other merge collections still use their
 existing in-memory paths. The export, SQL-backed staging and transfer receipt
 work remain open.
 
+On the host, 17 Room tests passed, including a conflict in a second task batch
+that rolls back earlier task and priority batches, followed by a successful
+retry ([48084275672](https://github.com/phoenixway/forwardapp-android/actions/runs/48084275672),
+Room XML reports). The seven legacy remap and Context log scenarios passed
+after moving their fixture from mocked transactions to Room
+([48086855886](https://github.com/phoenixway/forwardapp-android/actions/runs/48086855886)).
+Peak heap on A1 remains unmeasured.
+
 ## 3. Make routine sync incremental per peer
 
 1. Introduce a monotonic change sequence within each sender database generation. Index both local writes and accepted remote changes for onward relay. Capture tombstones and exact record revisions. Select a frozen upper bound at the start of each outgoing batch so writes during a transfer remain visible to a later exchange.
