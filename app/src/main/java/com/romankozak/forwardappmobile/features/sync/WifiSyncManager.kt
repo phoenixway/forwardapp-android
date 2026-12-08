@@ -10,6 +10,7 @@ import com.romankozak.forwardappmobile.core.config.FeatureFlag
 import com.romankozak.forwardappmobile.core.config.FeatureToggles
 import com.romankozak.forwardappmobile.features.contexts.ui.context_hierarchy_screen.models.ProjectUiEvent
 import com.romankozak.forwardappmobile.sync.SyncRepository
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -324,8 +325,9 @@ class WifiSyncManager(
             result
                 .onSuccess { jsonString ->
                     eventJournal.stage(eventId, "Злиття даних")
-                    syncRepository.importBackupJsonString(jsonString, restoreSettings = false)
-                        .onSuccess { importedCount ->
+                    wifiLocalSnapshotWork.withLock {
+                        syncRepository.importBackupJsonString(jsonString, restoreSettings = false)
+                    }.onSuccess { importedCount ->
                             eventJournal.finish(eventId)
                             _syncStatus.value = WifiSyncStatus.Idle
                             uiEventChannel.send(

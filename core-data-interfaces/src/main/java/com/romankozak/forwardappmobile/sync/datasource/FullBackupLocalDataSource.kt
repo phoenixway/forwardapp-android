@@ -289,5 +289,8 @@ interface FullBackupLocalDataSource {
     suspend fun restoreSettings(settings: Map<String, String>)
 
     // === New Snapshot-based Methods ===
+    /** Establish canonical authorities without assembling a transport snapshot. */
+    suspend fun prepareCanonicalSnapshotState()
+
     suspend fun loadFullSnapshotBundle(): SnapshotBundle
 }

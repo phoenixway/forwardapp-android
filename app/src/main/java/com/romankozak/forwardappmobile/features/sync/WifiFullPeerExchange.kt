@@ -3,6 +3,7 @@ package com.romankozak.forwardappmobile.features.sync
 import com.romankozak.forwardappmobile.data.repository.WifiAutoSyncPeer
 import com.romankozak.forwardappmobile.sync.SyncRepository
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -21,9 +22,11 @@ internal suspend fun exchangeFullSnapshotWithPeer(
     onStage("Злиття даних")
     // Local database work can outlast a network deadline on a large backup or slower phone.
     // Keep caller cancellation, but do not abort a progressing merge/export after 90 seconds.
-    repository.importBackupJsonString(remoteJson, restoreSettings = false, allowEmpty = true).getOrThrow()
+    wifiLocalSnapshotWork.withLock {
+        repository.importBackupJsonString(remoteJson, restoreSettings = false, allowEmpty = true).getOrThrow()
+    }
     onStage("Підготовка даних")
-    val localJson = repository.createFullBackupJsonString()
+    val localJson = wifiLocalSnapshotWork.withLock { repository.createFullBackupJsonString() }
     onStage("Надсилання даних")
     // The full-backup HTTP request owns the deadline through the peer's merge and response.
     repository.pushFullBackupToPeer(peer.address, peer.key, localJson).getOrThrow()

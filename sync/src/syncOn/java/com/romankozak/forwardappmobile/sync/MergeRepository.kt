@@ -7,6 +7,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.*
 import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 @Singleton
 class MergeRepository @Inject constructor(
@@ -107,14 +108,13 @@ class MergeRepository @Inject constructor(
     }
 
     suspend fun applyServerChanges(bundle: SnapshotBundle): Result<Unit> {
-        val ts = System.currentTimeMillis()
+        val startedAt = System.nanoTime()
         return try {
-            val before = fullBackupLocalDataSource.loadFullSnapshotBundle()
-            Log.e("DaySyncImport", "merge before ${before.describeDayPayload()}")
-            Log.e("DaySyncImport", "merge incoming ${bundle.describeDayPayload()}")
+            fullBackupLocalDataSource.prepareCanonicalSnapshotState()
+            Timber.tag("DaySyncImport").d("merge incoming plans=${bundle.dayPlans.size} tasks=${bundle.dayTasks.size} focus=${bundle.dayFocusItems.size}")
             mergeLocalDataSource.applySnapshotBundle(bundle)
-            val after = fullBackupLocalDataSource.loadFullSnapshotBundle()
-            Log.e("DaySyncImport", "merge after ${after.describeDayPayload()}")
+            fullBackupLocalDataSource.prepareCanonicalSnapshotState()
+            Timber.tag("DaySyncImport").d("merge complete elapsedMillis=${(System.nanoTime() - startedAt) / 1_000_000L}")
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to apply server changes from snapshot", e)
@@ -140,29 +140,4 @@ class MergeRepository @Inject constructor(
             "\"experimentalCapabilityIds\":[]",
         )
     }
-}
-
-private fun SnapshotBundle.describeDayPayload(): String {
-    val planSample = dayPlans
-        .sortedByDescending { it.updatedAt }
-        .take(4)
-        .joinToString { "${it.id}:${it.date}:v${it.version}:u${it.updatedAt}" }
-    val taskSample = dayTasks
-        .sortedByDescending { it.updatedAt }
-        .take(6)
-        .joinToString { "${it.id}:${it.dayPlanId}:v${it.version}:u${it.updatedAt}:${it.title.take(28)}" }
-    val focusSample = dayFocusItems
-        .sortedByDescending { it.updatedAt }
-        .take(4)
-        .joinToString { "${it.id}:${it.dayPlanId}:${it.type}:v${it.version}:u${it.updatedAt}" }
-
-    return listOf(
-        "plans=${dayPlans.size}",
-        "tasks=${dayTasks.size}",
-        "focus=${dayFocusItems.size}",
-        "runtime=${dayManagementRuntimeState != null}",
-        "planSample=$planSample",
-        "taskSample=$taskSample",
-        "focusSample=$focusSample",
-    ).joinToString(" ")
 }

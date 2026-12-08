@@ -448,13 +448,17 @@ class FullBackupLocalDataSourceImpl
             }
         }
 
-        override suspend fun loadFullSnapshotBundle(): SnapshotBundle {
-            // Establish finite authorities before taking the coherent read frame (no bootstrap mutex under it).
+        override suspend fun prepareCanonicalSnapshotState() {
+            // Establish finite authorities outside the coherent read frame.
             canonicalDayThemeBootstrapper.ensureBootstrapped()
             canonicalOrientationBootstrapper.ensureBootstrapped()
             canonicalScoringAuthorityActivator.ensureActivated()
             canonicalWorkspaceBootstrapper.ensureBootstrapped()
             com.romankozak.forwardappmobile.data.hierarchy.container.HistoricalGroupContainerCutover(db).materialize()
+        }
+
+        override suspend fun loadFullSnapshotBundle(): SnapshotBundle {
+            prepareCanonicalSnapshotState()
             return db.withTransaction {
                 val base = loadBaseFullSnapshotBundle()
                 val planning = loadCanonicalPlanningForFullSnapshot()

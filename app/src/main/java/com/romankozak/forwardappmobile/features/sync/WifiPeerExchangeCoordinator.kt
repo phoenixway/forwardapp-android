@@ -59,3 +59,6 @@ internal class WifiPeerExchangeCoordinator {
 }
 
 internal val wifiPeerExchanges = WifiPeerExchangeCoordinator()
+
+// Serialize local decoding, merge and encoding across both Wi-Fi directions.
+internal val wifiLocalSnapshotWork = Mutex()

@@ -54,6 +54,8 @@ class NoOpFullBackupLocalDataSource @Inject constructor() : FullBackupLocalDataS
         series: List<com.romankozak.forwardappmobile.sync.datasource.CanonicalRecurringSeriesSyncVersion>,
     ) { /* no-op */ }
 
+    override suspend fun prepareCanonicalSnapshotState() = Unit
+
     override suspend fun loadFullSnapshotBundle(): SnapshotBundle = SnapshotBundle()
 
     override suspend fun loadUnsyncedCanonicalDayThemes() =

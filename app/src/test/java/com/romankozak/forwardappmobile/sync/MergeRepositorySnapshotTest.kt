@@ -10,6 +10,7 @@ import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
 import com.romankozak.forwardappmobile.sync.datasource.MergeLocalDataSource
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -25,6 +26,23 @@ class MergeRepositorySnapshotTest {
     fun setup() {
         mockMergeLocalDataSource = mockk()
         mergeRepository = MergeRepository(mockMergeLocalDataSource, mockLocalDataSource, syncLogicHelper)
+    }
+
+    @Test
+    fun `full merge keeps canonical preparation and never loads a snapshot for logging`() = runBlocking {
+        val bundle = SnapshotBundle(version = 2)
+        coEvery { mockLocalDataSource.prepareCanonicalSnapshotState() } returns Unit
+        coEvery { mockMergeLocalDataSource.applySnapshotBundle(bundle) } returns Unit
+
+        mergeRepository.applyServerChanges(bundle).getOrThrow()
+
+        coVerifyOrder {
+            mockLocalDataSource.prepareCanonicalSnapshotState()
+            mockMergeLocalDataSource.applySnapshotBundle(bundle)
+            mockLocalDataSource.prepareCanonicalSnapshotState()
+        }
+        coVerify(exactly = 2) { mockLocalDataSource.prepareCanonicalSnapshotState() }
+        coVerify(exactly = 0) { mockLocalDataSource.loadFullSnapshotBundle() }
     }
 
     @Test

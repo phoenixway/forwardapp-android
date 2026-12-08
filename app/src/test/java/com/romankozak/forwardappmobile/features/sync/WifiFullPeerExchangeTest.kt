@@ -12,9 +12,11 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
 
 class WifiFullPeerExchangeTest {
     private val repository = mockk<SyncRepository>()
@@ -35,6 +37,27 @@ class WifiFullPeerExchangeTest {
             repository.pushFullBackupToPeer(peer.address, peer.key, "merged")
         }
         coVerify(exactly = 0) { repository.pushUnsyncedToWifi(any()) }
+    }
+
+    @Test fun `a remote wait leaves the slot free for a simultaneous incoming request`() = runTest(timeout = 5.seconds) {
+        coEvery { repository.fetchFullBackupFromPeer(peer.address, peer.key) } coAnswers {
+            wifiLocalSnapshotWork.withLock { Result.success("remote") }
+        }
+        coEvery { repository.importBackupJsonString("remote", false, true) } coAnswers {
+            assertThat(wifiLocalSnapshotWork.isLocked).isTrue()
+            Result.success(1)
+        }
+        coEvery { repository.createFullBackupJsonString() } coAnswers {
+            assertThat(wifiLocalSnapshotWork.isLocked).isTrue()
+            "merged"
+        }
+        coEvery { repository.pushFullBackupToPeer(peer.address, peer.key, "merged") } coAnswers {
+            wifiLocalSnapshotWork.withLock { Result.success(Unit) }
+        }
+
+        exchangeFullSnapshotWithPeer(repository, peer)
+
+        assertThat(wifiLocalSnapshotWork.isLocked).isFalse()
     }
 
     @Test fun `peer import may take longer than the local stage timeout`() = runTest {

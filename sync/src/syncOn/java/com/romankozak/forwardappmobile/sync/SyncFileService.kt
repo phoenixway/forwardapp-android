@@ -363,40 +363,22 @@ class SyncFileService @Inject constructor(
         normalizedJson: String,
         jsonObject: com.google.gson.JsonObject = JsonParser.parseString(normalizedJson).asJsonObject,
     ): ResolvedImportBundle {
-        val wireSnapshot = jsonObject.get("snapshotBundle")?.takeIf { it.isJsonObject }?.asJsonObject ?: jsonObject
-        SnapshotBackupWireGuard.requireStableFields(wireSnapshot)
-        gson.decodeCanonicalSnapshotRoot(jsonObject)?.let { decoded ->
-            return ResolvedImportBundle(
-                CanonicalDayThemeImportGate.requireImportable(jsonObject, decoded),
-                WorkspaceImportDescriptor(WorkspaceSnapshotFormat.AndroidSnapshotBundleV2, WorkspaceImportSourceMode.SnapshotBundle),
-            )
+        val envelope = jsonObject.get("snapshotBundle")?.takeUnless { it.isJsonNull }
+        if (envelope != null) {
+            require(envelope.isJsonObject) { "FullAppBackup snapshotBundle must be a JSON object." }
+            val raw = envelope.asJsonObject
+            SnapshotBackupWireGuard.requireStableFields(raw)
+            return androidSnapshotImport(raw, gson.fromJson(raw, SnapshotBundle::class.java))
         }
-        val backup = gson.fromJson(normalizedJson, FullAppBackup::class.java)
-        val snapshot = backup.snapshotBundle
+
+        SnapshotBackupWireGuard.requireStableFields(jsonObject)
+        gson.decodeCanonicalSnapshotRoot(jsonObject)?.let { return androidSnapshotImport(jsonObject, it) }
+        require(jsonObject.get("e")?.isJsonNull != false) {
+            "FullAppBackup snapshotBundle must be a JSON object."
+        }
         val desktop = workspaceSnapshotResolver.resolve(normalizedJson)
 
         return when {
-            snapshot != null -> {
-                val raw =
-                    jsonObject.get("snapshotBundle")
-                        ?.takeIf { it.isJsonObject }
-                        ?.asJsonObject
-                        ?: error("FullAppBackup snapshotBundle must be a JSON object.")
-
-                ResolvedImportBundle(
-                    snapshotBundle =
-                        CanonicalDayThemeImportGate.requireImportable(
-                            rawSnapshotBundle = raw,
-                            decodedBundle = snapshot,
-                        ),
-                    descriptor =
-                        WorkspaceImportDescriptor(
-                            format = WorkspaceSnapshotFormat.AndroidSnapshotBundleV2,
-                            sourceMode = WorkspaceImportSourceMode.SnapshotBundle,
-                        ),
-                )
-            }
-
             desktop?.format == WorkspaceSnapshotFormat.Desktop ->
                 ResolvedImportBundle(
                     snapshotBundle =
@@ -408,25 +390,21 @@ class SyncFileService @Inject constructor(
                         ),
                 )
 
-            hasSnapshotBundleKeys(jsonObject) -> {
-                val decoded = gson.fromJson(normalizedJson, SnapshotBundle::class.java)
-                ResolvedImportBundle(
-                    snapshotBundle =
-                        CanonicalDayThemeImportGate.requireImportable(
-                            rawSnapshotBundle = jsonObject,
-                            decodedBundle = decoded,
-                        ),
-                    descriptor =
-                        WorkspaceImportDescriptor(
-                            format = WorkspaceSnapshotFormat.AndroidSnapshotBundleV2,
-                            sourceMode = WorkspaceImportSourceMode.SnapshotBundle,
-                        ),
-                )
-            }
+            hasSnapshotBundleKeys(jsonObject) ->
+                androidSnapshotImport(jsonObject, gson.fromJson(jsonObject, SnapshotBundle::class.java))
 
             else -> error("Unsupported backup format: canonical SnapshotBundle is required.")
         }
     }
+
+    private fun androidSnapshotImport(
+        raw: com.google.gson.JsonObject,
+        bundle: SnapshotBundle,
+    ): ResolvedImportBundle =
+        ResolvedImportBundle(
+            CanonicalDayThemeImportGate.requireImportable(raw, bundle),
+            WorkspaceImportDescriptor(WorkspaceSnapshotFormat.AndroidSnapshotBundleV2, WorkspaceImportSourceMode.SnapshotBundle),
+        )
 
     private fun hasSnapshotBundleKeys(jsonObject: com.google.gson.JsonObject): Boolean {
         return jsonObject.has("contexts") || jsonObject.has("snapshotVersion")

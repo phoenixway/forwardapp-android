@@ -7,7 +7,7 @@ import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.romankozak.forwardappmobile.BuildConfig
-import com.romankozak.forwardappmobile.core.data.models.sync.FullAppBackup
+import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import com.romankozak.forwardappmobile.core.data.models.sync.SubjectConversionSnapshotAdapter
 import com.romankozak.forwardappmobile.data.repository.DayManagementRepository
 import com.romankozak.forwardappmobile.data.repository.SettingsRepository
@@ -32,6 +32,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import java.io.File
@@ -42,7 +43,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val DAY_SYNC_IMPORT_TAG = "DaySyncImport"
 
 class WifiSyncServer(
     private val syncRepository: SyncRepository,
@@ -63,6 +63,19 @@ class WifiSyncServer(
             .registerTypeAdapter(Long::class.java, LongDeserializer())
             .setPrettyPrinting()
             .create()
+    }
+
+    private suspend fun applyIncomingSnapshot(body: String): Boolean {
+        // The Wi-Fi endpoint admits only the canonical snapshot section, with legacy recurrence checked on raw JSON.
+        val root = com.google.gson.JsonParser.parseString(body).asJsonObject
+        com.romankozak.forwardappmobile.sync.requireNoLegacyTaskRecurrenceV1(root)
+        val rawSnapshot = root.get("snapshotBundle")?.takeUnless { it.isJsonNull } ?: return false
+        root.get("backupSchemaVersion")?.takeUnless { it.isJsonNull }?.asInt
+        val snapshot = gson.fromJson(rawSnapshot, SnapshotBundle::class.java)
+        Log.i("ForwardSync", "wifi import received chars=${body.length} plans=${snapshot.dayPlans.size} tasks=${snapshot.dayTasks.size} focus=${snapshot.dayFocusItems.size}")
+        withContext(NonCancellable) { syncRepository.applyServerChanges(snapshot).getOrThrow() }
+        Log.i("ForwardSync", "wifi canonical snapshot import applied")
+        return true
     }
 
     fun start(port: Int): Result<String> {
@@ -153,35 +166,11 @@ class WifiSyncServer(
                                     DEBUG_TAG,
                                     "[WifiSyncServer] /export deltaSinceParam=$deltaSinceParam",
                                 )
-                                val rawBackupJson =
-                                    if (deltaSinceParam != null) {
-                                        val since = deltaSinceParam.toLongOrNull()
-                                        if (since != null) {
-                                            Log.d(
-                                                DEBUG_TAG,
-                                                "[WifiSyncServer] Serving DELTA since=$since",
-                                            )
-                                            val deltaJson =
-                                                syncRepository.createDeltaBackupJsonString(since)
-                                            Log.d(
-                                                DEBUG_TAG,
-                                                "[WifiSyncServer] Delta JSON size=${deltaJson.length}",
-                                            )
-                                            deltaJson
-                                        } else {
-                                            Log.w(
-                                                DEBUG_TAG,
-                                                "[WifiSyncServer] Invalid deltaSince param: $deltaSinceParam, falling back to full export",
-                                            )
-                                            syncRepository.createFullBackupJsonString()
-                                        }
-                                    } else {
-                                        Log.d(
-                                            DEBUG_TAG,
-                                            "[WifiSyncServer] No deltaSince param, serving FULL export",
-                                        )
-                                        syncRepository.createFullBackupJsonString()
-                                    }
+                                val rawBackupJson = wifiLocalSnapshotWork.withLock {
+                                    val since = deltaSinceParam?.toLongOrNull()
+                                    if (since == null) syncRepository.createFullBackupJsonString()
+                                    else syncRepository.createDeltaBackupJsonString(since)
+                                }
                                 Log.d(
                                     DEBUG_TAG,
                                     "[WifiSyncServer] DEBUG_MARK_EXPORT_READY len=${rawBackupJson.length}",
@@ -220,64 +209,13 @@ class WifiSyncServer(
                                 if (BuildConfig.DEBUG) {
                                     Log.d(DEBUG_TAG, "[WifiSyncServer] /import dump head=${body.take(400)}")
                                 }
-                                // Reject TASK recurrence-v1 while the payload is still raw JSON. Typed
-                                // compatibility DTOs intentionally still know these old fields, so checking
-                                // only after Gson parsing would allow legacy semantics to survive silently.
-
-                                // Canonical Wi-Fi import authority is snapshotBundle. Do not deserialize
-                                // legacy entity envelopes are intentionally not accepted here: stale shapes can
-                                // contain fields that are invalid for current Room entities and must not be
-                                // allowed to block an otherwise valid canonical snapshot import.
-                                val rawRoot =
-                                    com.google.gson.JsonParser.parseString(body).asJsonObject
-                                com.romankozak.forwardappmobile.sync.requireNoLegacyTaskRecurrenceV1(rawRoot)
-                                val rawSnapshot = rawRoot.get("snapshotBundle")
-                                if (rawSnapshot == null || rawSnapshot.isJsonNull) {
+                                val applied = wifiLocalSnapshotWork.withLock { applyIncomingSnapshot(body) }
+                                if (!applied) {
                                     eventJournal.finish(eventId, IllegalArgumentException("Canonical snapshotBundle section is required"))
                                     return@post call.respond(
                                         HttpStatusCode.Companion.BadRequest,
                                         "Canonical snapshotBundle section is required",
                                     )
-                                }
-
-                                val canonicalSnapshot =
-                                    gson.fromJson(
-                                        rawSnapshot,
-                                        com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle::class.java,
-                                    )
-                                val backup =
-                                    FullAppBackup(
-                                        backupSchemaVersion =
-                                            rawRoot.get("backupSchemaVersion")
-                                                ?.takeUnless { it.isJsonNull }
-                                                ?.asInt
-                                                ?: 2,
-                                        settings = null,
-                                        snapshotBundle = canonicalSnapshot,
-                                    )
-                                Log.e(DAY_SYNC_IMPORT_TAG, "server received ${backup.describeDayImportPayload(body.length)}")
-                                val snapshotBundle = backup.snapshotBundle
-                                Log.i(
-                                    "ForwardSync",
-                                    "wifi import received bytes=${body.length} hasSnapshot=${snapshotBundle != null} " +
-                                        "snapshotPlans=${snapshotBundle?.dayPlans?.size ?: 0} " +
-                                        "snapshotFocus=${snapshotBundle?.dayFocusItems?.size ?: 0} " +
-                                        "snapshotTasks=${snapshotBundle?.dayTasks?.size ?: 0} " +
-                                        "snapshotRuntime=${snapshotBundle?.dayManagementRuntimeState != null} " +
-                                        "snapshotRuntimePhase=${snapshotBundle?.dayManagementRuntimeState?.currentPhase} " +
-                                        "snapshotRuntimeSleepAt=${snapshotBundle?.dayManagementRuntimeState?.sleepAt}",
-                                )
-                                if (snapshotBundle == null) {
-                                    eventJournal.finish(eventId, IllegalArgumentException("Canonical snapshotBundle section is required"))
-                                    return@post call.respond(
-                                        HttpStatusCode.Companion.BadRequest,
-                                        "Canonical snapshotBundle section is required",
-                                    )
-                                }
-
-                                withContext(NonCancellable) {
-                                    syncRepository.applyServerChanges(snapshotBundle).getOrThrow()
-                                    Log.i("ForwardSync", "wifi canonical snapshot import applied")
                                 }
                                 eventJournal.finish(eventId)
                                 call.respond(HttpStatusCode.Companion.OK, "Import applied")
@@ -392,14 +330,4 @@ class WifiSyncServer(
             false
         }
     }
-}
-
-
-private fun FullAppBackup.describeDayImportPayload(bodyLength: Int): String {
-    val plans = snapshotBundle?.dayPlans.orEmpty()
-    val tasks = snapshotBundle?.dayTasks.orEmpty()
-    val focus = snapshotBundle?.dayFocusItems.orEmpty()
-
-    return "bytes=$bodyLength snapshotPlans=${plans.size} " +
-        "snapshotTasks=${tasks.size} snapshotFocus=${focus.size}"
 }
