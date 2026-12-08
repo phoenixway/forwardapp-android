@@ -52,6 +52,28 @@ A1 peak heap measurement and simultaneous exchange on physical devices are pendi
 
 **Exit gate.** Two upgraded devices complete a first exchange with the observed 17–18 MB fixture and a larger synthetic fixture. A1 stays within its 256 MiB heap with measured headroom. Verify simultaneous starts, corrupt and truncated transfers, cancellation, low disk space, process death, and lost acknowledgement after commit. Compare the resulting canonical records and tombstones against the existing merge contract. Validate legacy peer behavior separately.
 
+### Streaming transport checkpoint
+
+The existing full Wi-Fi GET and POST now stream JSON through private cache
+files and cap each transfer at 128 MiB. Requests retain the existing
+authentication and wire format. The exchange removes partial and completed
+spools when their owner finishes and reclaims stale spools on subsequent
+allocation. The writer emits semantic conversion markers without a full JSON
+tree. Canonical Wi-Fi input checks raw shape and conversion metadata record by
+record, then decodes directly from the file into the canonical DTO. Legacy
+non-envelope input retains its compatibility resolver.
+
+The database exporter still builds a complete snapshot and merge still holds
+the decoded DTO and local indexes. SQL-backed staging, a measured memory
+bound and atomic transfer receipts remain open. Incremental delivery depends
+on that work.
+
+Host checks passed for the wire and conversion guards
+([48080709133](https://github.com/phoenixway/forwardapp-android/actions/runs/48080709133))
+and for actual HTTP transport, spool cleanup, import and application merge
+([48081135845](https://github.com/phoenixway/forwardapp-android/actions/runs/48081135845)).
+Physical two-device interoperability and heap measurements are pending.
+
 ## 3. Make routine sync incremental per peer
 
 1. Introduce a monotonic change sequence within each sender database generation. Index both local writes and accepted remote changes for onward relay. Capture tombstones and exact record revisions. Select a frozen upper bound at the start of each outgoing batch so writes during a transfer remain visible to a later exchange.
