@@ -30,6 +30,19 @@ The code review identified these sources of memory pressure:
 
 **Exit gate.** Existing Wi-Fi peers interoperate using the same JSON format. Targeted tests cover import routing, preserved guards, bootstrap ordering and simultaneous requests. Capture comparable heap samples on A1 with the same workload before and after the change. This phase reduces peak memory without establishing a general memory bound.
 
+### Implementation checkpoint
+
+Commit `403198905` removes diagnostic snapshot reads, directly dispatches
+canonical Android envelopes, and serializes local Wi-Fi snapshot work across
+incoming requests and outgoing full exchange. The server receives HTTP bodies
+and sends responses outside that admission boundary. The protocol still uses
+full JSON strings on the wire. The tree adapter and bounded streaming remain
+in scope for the next slice.
+
+The focused import, merge, exchange and carry-conflict tests passed in
+[GitHub Actions run 48033308404](https://github.com/phoenixway/forwardapp-android/actions/runs/48033308404).
+A1 peak heap measurement and simultaneous exchange on physical devices are pending.
+
 ## 2. Make the full exchange memory-bounded
 
 1. Under a coherent database read snapshot, export tables in deterministic, bounded key batches into a private transfer file. Close the database transaction before starting network transmission. Serve the immutable file as a stream. The file or staged manifest records the format, sizes and integrity checks.
