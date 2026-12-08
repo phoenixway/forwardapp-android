@@ -102,8 +102,20 @@ internal fun planCanonicalDayThemeMerge(
 
     return CanonicalDayThemeMergePlan(
         themeDefinitions =
-            incomingThemeDefinitions.filter { incoming ->
+            incomingThemeDefinitions.map { incoming ->
+                val local = localDefinitionsById[incoming.id]
+                if (local?.carryRule != null && incoming.carryRule == null && !incoming.isDeleted) {
+                    // Legacy transport may update other fields without knowing the rule.
+                    incoming.copy(carryRule = local.carryRule, carryForward = local.carryForward)
+                } else incoming
+            }.filter { incoming ->
                 val local = localDefinitionsById[incoming.id] ?: return@filter true
+                require(incoming.version != local.version || incoming.isDeleted || local.isDeleted ||
+                    (incoming.carryRule == local.carryRule && incoming.carryForward == local.carryForward) ||
+                    local.carryRule == null || incoming.carryRule == null) {
+                    "Concurrent Day Theme carry rule edits"
+                }
+                if (incoming.version == local.version && local.carryRule == null && incoming.carryRule != null) return@filter true
                 incomingWins(
                     incomingVersion = incoming.version,
                     incomingUpdatedAt = incoming.updatedAt,

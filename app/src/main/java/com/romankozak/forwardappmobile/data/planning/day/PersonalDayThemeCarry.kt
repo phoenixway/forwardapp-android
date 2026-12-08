@@ -3,6 +3,8 @@ package com.romankozak.forwardappmobile.data.planning.day
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeSnapshot
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningCommitment
+import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningCommitmentId
+import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningScopeId
 import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningCommitmentStatus
 import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningProvenanceKind
 import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningRoleCode
@@ -13,12 +15,48 @@ private suspend fun AppDatabase.hasPersonalCalendar(scopeId: String): Boolean {
     return verifyPersonalPlanningDay(row.scopeId, row.calendarDayStartMillis, row.localDate, row.timeZoneId) != null
 }
 
-internal suspend fun AppDatabase.requireStablePersonalThemeCarryOrigin(local: PlanningCommitment, incoming: PlanningCommitment) {
-    if (local.role == PlanningRoleCode.DAY_THEME && local.createdAt == 0L && local.provenance != incoming.provenance &&
-        (local.provenance.kind == PlanningProvenanceKind.CARRIED_FORWARD || incoming.provenance.kind == PlanningProvenanceKind.CARRIED_FORWARD) &&
-        hasPersonalCalendar(local.scopeId.value)) {
-        throw IllegalArgumentException("A personal Day Theme cannot change its carry origin")
+/** Returns a deterministic winner when two automatic creations share a proven carry chain. */
+internal suspend fun AppDatabase.reconcilePersonalThemeCarryOrigin(
+    local: PlanningCommitment,
+    incoming: PlanningCommitment,
+    lookup: (PlanningCommitmentId) -> PlanningCommitment?,
+    dayStart: (PlanningScopeId) -> Long?,
+): PlanningCommitment? {
+    if (local.role != PlanningRoleCode.DAY_THEME || local.createdAt != 0L ||
+        local.provenance == incoming.provenance || !hasPersonalCalendar(local.scopeId.value) ||
+        (local.provenance.kind != PlanningProvenanceKind.CARRIED_FORWARD &&
+            incoming.provenance.kind != PlanningProvenanceKind.CARRIED_FORWARD)) return null
+
+    fun PlanningCommitment.parentId(): PlanningCommitmentId? =
+        provenance.sourceId?.takeIf {
+            provenance.kind == PlanningProvenanceKind.CARRIED_FORWARD &&
+                provenance.sourceType == "PLANNING_COMMITMENT" && it.isNotBlank()
+        }?.let(::PlanningCommitmentId)
+
+    fun extends(descendant: PlanningCommitment, ancestor: PlanningCommitment): Boolean {
+        val ancestorId = ancestor.parentId() ?: return false
+        var cursor = descendant
+        var before = dayStart(cursor.scopeId) ?: return false
+        val seen = mutableSetOf(cursor.id)
+        while (true) {
+            val id = cursor.parentId() ?: return false
+            if (!seen.add(id)) return false
+            val row = lookup(id) ?: return false
+            val start = dayStart(row.scopeId) ?: return false
+            if (start >= before || row.role != local.role || row.orientationId != local.orientationId) return false
+            if (id == ancestorId) return true
+            cursor = row
+            before = start
+        }
     }
+
+    val comparable = local.version == 1L && incoming.version == 1L && !local.isDeleted &&
+        local.copy(provenance = incoming.provenance, updatedAt = incoming.updatedAt, syncedAt = incoming.syncedAt) == incoming
+    if (comparable) {
+        if (extends(local, incoming)) return local
+        if (extends(incoming, local)) return incoming
+    }
+    throw IllegalArgumentException("A personal Day Theme cannot change its carry origin")
 }
 
 /** Called only after an exact comparison of all commitment facts except the first update clock. */

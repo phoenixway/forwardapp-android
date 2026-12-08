@@ -20,6 +20,7 @@ data class ThemeDefinitionEntity(
     @SerializedName("syncedAt") val syncedAt: Long?,
     @SerializedName("version") val version: Long,
     @SerializedName("isDeleted") val isDeleted: Boolean,
+    @SerializedName("carryRuleJson") val carryRuleJson: String? = null,
 )
 
 /** One canonical ThemeDefinition materialized on one DayPlan. */

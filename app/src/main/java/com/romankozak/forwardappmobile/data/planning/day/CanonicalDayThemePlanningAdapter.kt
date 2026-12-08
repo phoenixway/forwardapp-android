@@ -40,7 +40,11 @@ class CanonicalDayThemePlanningAdapter
             planningDao.getLiveCommitmentsForRole(dayPlanId, PlanningRoleCode.DAY_THEME.value)
                 .map { it.toPlanningCommitmentStrict(PlanningRoleRegistry.INITIAL) }
 
-        suspend fun applyProjectionChanges(changes: List<DayThemeSnapshot>, carriedFrom: Map<String, PlanningCommitmentId> = emptyMap()) = database.withTransaction {
+        suspend fun applyProjectionChanges(
+            changes: List<DayThemeSnapshot>,
+            carriedFrom: Map<String, PlanningCommitmentId> = emptyMap(),
+            policyMaterialization: Boolean = false,
+        ) = database.withTransaction {
             authorityActivator.requireActivated()
             changes.forEach { source ->
                 val id = canonicalDayThemeCommitmentId(source.id)
@@ -69,7 +73,7 @@ class CanonicalDayThemePlanningAdapter
                 carriedFrom[source.id]?.let { originId ->
                     val origin = requireNotNull(planningDao.getCommitment(originId.value))
                         .toPlanningCommitmentStrict(PlanningRoleRegistry.INITIAL)
-                    require(!origin.isDeleted && origin.orientationId == orientationId &&
+                    require((policyMaterialization || !origin.isDeleted) && origin.orientationId == orientationId &&
                         origin.role == PlanningRoleCode.DAY_THEME && origin.scopeId.value != source.dayPlanId) {
                         "Invalid Day theme carry-forward origin"
                     }
@@ -119,7 +123,7 @@ class CanonicalDayThemePlanningAdapter
                     )
                 }
             }
-            if (carriedFrom.isNotEmpty()) CanonicalPlanningCommitmentRelationRepository(database).carryRelations(
+            if (carriedFrom.isNotEmpty() && !policyMaterialization) CanonicalPlanningCommitmentRelationRepository(database).carryRelations(
                 carriedFrom.entries.associate { (newThemeId, oldCommitment) -> oldCommitment to canonicalDayThemeCommitmentId(newThemeId) })
         }
 

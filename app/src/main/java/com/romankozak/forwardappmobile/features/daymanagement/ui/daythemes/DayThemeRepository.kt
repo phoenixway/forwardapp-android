@@ -142,6 +142,7 @@ class DayThemeRepository
                             localDayThemes = dayThemes,
                             localAssignmentDocument = assignmentDocument,
                             transformedDocument = transformed,
+                            calendarDayStartMillis = database.dayPlanningScopeExtensionDao().get(dayPlanId)?.calendarDayStartMillis,
                         )
 
                     if (plan.themeDefinitions.isNotEmpty()) {

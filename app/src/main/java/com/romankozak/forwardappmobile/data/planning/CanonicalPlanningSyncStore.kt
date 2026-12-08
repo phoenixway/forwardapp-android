@@ -2,7 +2,7 @@ package com.romankozak.forwardappmobile.data.planning
 
 import androidx.room.withTransaction
 import com.romankozak.forwardappmobile.data.planning.day.isInitialPersonalDayThemeCarry
-import com.romankozak.forwardappmobile.data.planning.day.requireStablePersonalThemeCarryOrigin
+import com.romankozak.forwardappmobile.data.planning.day.reconcilePersonalThemeCarryOrigin
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.planning.PlanningCommitmentSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.planning.PlanningCommitmentSyncVersion
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.planning.PlanningScopeSnapshot
@@ -70,12 +70,25 @@ class CanonicalPlanningSyncStore(
             incomingScopes.forEach { incoming ->
                 localScopes[incoming.id]?.let { requireStableScopeIdentity(it, incoming) }
             }
-            incomingCommitments.forEach { incoming ->
-                localCommitments[incoming.id]?.let { local ->
-                    requireStableCommitmentIdentity(local, incoming)
-                    database.requireStablePersonalThemeCarryOrigin(local, incoming)
-                }
-            }
+            val incomingById = incomingCommitments.associateBy { it.id }
+            val incomingScopeById = incomingScopes.associateBy { it.id }
+            val carryWinners = incomingCommitments.mapNotNull { incoming ->
+                val local = localCommitments[incoming.id] ?: return@mapNotNull null
+                requireStableCommitmentIdentity(local, incoming)
+                val winner = database.reconcilePersonalThemeCarryOrigin(
+                    local, incoming,
+                    lookup = { id ->
+                        val left = localCommitments[id]
+                        val right = incomingById[id]
+                        if (left != null && right != null && left.provenance != right.provenance) null
+                        else left ?: right
+                    },
+                    dayStart = { id ->
+                        (localScopes[id] ?: incomingScopeById[id])?.takeIf { it.kind == PlanningScopeKind.DAY }?.startsAt
+                    },
+                )
+                winner?.let { incoming.id to it }
+            }.toMap()
 
             val prospectiveScopes = localScopes.toMutableMap()
             val prospectiveCommitments = localCommitments.toMutableMap()
@@ -113,6 +126,7 @@ class CanonicalPlanningSyncStore(
                 val winner =
                     when {
                         local == null -> incoming
+                        carryWinners.containsKey(incoming.id) -> carryWinners.getValue(incoming.id).takeUnless { it == local }
                         incoming.version > local.version -> incoming
                         incoming.version < local.version -> null
                         incoming.sameTransportSemanticState(local) -> null

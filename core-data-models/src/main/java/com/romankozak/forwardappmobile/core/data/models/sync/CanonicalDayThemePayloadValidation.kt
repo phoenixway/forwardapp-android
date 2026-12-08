@@ -24,6 +24,11 @@ fun requireValidCanonicalDayThemePayload(bundle: SnapshotBundle) {
     val assignmentDocuments = requireNotNull(bundle.dayThemeAssignmentDocuments)
 
     definitions.forEach { definition ->
+        definition.carryRule?.let { rule ->
+            require(rule.sourceDayPlanId.isNotBlank() && rule.budgetPercent in 0..100) {
+                "Invalid Day Theme carry rule"
+            }
+        }
         require(definition.id.isNotBlank()) {
             "ThemeDefinition.id must not be blank."
         }

@@ -137,6 +137,7 @@ jobs:
           path: |
             app/build/reports/tests/
             app/build/test-results/
+            app/schemas/**/208.json
             shared-core-domain/build/reports/tests/
             shared-core-domain/build/test-results/
             shared-core-data-models/build/reports/tests/

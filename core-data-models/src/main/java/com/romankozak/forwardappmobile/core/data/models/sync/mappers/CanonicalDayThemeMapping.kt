@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.core.data.models.sync.mappers
 
 import com.google.gson.Gson
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeCarryRule
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.CanonicalDayThemeEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayThemeAssignmentDocumentEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.ThemeDefinitionEntity
@@ -25,6 +26,7 @@ fun ThemeDefinitionEntity.toCanonicalSnapshot(): ThemeDefinitionSnapshot =
         syncedAt = syncedAt,
         version = version,
         isDeleted = isDeleted,
+        carryRule = carryRuleJson?.let { canonicalDayThemeGson.fromJson(it, DayThemeCarryRule::class.java) },
     )
 
 fun ThemeDefinitionSnapshot.toCanonicalEntity(): ThemeDefinitionEntity =
@@ -41,6 +43,7 @@ fun ThemeDefinitionSnapshot.toCanonicalEntity(): ThemeDefinitionEntity =
         syncedAt = syncedAt,
         version = version,
         isDeleted = isDeleted,
+        carryRuleJson = carryRule?.let { canonicalDayThemeGson.toJson(it) },
     )
 
 fun CanonicalDayThemeEntity.toCanonicalSnapshot(): DayThemeSnapshot =

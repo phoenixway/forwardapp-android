@@ -32,11 +32,11 @@ class DayThemeCarryForwardRoomTest {
     private val today = Calendar.getInstance().apply { clear(); set(2026, Calendar.OCTOBER, 19) }.timeInMillis
     private fun previousDay() = Calendar.getInstance().apply { timeInMillis = today; add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis
 
-    private suspend fun fixture(keyedTarget: Boolean = false, block: suspend (SemanticDeletionRoomFixture, ThemeOrientationBridge, CanonicalDayThemePlanningAdapter, CanonicalDayPlanningAuthorityActivator) -> Unit) {
+    private suspend fun fixture(keyedTarget: Boolean = false, sourceDate: Long = previousDay(), block: suspend (SemanticDeletionRoomFixture, ThemeOrientationBridge, CanonicalDayThemePlanningAdapter, CanonicalDayPlanningAuthorityActivator) -> Unit) {
         SemanticDeletionRoomFixture().use { f ->
             val db = f.db
             val dao = db.canonicalDayThemeDao()
-            db.dayPlanDao().insert(DayPlan(id = "yesterday", date = previousDay(), version = 1))
+            db.dayPlanDao().insert(DayPlan(id = "yesterday", date = sourceDate, version = 1))
             if (!keyedTarget) db.dayPlanDao().insert(DayPlan(id = "today", date = today, version = 1))
             for ((id, carry) in listOf("carry" to true, "oneoff" to false)) {
                 dao.upsertThemeDefinitions(listOf(ThemeDefinitionSnapshot(id, id, 1, "target", "", carry, false, 1, 1, null, 1, false).toCanonicalEntity()))
@@ -89,6 +89,66 @@ class DayThemeCarryForwardRoomTest {
                 assertThat(exportCarry(a.db).dayThemes).isEqualTo(exportCarry(b.db).dayThemes)
                 assertThat(exportCarry(a.db).planningCommitments!!.single().updatedAt).isEqualTo(today + 2)
             }
+        }
+    }
+
+    @Test fun `legacy gap converges to a proven longer chain when the intermediate day arrives in the same bundle`() = runBlocking<Unit> {
+        val source = previousDay() - 86_400_000L
+        val target = PersonalPlanningDay.at(today).scopeId
+        suspend fun backup(db: AppDatabase) = SnapshotBundle(
+            version = 2, planningFormatVersion = CURRENT_PLANNING_FORMAT_VERSION,
+            dayPlans = db.dayPlanDao().getAllPlansSync().map { it.toSnapshot() },
+            planningScopes = CanonicalPlanningSyncStore(db).loadAllScopes(),
+            dayPlanningScopeExtensions = CanonicalDayPlanningScopeExtensionSyncStore(db).loadAll(),
+            tacticalPlanningScopeExtensions = emptyList(), strategicPlanningScopeExtensions = emptyList(),
+            planningCommitments = CanonicalPlanningSyncStore(db).loadAllCommitments(),
+            themeDefinitions = db.canonicalDayThemeDao().getAllThemeDefinitionsSync().map { it.toCanonicalSnapshot() },
+            dayThemes = db.canonicalDayThemeDao().getAllDayThemesSync().map { it.toCanonicalSnapshot() },
+            dayThemeAssignmentDocuments = emptyList(),
+        )
+        fixture(keyedTarget = true, sourceDate = source) { a, bridgeA, planningA, authorityA ->
+            fixture(keyedTarget = true, sourceDate = source) { b, bridgeB, planningB, _ ->
+                val adapter = CanonicalDayPlanningAdapter(a.db, a.db.dayPlanDao(), a.db.planningDao(),
+                    a.db.dayPlanningScopeExtensionDao(), authorityA)
+                val middle = adapter.createOrUpdate(previousDay(), null, previousDay()).id
+                assertThat(carryForwardDayThemes(a.db, a.db.canonicalDayThemeDao(), bridgeA, planningA, middle, previousDay() + 1)).isEqualTo(1)
+                assertThat(carryForwardDayThemes(a.db, a.db.canonicalDayThemeDao(), bridgeA, planningA, target, today + 1)).isEqualTo(1)
+                assertThat(carryForwardDayThemes(b.db, b.db.canonicalDayThemeDao(), bridgeB, planningB, target, today + 2)).isEqualTo(1)
+                val long = backup(a.db)
+                val short = backup(b.db)
+                createRoomMergeSubject(a.db).applySnapshotBundle(short)
+                createRoomMergeSubject(b.db).applySnapshotBundle(long)
+                createRoomMergeSubject(b.db).applySnapshotBundle(short)
+                val expected = canonicalDayThemeCommitmentId(canonicalDayThemeId(middle, "carry")).value
+                assertThat(planningA.getDayThemeCommitments(target).single().provenance.sourceId).isEqualTo(expected)
+                assertThat(planningB.getDayThemeCommitments(target).single().provenance.sourceId).isEqualTo(expected)
+            }
+        }
+    }
+
+    @Test fun `authored rule ignores intervening empty day and retains the authored budget`() = runBlocking<Unit> {
+        val source = previousDay() - 86_400_000L
+        val target = PersonalPlanningDay.at(today).scopeId
+        fixture(keyedTarget = true, sourceDate = source) { f, bridge, planning, authority ->
+            val db = f.db
+            val dao = db.canonicalDayThemeDao()
+            val repository = DayThemeRepository(db, dao, bridge, planning)
+            fun change(enabled: Boolean, budget: Int) = { document: DayThemeDocument ->
+                document.copy(themes = document.themes.map {
+                    if (it.id == canonicalDayThemeId("yesterday", "carry")) it.copy(carryForward = enabled, budgetPercent = budget)
+                    else it
+                })
+            }
+            repository.update("yesterday", change(false, 25))
+            repository.update("yesterday", change(true, 35))
+            repository.update("yesterday", change(true, 80))
+            val adapter = CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(), authority)
+            val empty = adapter.createOrUpdate(previousDay(), null, previousDay()).id
+            assertThat(dao.getDayThemesForDay(empty)).isEmpty()
+            repository.prepareDay(target, today)
+            assertThat(dao.getDayThemesForDay(target).single().budgetPercent).isEqualTo(35)
+            assertThat(planning.getDayThemeCommitments(target).single().provenance.sourceId)
+                .isEqualTo(canonicalDayThemeCommitmentId(canonicalDayThemeId("yesterday", "carry")).value)
         }
     }
 

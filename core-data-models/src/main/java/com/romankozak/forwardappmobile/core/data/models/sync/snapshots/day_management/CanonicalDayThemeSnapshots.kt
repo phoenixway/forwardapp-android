@@ -2,6 +2,14 @@ package com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_mana
 
 import com.google.gson.annotations.SerializedName
 
+/** Dated defaults authored by the carry toggle. The definition revision versions this rule. */
+data class DayThemeCarryRule(
+    @SerializedName("sourceDayPlanId") val sourceDayPlanId: String,
+    @SerializedName("afterDayStartMillis") val afterDayStartMillis: Long,
+    @SerializedName("budgetPercent") val budgetPercent: Int,
+    @SerializedName("order") val order: Long,
+)
+
 /** Canonical wire DTO for the global ThemeDefinition authority. */
 data class ThemeDefinitionSnapshot(
     @SerializedName(value = "id", alternate = ["a"]) val id: String,
@@ -16,6 +24,7 @@ data class ThemeDefinitionSnapshot(
     @SerializedName(value = "syncedAt", alternate = ["j"]) val syncedAt: Long?,
     @SerializedName(value = "version", alternate = ["k"]) val version: Long,
     @SerializedName(value = "isDeleted", alternate = ["l"]) val isDeleted: Boolean,
+    @SerializedName("carryRule") val carryRule: DayThemeCarryRule? = null,
 )
 
 /** Canonical wire DTO for one ThemeDefinition materialized on one DayPlan. */

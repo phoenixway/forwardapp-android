@@ -40,12 +40,14 @@ internal suspend fun carryForwardDayThemes(
     val previous = extensions.filter { extension ->
         extension.calendarDayStartMillis < targetDay.calendarDayStartMillis &&
             scopes[extension.scopeId]?.let { !it.isDeleted && it.kind == PlanningScopeKind.DAY } == true
-    }.maxWithOrNull(compareBy({ it.calendarDayStartMillis }, { it.scopeId })) ?: return@withTransaction 0
+    }.maxWithOrNull(compareBy({ it.calendarDayStartMillis }, { it.scopeId }))
     val definitions = bridge.projectCanonicalDefinitions(dao.getAllThemeDefinitionsSync()).associateBy { it.id }
-    val origins = planning.getDayThemeCommitments(previous.scopeId).associateBy { it.id }
-    val previousRows = planning.applyCanonicalProjection(
-        dao.getDayThemesForDay(previous.scopeId).map { it.toCanonicalSnapshot() }, origins.values.toList(),
-    )
+    val origins = previous?.let { planning.getDayThemeCommitments(it.scopeId).associateBy { row -> row.id } }.orEmpty()
+    val previousRows = previous?.let {
+        planning.applyCanonicalProjection(
+            dao.getDayThemesForDay(it.scopeId).map { row -> row.toCanonicalSnapshot() }, origins.values.toList(),
+        )
+    }.orEmpty()
     val existing = dao.getDayThemesForDay(dayPlanId).map { it.toCanonicalSnapshot() }
     val existingIds = existing.mapTo(hashSetOf()) { it.id }
     var order = planning.applyCanonicalProjection(existing, planning.getDayThemeCommitments(dayPlanId))
@@ -53,7 +55,7 @@ internal suspend fun carryForwardDayThemes(
     val creationBaseline = if (calendarKey != null) 0L else now
     val lineage = linkedMapOf<String, PlanningCommitmentId>()
     val additions = previousRows.filter { row ->
-        !row.isDeleted && row.isActive && definitions[row.themeId]?.let { !it.isDeleted && !it.archived && it.carryForward } == true
+        !row.isDeleted && row.isActive && definitions[row.themeId]?.let { !it.isDeleted && !it.archived && it.carryForward && it.carryRule == null } == true
     }.sortedWith(compareBy({ it.order }, { it.id })).mapNotNull { source ->
         val id = canonicalDayThemeId(dayPlanId, source.themeId)
         if (id in existingIds) return@mapNotNull null // Including tombstones: never resurrect.
@@ -63,9 +65,27 @@ internal suspend fun carryForwardDayThemes(
         lineage[id] = origins.getValue(canonicalDayThemeCommitmentId(source.id)).id
         DayThemeSnapshot(id, source.themeId, dayPlanId, source.budgetPercent, ++order, true, creationBaseline, now, null, 1, false)
     }
+    val ruleOrigins = linkedMapOf<String, PlanningCommitmentId>()
+    val ruleAdditions = definitions.values.mapNotNull { definition ->
+        val rule = definition.carryRule ?: return@mapNotNull null
+        val id = canonicalDayThemeId(dayPlanId, definition.id)
+        if (definition.isDeleted || definition.archived || !definition.carryForward || id in existingIds ||
+            targetDay.calendarDayStartMillis <= rule.afterDayStartMillis) return@mapNotNull null
+        val originScope = extensions.singleOrNull { it.scopeId == rule.sourceDayPlanId }
+            ?: return@mapNotNull null
+        require(originScope.calendarDayStartMillis == rule.afterDayStartMillis) { "Day theme carry rule has a mismatched source date" }
+        val originId = canonicalDayThemeCommitmentId(canonicalDayThemeId(rule.sourceDayPlanId, definition.id))
+        if (db.planningDao().getCommitment(originId.value) == null) return@mapNotNull null
+        ruleOrigins[id] = originId
+        DayThemeSnapshot(id, definition.id, dayPlanId, rule.budgetPercent, rule.order, true, creationBaseline, now, null, 1, false)
+    }
+    if (ruleAdditions.isNotEmpty()) {
+        planning.applyProjectionChanges(ruleAdditions, carriedFrom = ruleOrigins, policyMaterialization = true)
+        dao.upsertDayThemes(ruleAdditions.map { it.toCanonicalEntity() })
+    }
     if (additions.isNotEmpty()) {
         planning.applyProjectionChanges(additions, carriedFrom = lineage)
         dao.upsertDayThemes(additions.map { it.toCanonicalEntity() })
     }
-    additions.size
+    additions.size + ruleAdditions.size
 }

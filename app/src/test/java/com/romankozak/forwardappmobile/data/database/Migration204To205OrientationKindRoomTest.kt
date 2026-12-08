@@ -37,7 +37,7 @@ class Migration204To205OrientationKindRoomTest {
         }).build()
         try {
             FrameworkSQLiteOpenHelperFactory().create(config).use { it.writableDatabase }
-            val room = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_204_205, MIGRATION_205_206, MIGRATION_206_207).allowMainThreadQueries().build()
+            val room = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_204_205, MIGRATION_205_206, MIGRATION_206_207, MIGRATION_207_208).allowMainThreadQueries().build()
             try {
                 assertThat(room.openHelper.readableDatabase.version).isEqualTo(207)
                 kotlinx.coroutines.runBlocking {
