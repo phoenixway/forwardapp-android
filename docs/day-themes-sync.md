@@ -135,3 +135,31 @@ Current ownership is:
             | canonical runtime / persistence / sync
             v
     Desktop <-> SnapshotBundle v2 <-> Android
+
+## Versioned carry rules
+
+The Day Theme definition extension owns an optional `carryRule`. Its existing
+definition revision versions the dated decisions together with the carry switch. Enabling
+carry captures the selected DayPlan and its start time plus the day's budget and
+order. A decision applies after that plan and replaces decisions on or after its date. Earlier decisions stay in effect on earlier days. Opening later days resolves the same
+defaults and the original Planning participation on either device, even if
+the devices opened different intermediate days. An absent source is pending.
+A manual budget edit affects only its Day Theme occurrence. Pause or remove an
+individual occurrence to skip that day. Turning off the switch stops new
+materialization. Already materialized days keep their facts.
+
+Definitions with an absent rule retain their historical behavior until the
+carry switch is explicitly changed. A newer legacy payload which omits the rule
+preserves the local rule and switch. Restore uses the state in the backup.
+The same rule revision with divergent authored intent is a conflict.
+Existing task assignments and Planning commitments keep their current owners.
+Rule-generated days use the policy's source participation as provenance.
+They do not copy that source's mutable composition relationships to every
+future day. Legacy carry retains its prior composition behavior.
+
+For existing automatic version-one Day Themes, Merge accepts different recorded
+origins only when both complete Day Theme occurrences agree, all corresponding
+Planning content agrees, and a strictly earlier chain of same-theme Planning
+participations proves that one origin descends from the other. The closest
+proven source wins on both peers. Independent or unverifiable histories remain
+conflicts. These records are semantic and outside hierarchy ownership.

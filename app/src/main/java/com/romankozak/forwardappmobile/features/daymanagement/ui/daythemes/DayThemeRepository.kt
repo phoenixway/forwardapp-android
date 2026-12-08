@@ -62,6 +62,7 @@ class DayThemeRepository
                                     assignmentDocument =
                                         dao.getAssignmentDocumentByDayPlanId(dayPlanId)
                                             ?.toCanonicalSnapshot(),
+                                    calendarDayStartMillis = database.dayPlanningScopeExtensionDao().get(dayPlanId)?.calendarDayStartMillis,
                                 )
                             }
                         }.distinctUntilChanged(),
@@ -124,12 +125,14 @@ class DayThemeRepository
                     val assignmentDocument =
                         dao.getAssignmentDocumentByDayPlanId(dayPlanId)?.toCanonicalSnapshot()
 
+                    val dayStart = database.dayPlanningScopeExtensionDao().get(dayPlanId)?.calendarDayStartMillis
                     val current =
                         projectCanonicalDayThemeDocument(
                             dayPlanId = dayPlanId,
                             themeDefinitions = definitions,
                             dayThemes = dayThemes,
                             assignmentDocument = assignmentDocument,
+                            calendarDayStartMillis = dayStart,
                         )
 
                     val transformed = transform(current).normalizedForDay(dayPlanId)
@@ -142,7 +145,7 @@ class DayThemeRepository
                             localDayThemes = dayThemes,
                             localAssignmentDocument = assignmentDocument,
                             transformedDocument = transformed,
-                            calendarDayStartMillis = database.dayPlanningScopeExtensionDao().get(dayPlanId)?.calendarDayStartMillis,
+                            calendarDayStartMillis = dayStart,
                         )
 
                     if (plan.themeDefinitions.isNotEmpty()) {

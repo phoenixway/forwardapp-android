@@ -3,6 +3,7 @@ package com.romankozak.forwardappmobile.features.daymanagement.ui.daythemes
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentDocumentSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeCarryDecision
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeCarryRule
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.ThemeDefinitionSnapshot
 import com.romankozak.forwardappmobile.shared.core.models.day.canonicalDayThemeId
@@ -18,6 +19,7 @@ internal fun projectCanonicalDayThemeDocument(
     themeDefinitions: List<ThemeDefinitionSnapshot>,
     dayThemes: List<DayThemeSnapshot>,
     assignmentDocument: DayThemeAssignmentDocumentSnapshot?,
+    calendarDayStartMillis: Long? = null,
 ): DayThemeDocument {
     val definitionsById = themeDefinitions.associateBy { it.id }
 
@@ -41,7 +43,7 @@ internal fun projectCanonicalDayThemeDocument(
                     isActive = daily.isActive,
                     createdAt = daily.createdAt,
                     updatedAt = maxOf(daily.updatedAt, definition.updatedAt),
-                    carryForward = definition.carryForward,
+                    carryForward = calendarDayStartMillis?.let { definition.carryRule?.switchOn(it) } ?: definition.carryForward,
                 )
             }.toList()
 
@@ -124,10 +126,17 @@ internal fun planCanonicalDayThemeRuntimeUpdate(
         val desiredDescription = uiTheme.comment.trim()
         val desiredIconKey = canonicalDayThemeIconKey(uiTheme.iconKey)
 
-        val carryRule = if (calendarDayStartMillis != null &&
-            (existingDefinition == null || existingDefinition.carryForward != uiTheme.carryForward)) {
-            DayThemeCarryRule(dayPlanId, calendarDayStartMillis, uiTheme.budgetPercent, uiTheme.order)
-        } else existingDefinition?.carryRule
+        val previousRule = existingDefinition?.carryRule
+        val currentSwitch = calendarDayStartMillis?.let { previousRule?.switchOn(it) } ?: existingDefinition?.carryForward
+        val switchChanged = currentSwitch != uiTheme.carryForward
+        val carryRule = if (calendarDayStartMillis != null && switchChanged) {
+            val decision = DayThemeCarryDecision(uiTheme.carryForward, dayPlanId, calendarDayStartMillis, uiTheme.budgetPercent, uiTheme.order)
+            DayThemeCarryRule(
+                legacyEnabled = previousRule?.legacyEnabled ?: existingDefinition?.carryForward ?: false,
+                decisions = previousRule?.decisions.orEmpty().filter { it.afterDayStartMillis < calendarDayStartMillis } + decision,
+            )
+        } else previousRule
+        val transportSwitch = carryRule?.decisions?.lastOrNull()?.enabled ?: uiTheme.carryForward
 
         if (existingDefinition == null) {
             definitionUpserts[definitionId] =
@@ -137,7 +146,7 @@ internal fun planCanonicalDayThemeRuntimeUpdate(
                     colorArgb = uiTheme.colorArgb,
                     iconKey = desiredIconKey,
                     description = desiredDescription,
-                    carryForward = uiTheme.carryForward,
+                    carryForward = transportSwitch,
                     carryRule = carryRule,
                     archived = false,
                     createdAt = now,
@@ -149,7 +158,7 @@ internal fun planCanonicalDayThemeRuntimeUpdate(
         } else {
             val definitionChanged =
                 existingDefinition.colorArgb != uiTheme.colorArgb ||
-                    existingDefinition.carryForward != uiTheme.carryForward ||
+                    switchChanged ||
                     existingDefinition.iconKey != desiredIconKey ||
                     existingDefinition.isDeleted
 
@@ -158,7 +167,7 @@ internal fun planCanonicalDayThemeRuntimeUpdate(
                     existingDefinition.copy(
                         title = desiredTitle,
                         colorArgb = uiTheme.colorArgb,
-                        carryForward = uiTheme.carryForward,
+                        carryForward = transportSwitch,
                         carryRule = carryRule,
                         iconKey = desiredIconKey,
                         description = desiredDescription,

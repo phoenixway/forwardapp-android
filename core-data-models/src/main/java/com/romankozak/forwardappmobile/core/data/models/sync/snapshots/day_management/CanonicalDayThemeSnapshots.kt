@@ -4,6 +4,18 @@ import com.google.gson.annotations.SerializedName
 
 /** Dated defaults authored by the carry toggle. The definition revision versions this rule. */
 data class DayThemeCarryRule(
+    @SerializedName("legacyEnabled") val legacyEnabled: Boolean,
+    @SerializedName("decisions") val decisions: List<DayThemeCarryDecision>,
+) {
+    fun before(dayStart: Long): DayThemeCarryDecision? =
+        decisions.lastOrNull { it.afterDayStartMillis < dayStart }
+
+    fun switchOn(dayStart: Long): Boolean =
+        decisions.lastOrNull { it.afterDayStartMillis <= dayStart }?.enabled ?: legacyEnabled
+}
+
+data class DayThemeCarryDecision(
+    @SerializedName("enabled") val enabled: Boolean,
     @SerializedName("sourceDayPlanId") val sourceDayPlanId: String,
     @SerializedName("afterDayStartMillis") val afterDayStartMillis: Long,
     @SerializedName("budgetPercent") val budgetPercent: Int,

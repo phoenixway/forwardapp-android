@@ -55,7 +55,7 @@ internal suspend fun carryForwardDayThemes(
     val creationBaseline = if (calendarKey != null) 0L else now
     val lineage = linkedMapOf<String, PlanningCommitmentId>()
     val additions = previousRows.filter { row ->
-        !row.isDeleted && row.isActive && definitions[row.themeId]?.let { !it.isDeleted && !it.archived && it.carryForward && it.carryRule == null } == true
+        !row.isDeleted && row.isActive && definitions[row.themeId]?.let { !it.isDeleted && !it.archived && (it.carryRule?.let { rule -> rule.before(targetDay.calendarDayStartMillis) == null && rule.legacyEnabled } ?: it.carryForward) } == true
     }.sortedWith(compareBy({ it.order }, { it.id })).mapNotNull { source ->
         val id = canonicalDayThemeId(dayPlanId, source.themeId)
         if (id in existingIds) return@mapNotNull null // Including tombstones: never resurrect.
@@ -67,10 +67,9 @@ internal suspend fun carryForwardDayThemes(
     }
     val ruleOrigins = linkedMapOf<String, PlanningCommitmentId>()
     val ruleAdditions = definitions.values.mapNotNull { definition ->
-        val rule = definition.carryRule ?: return@mapNotNull null
+        val rule = definition.carryRule?.before(targetDay.calendarDayStartMillis) ?: return@mapNotNull null
         val id = canonicalDayThemeId(dayPlanId, definition.id)
-        if (definition.isDeleted || definition.archived || !definition.carryForward || id in existingIds ||
-            targetDay.calendarDayStartMillis <= rule.afterDayStartMillis) return@mapNotNull null
+        if (definition.isDeleted || definition.archived || !rule.enabled || id in existingIds) return@mapNotNull null
         val originScope = extensions.singleOrNull { it.scopeId == rule.sourceDayPlanId }
             ?: return@mapNotNull null
         require(originScope.calendarDayStartMillis == rule.afterDayStartMillis) { "Day theme carry rule has a mismatched source date" }

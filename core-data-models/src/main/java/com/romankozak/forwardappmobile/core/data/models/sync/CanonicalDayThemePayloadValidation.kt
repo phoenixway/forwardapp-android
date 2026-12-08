@@ -25,7 +25,9 @@ fun requireValidCanonicalDayThemePayload(bundle: SnapshotBundle) {
 
     definitions.forEach { definition ->
         definition.carryRule?.let { rule ->
-            require(rule.sourceDayPlanId.isNotBlank() && rule.budgetPercent in 0..100) {
+            require(rule.decisions.isNotEmpty() && rule.decisions.last().enabled == definition.carryForward &&
+                rule.decisions.zipWithNext().all { (first, second) -> first.afterDayStartMillis < second.afterDayStartMillis } &&
+                rule.decisions.all { it.sourceDayPlanId.isNotBlank() && it.budgetPercent in 0..100 }) {
                 "Invalid Day Theme carry rule"
             }
         }

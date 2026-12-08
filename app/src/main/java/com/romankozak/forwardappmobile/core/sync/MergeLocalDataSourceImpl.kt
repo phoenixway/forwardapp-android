@@ -3,6 +3,7 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import androidx.room.withTransaction
+import com.romankozak.forwardappmobile.data.planning.day.equivalentCarryThemeCommitments
 import com.romankozak.forwardappmobile.data.planning.day.requireCompatibleInitialThemeCarries
 
 import com.romankozak.forwardappmobile.data.workspace.toCanonicalWorkspaceProblemSyncPayloadOrNull
@@ -625,6 +626,7 @@ class MergeLocalDataSourceImpl
                     scopes = bundle.planningScopes,
                     commitments = bundle.planningCommitments,
                     relations = bundle.planningCommitmentRelations,
+                    equivalentDayThemes = equivalentCarryThemeCommitments(bundle.dayThemes.orEmpty(), localCanonicalDayThemes),
                 )
                 canonicalDayPlanningScopeExtensionSyncStore.mergeIncoming(
                     bundle.dayPlanningScopeExtensions,

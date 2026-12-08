@@ -19,6 +19,7 @@ private suspend fun AppDatabase.hasPersonalCalendar(scopeId: String): Boolean {
 internal suspend fun AppDatabase.reconcilePersonalThemeCarryOrigin(
     local: PlanningCommitment,
     incoming: PlanningCommitment,
+    equivalentDayThemes: Set<PlanningCommitmentId>,
     lookup: (PlanningCommitmentId) -> PlanningCommitment?,
     dayStart: (PlanningScopeId) -> Long?,
 ): PlanningCommitment? {
@@ -50,7 +51,7 @@ internal suspend fun AppDatabase.reconcilePersonalThemeCarryOrigin(
         }
     }
 
-    val comparable = local.version == 1L && incoming.version == 1L && !local.isDeleted &&
+    val comparable = local.id in equivalentDayThemes && local.version == 1L && incoming.version == 1L && !local.isDeleted &&
         local.copy(provenance = incoming.provenance, updatedAt = incoming.updatedAt, syncedAt = incoming.syncedAt) == incoming
     if (comparable) {
         if (extends(local, incoming)) return local
@@ -85,6 +86,23 @@ internal suspend fun AppDatabase.requireCompatibleInitialThemeCarries(
         if (existing.version != 1L || candidate.version != 1L || existing.createdAt != 0L || candidate.createdAt != 0L) continue
         if (candidate.copy(updatedAt = existing.updatedAt, syncedAt = existing.syncedAt) != existing && hasPersonalCalendar(existing.dayPlanId)) {
             throw IllegalArgumentException("Equal-version carried Day Theme content differs between devices")
+        }
+    }
+}
+
+
+/** Budget and occurrence lifecycle live outside the Planning participation. */
+internal fun equivalentCarryThemeCommitments(
+    incoming: List<DayThemeSnapshot>,
+    local: List<DayThemeSnapshot>,
+): Set<PlanningCommitmentId> {
+    val indexed = local.associateBy { it.id }
+    return incoming.mapNotNullTo(hashSetOf()) { candidate ->
+        val existing = indexed[candidate.id] ?: return@mapNotNullTo null
+        if (existing.isDeleted || candidate.copy(updatedAt = existing.updatedAt, syncedAt = existing.syncedAt) != existing) {
+            null
+        } else {
+            canonicalDayThemeCommitmentId(candidate.id)
         }
     }
 }

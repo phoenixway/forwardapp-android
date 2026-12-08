@@ -149,6 +149,16 @@ class DayThemeCarryForwardRoomTest {
             assertThat(dao.getDayThemesForDay(target).single().budgetPercent).isEqualTo(35)
             assertThat(planning.getDayThemeCommitments(target).single().provenance.sourceId)
                 .isEqualTo(canonicalDayThemeCommitmentId(canonicalDayThemeId("yesterday", "carry")).value)
+            repository.update(target) { document ->
+                document.copy(themes = document.themes.map { it.copy(carryForward = false) })
+            }
+            val nextDate = Calendar.getInstance().apply { timeInMillis = today; add(Calendar.DATE, 1) }.timeInMillis
+            val next = adapter.createOrUpdate(nextDate, null, today).id
+            repository.prepareDay(next, today)
+            assertThat(dao.getDayThemesForDay(next)).isEmpty()
+            assertThat(dao.getDayThemesForDay(target).single().budgetPercent).isEqualTo(35)
+            val decisions = dao.getThemeDefinitionById("carry")!!.toCanonicalSnapshot().carryRule!!.decisions
+            assertThat(decisions.map { it.enabled }).containsExactly(true, false).inOrder()
         }
     }
 

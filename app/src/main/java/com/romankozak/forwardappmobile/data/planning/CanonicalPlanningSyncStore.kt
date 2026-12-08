@@ -50,6 +50,7 @@ class CanonicalPlanningSyncStore(
         scopes: List<PlanningScopeSnapshot>?,
         commitments: List<PlanningCommitmentSnapshot>?,
         relations: List<com.romankozak.forwardappmobile.shared.core.models.PlanningCommitmentRelationRecord>? = null,
+        equivalentDayThemes: Set<PlanningCommitmentId> = emptySet(),
     ) {
         if (scopes == null && commitments == null && relations == null) return
         require(scopes != null && commitments != null) {
@@ -76,7 +77,7 @@ class CanonicalPlanningSyncStore(
                 val local = localCommitments[incoming.id] ?: return@mapNotNull null
                 requireStableCommitmentIdentity(local, incoming)
                 val winner = database.reconcilePersonalThemeCarryOrigin(
-                    local, incoming,
+                    local, incoming, equivalentDayThemes,
                     lookup = { id ->
                         val left = localCommitments[id]
                         val right = incomingById[id]
