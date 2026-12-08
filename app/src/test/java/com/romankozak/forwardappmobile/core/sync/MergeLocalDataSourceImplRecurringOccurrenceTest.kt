@@ -722,7 +722,7 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
         dayFocusItemDao: DayFocusItemDao? = null,
         contextManagementDao: ContextManagementDao? = null,
     ): MergeLocalDataSourceImpl {
-        val constructor = MergeLocalDataSourceImpl::class.java.declaredConstructors.single()
+        val constructor = mergeSubjectConstructor()
         constructor.isAccessible = true
         val arguments =
             constructor.parameterTypes.map { parameterType ->

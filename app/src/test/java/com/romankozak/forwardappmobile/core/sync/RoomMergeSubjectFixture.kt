@@ -13,15 +13,7 @@ import io.mockk.mockkClass
 import kotlin.reflect.KClass
 
 internal fun createRoomMergeSubject(db: AppDatabase): MergeLocalDataSourceImpl {
-    val constructor =
-        MergeLocalDataSourceImpl::class.java.declaredConstructors.single { candidate ->
-            !candidate.isSynthetic &&
-                candidate.parameterTypes.none {
-                    it.name == "kotlin.jvm.internal.DefaultConstructorMarker"
-                }
-        }
-    constructor.isAccessible = true
-
+    val constructor = mergeSubjectConstructor()
     val arguments =
         constructor.parameterTypes.map { parameterType ->
             when (parameterType) {
@@ -38,6 +30,12 @@ internal fun createRoomMergeSubject(db: AppDatabase): MergeLocalDataSourceImpl {
 
     return constructor.newInstance(*arguments) as MergeLocalDataSourceImpl
 }
+
+internal fun mergeSubjectConstructor() =
+    MergeLocalDataSourceImpl::class.java.declaredConstructors.single { candidate ->
+        !candidate.isSynthetic &&
+            candidate.parameterTypes.none { it.name == "kotlin.jvm.internal.DefaultConstructorMarker" }
+    }.apply { isAccessible = true }
 
 private fun contextWorkspaceWriteThrough(): ContextWorkspaceWriteThrough {
     val writeThrough = mockk<ContextWorkspaceWriteThrough>(relaxed = true)
