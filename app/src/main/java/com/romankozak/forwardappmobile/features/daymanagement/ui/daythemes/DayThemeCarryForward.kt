@@ -41,7 +41,7 @@ internal suspend fun carryForwardDayThemes(
         extension.calendarDayStartMillis < targetDay.calendarDayStartMillis &&
             scopes[extension.scopeId]?.let { !it.isDeleted && it.kind == PlanningScopeKind.DAY } == true
     }.maxWithOrNull(compareBy({ it.calendarDayStartMillis }, { it.scopeId }))
-    val definitions = bridge.projectCanonicalDefinitions(dao.getAllThemeDefinitionsSync()).associateBy { it.id }
+    val definitions = bridge.projectCanonicalDefinitions(dao.getAllThemeDefinitionsSync()).map { it.toCanonicalSnapshot() }.associateBy { it.id }
     val origins = previous?.let { planning.getDayThemeCommitments(it.scopeId).associateBy { row -> row.id } }.orEmpty()
     val previousRows = previous?.let {
         planning.applyCanonicalProjection(
