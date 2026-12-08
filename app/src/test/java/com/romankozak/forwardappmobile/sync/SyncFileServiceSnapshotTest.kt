@@ -18,9 +18,13 @@ import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import java.io.IOException
 
 class SyncFileServiceSnapshotTest {
+    @get:Rule val temporary = TemporaryFolder()
+
     private lateinit var syncFileService: SyncFileService
 
     // Оголошення моків
@@ -38,6 +42,20 @@ class SyncFileServiceSnapshotTest {
         val result = syncFileService.importBackupJsonString(emptyBackup, restoreSettings = false, allowEmpty = true)
         assertThat(result.getOrThrow()).isEqualTo(0)
         coVerify(exactly = 0) { mockMergeRepository.applyServerChanges(any<SnapshotBundle>()) }
+    }
+
+    @Test
+    fun `file-backed Wi-Fi import uses canonical merge and never restores peer settings`() = runBlocking {
+        val backup = gson.fromJson(createNewFormatJson(), FullAppBackup::class.java)
+            .copy(settings = SettingsContent(mapOf("desktop_sync_address" to "192.168.1.20:8080")))
+        val file = temporary.newFile("peer.json").apply { writeText(gson.toJson(backup)) }
+        coEvery { mockMergeRepository.applyServerChanges(any<SnapshotBundle>()) } returns Result.success(Unit)
+
+        syncFileService.importWifiBackupFile(file, requireEnvelope = true).getOrThrow()
+        syncFileService.importWifiBackupFile(file, requireEnvelope = false).getOrThrow()
+
+        coVerify(exactly = 2) { mockMergeRepository.applyServerChanges(any<SnapshotBundle>()) }
+        coVerify(exactly = 0) { mockLocalDataSource.restoreSettings(any()) }
     }
 
     @Before

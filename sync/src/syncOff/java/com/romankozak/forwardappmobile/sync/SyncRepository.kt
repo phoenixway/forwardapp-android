@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.sync
 
 import android.net.Uri
+import java.io.File
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import com.romankozak.forwardappmobile.shared.contracts.contexts.WorkspaceSelectiveImportSelection
 import javax.inject.Inject
@@ -17,10 +18,17 @@ import javax.inject.Singleton
 class SyncRepository @Inject constructor(
     private val delegate: NoOpSyncApi,
 ) : SyncApi by delegate {
-    suspend fun fetchFullBackupFromPeer(address: String, key: String): Result<String> =
+    val wifiSnapshotDirectory: File get() = error("Sync is disabled")
+
+    suspend fun fetchFullBackupFromPeer(address: String, key: String, destination: File): Result<Unit> =
         Result.failure(IllegalStateException("Sync is disabled"))
 
-    suspend fun pushFullBackupToPeer(address: String, key: String, backupJson: String): Result<Unit> =
+    suspend fun pushFullBackupToPeer(address: String, key: String, file: File): Result<Unit> =
+        Result.failure(IllegalStateException("Sync is disabled"))
+
+    suspend fun writeFullWifiBackup(file: File): Unit = error("Sync is disabled")
+
+    suspend fun importWifiBackupFile(file: File, requireEnvelope: Boolean = false): Result<Unit> =
         Result.failure(IllegalStateException("Sync is disabled"))
 
     suspend fun applyServerChanges(changes: SnapshotBundle): Result<Unit> =

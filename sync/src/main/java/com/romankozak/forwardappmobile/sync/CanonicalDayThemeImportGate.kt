@@ -50,17 +50,19 @@ object CanonicalDayThemeImportGate {
             ?.takeIf { it.isJsonArray }
             ?.asJsonArray
             ?: return
-        documents.forEach { documentValue ->
-            val document = documentValue.takeIf { it.isJsonObject }?.asJsonObject
-            val assignments = document?.get("assignments") ?: document?.get("b")
-            require(assignments != null && assignments.isJsonArray) { MISSING_ASSIGNMENTS_MESSAGE }
-            assignments.asJsonArray.forEach { assignmentValue ->
-                val assignment = assignmentValue.takeIf { it.isJsonObject }?.asJsonObject
-                val entityId = assignment?.get("entityId") ?: assignment?.get("a")
-                val themeIds = assignment?.get("dayThemeIds") ?: assignment?.get("b")
-                require(entityId != null && entityId.isJsonPrimitive && entityId.asString.isNotBlank() && themeIds?.isJsonArray == true) {
-                    MISSING_ASSIGNMENTS_MESSAGE
-                }
+        documents.forEach(::requireCompleteAssignmentDocument)
+    }
+
+    internal fun requireCompleteAssignmentDocument(value: com.google.gson.JsonElement) {
+        val document = value.takeIf { it.isJsonObject }?.asJsonObject
+        val assignments = document?.get("assignments") ?: document?.get("b")
+        require(assignments != null && assignments.isJsonArray) { MISSING_ASSIGNMENTS_MESSAGE }
+        assignments.asJsonArray.forEach { assignmentValue ->
+            val assignment = assignmentValue.takeIf { it.isJsonObject }?.asJsonObject
+            val entityId = assignment?.get("entityId") ?: assignment?.get("a")
+            val themeIds = assignment?.get("dayThemeIds") ?: assignment?.get("b")
+            require(entityId != null && entityId.isJsonPrimitive && entityId.asString.isNotBlank() && themeIds?.isJsonArray == true) {
+                MISSING_ASSIGNMENTS_MESSAGE
             }
         }
     }

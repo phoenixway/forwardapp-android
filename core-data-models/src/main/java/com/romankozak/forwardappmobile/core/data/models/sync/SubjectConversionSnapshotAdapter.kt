@@ -18,15 +18,18 @@ class SubjectConversionSnapshotAdapter : TypeAdapterFactory {
         return object : TypeAdapter<T>() {
             override fun write(out: JsonWriter, value: T?) {
                 if (value == null) { out.nullValue(); return }
-                val tree = delegate.toJsonTree(value).asJsonObject
-                if ((value as SnapshotBundle).managedSubjectConversions.orEmpty().isNotEmpty()) {
-                    tree.add("canonicalSnapshotBaseVersion", tree.get("snapshotVersion"))
-                    tree.addProperty("snapshotVersion", when {
-                        value.managedSubjectConversions.orEmpty().any { it.formatVersion == 4 } -> MAPPED_QUEST_GENERATION
-                        value.managedSubjectConversions.orEmpty().any { it.formatVersion == 2 } -> KIND_GENERATION
-                        else -> GENERATION
-                    })
+                val conversions = (value as SnapshotBundle).managedSubjectConversions.orEmpty()
+                if (conversions.isEmpty()) {
+                    delegate.write(out, value)
+                    return
                 }
+                val tree = delegate.toJsonTree(value).asJsonObject
+                tree.add("canonicalSnapshotBaseVersion", tree.get("snapshotVersion"))
+                tree.addProperty("snapshotVersion", when {
+                    conversions.any { it.formatVersion == 4 } -> MAPPED_QUEST_GENERATION
+                    conversions.any { it.formatVersion == 2 } -> KIND_GENERATION
+                    else -> GENERATION
+                })
                 trees.write(out, tree)
             }
 

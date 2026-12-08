@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.features.sync
 
 import com.romankozak.forwardappmobile.data.repository.WifiAutoSyncPeer
 import com.romankozak.forwardappmobile.sync.SyncRepository
+import com.romankozak.forwardappmobile.sync.withWifiSnapshotSpool
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -15,21 +16,23 @@ internal suspend fun exchangeFullSnapshotWithPeer(
     peer: WifiAutoSyncPeer,
     onStage: suspend (String) -> Unit = {},
 ) = wifiPeerExchanges.exchange(peer.address, onQueued = { onStage("У черзі") }) {
-    onStage("Отримання даних")
-    val remoteJson = withTimeout(STAGE_TIMEOUT_MILLIS) {
-        repository.fetchFullBackupFromPeer(peer.address, peer.key).getOrThrow()
+    withWifiSnapshotSpool(repository.wifiSnapshotDirectory) { incoming ->
+        onStage("Отримання даних")
+        withTimeout(STAGE_TIMEOUT_MILLIS) {
+            repository.fetchFullBackupFromPeer(peer.address, peer.key, incoming).getOrThrow()
+        }
+        onStage("Злиття даних")
+        wifiLocalSnapshotWork.withLock {
+            repository.importWifiBackupFile(incoming).getOrThrow()
+        }
     }
-    onStage("Злиття даних")
-    // Local database work can outlast a network deadline on a large backup or slower phone.
-    // Keep caller cancellation, but do not abort a progressing merge/export after 90 seconds.
-    wifiLocalSnapshotWork.withLock {
-        repository.importBackupJsonString(remoteJson, restoreSettings = false, allowEmpty = true).getOrThrow()
+
+    withWifiSnapshotSpool(repository.wifiSnapshotDirectory) { outgoing ->
+        onStage("Підготовка даних")
+        wifiLocalSnapshotWork.withLock { repository.writeFullWifiBackup(outgoing) }
+        onStage("Надсилання даних")
+        repository.pushFullBackupToPeer(peer.address, peer.key, outgoing).getOrThrow()
     }
-    onStage("Підготовка даних")
-    val localJson = wifiLocalSnapshotWork.withLock { repository.createFullBackupJsonString() }
-    onStage("Надсилання даних")
-    // The full-backup HTTP request owns the deadline through the peer's merge and response.
-    repository.pushFullBackupToPeer(peer.address, peer.key, localJson).getOrThrow()
 }
 
 /** Only the owner creates a journal entry. Always close it when its coroutine is cancelled. */

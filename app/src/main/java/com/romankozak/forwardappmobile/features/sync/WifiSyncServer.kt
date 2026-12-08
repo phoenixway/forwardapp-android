@@ -4,10 +4,7 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.PowerManager
 import android.util.Log
-import com.google.gson.Gson
-import com.google.gson.GsonBuilder
 import com.romankozak.forwardappmobile.BuildConfig
-import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import com.romankozak.forwardappmobile.core.data.models.sync.SubjectConversionSnapshotAdapter
 import com.romankozak.forwardappmobile.data.repository.DayManagementRepository
 import com.romankozak.forwardappmobile.data.repository.SettingsRepository
@@ -15,9 +12,13 @@ import com.romankozak.forwardappmobile.data.repository.WifiAutoSyncPeer
 import com.romankozak.forwardappmobile.shared.contracts.sync.WIFI_PEER_KEY_HEADER
 import com.romankozak.forwardappmobile.shared.contracts.sync.acceptsWifiPeerKey
 import com.romankozak.forwardappmobile.sync.SyncRepository
+import com.romankozak.forwardappmobile.sync.WifiSnapshotEnvelopeMissing
+import com.romankozak.forwardappmobile.sync.receiveWifiSnapshot
+import com.romankozak.forwardappmobile.sync.withWifiSnapshotSpool
 import com.romankozak.forwardappmobile.sync.LongDeserializer
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.HttpHeaders
 import io.ktor.serialization.gson.gson
 import io.ktor.server.application.call
 import io.ktor.server.application.install
@@ -25,15 +26,15 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.ApplicationEngine
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.server.request.receiveText
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
+import io.ktor.server.response.respondFile
+import io.ktor.server.response.header
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import java.io.File
 import java.net.BindException
@@ -56,27 +57,6 @@ class WifiSyncServer(
     private var server: ApplicationEngine? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var wakeLock: PowerManager.WakeLock? = null
-
-    private val gson: Gson by lazy {
-        GsonBuilder()
-            .registerTypeAdapterFactory(SubjectConversionSnapshotAdapter())
-            .registerTypeAdapter(Long::class.java, LongDeserializer())
-            .setPrettyPrinting()
-            .create()
-    }
-
-    private suspend fun applyIncomingSnapshot(body: String): Boolean {
-        // The Wi-Fi endpoint admits only the canonical snapshot section, with legacy recurrence checked on raw JSON.
-        val root = com.google.gson.JsonParser.parseString(body).asJsonObject
-        com.romankozak.forwardappmobile.sync.requireNoLegacyTaskRecurrenceV1(root)
-        val rawSnapshot = root.get("snapshotBundle")?.takeUnless { it.isJsonNull } ?: return false
-        root.get("backupSchemaVersion")?.takeUnless { it.isJsonNull }?.asInt
-        val snapshot = gson.fromJson(rawSnapshot, SnapshotBundle::class.java)
-        Log.i("ForwardSync", "wifi import received chars=${body.length} plans=${snapshot.dayPlans.size} tasks=${snapshot.dayTasks.size} focus=${snapshot.dayFocusItems.size}")
-        withContext(NonCancellable) { syncRepository.applyServerChanges(snapshot).getOrThrow() }
-        Log.i("ForwardSync", "wifi canonical snapshot import applied")
-        return true
-    }
 
     fun start(port: Int): Result<String> {
         stop()
@@ -166,21 +146,21 @@ class WifiSyncServer(
                                     DEBUG_TAG,
                                     "[WifiSyncServer] /export deltaSinceParam=$deltaSinceParam",
                                 )
-                                val rawBackupJson = wifiLocalSnapshotWork.withLock {
-                                    val since = deltaSinceParam?.toLongOrNull()
-                                    if (since == null) syncRepository.createFullBackupJsonString()
-                                    else syncRepository.createDeltaBackupJsonString(since)
+                                val since = deltaSinceParam?.toLongOrNull()
+                                if (since != null) {
+                                    val json = wifiLocalSnapshotWork.withLock {
+                                        syncRepository.createDeltaBackupJsonString(since)
+                                    }
+                                    dumpToFileDebug("export", json)
+                                    call.respondText(json, ContentType.Application.Json)
+                                } else {
+                                    withWifiSnapshotSpool(syncRepository.wifiSnapshotDirectory) { file ->
+                                        wifiLocalSnapshotWork.withLock { syncRepository.writeFullWifiBackup(file) }
+                                        Log.d(DEBUG_TAG, "[WifiSyncServer] /export ready bytes=${file.length()}")
+                                        call.response.header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                                        call.respondFile(file)
+                                    }
                                 }
-                                Log.d(
-                                    DEBUG_TAG,
-                                    "[WifiSyncServer] DEBUG_MARK_EXPORT_READY len=${rawBackupJson.length}",
-                                )
-                                dumpToFileDebug("export", rawBackupJson)
-                                Log.d(
-                                    DEBUG_TAG,
-                                    "[WifiSyncServer] /export COMPLETE, JSON size=${rawBackupJson.length} bytes",
-                                )
-                                call.respondText(rawBackupJson, ContentType.Application.Json)
                                 eventJournal.finish(eventId)
                             } catch (e: Exception) {
                                 eventJournal.finish(eventId, e)
@@ -200,25 +180,20 @@ class WifiSyncServer(
                             val eventId = eventJournal.begin(WifiAutoSyncPeer("incoming-import", "Запит іншого пристрою", remote, ""), "Вхідний імпорт")
                             eventJournal.stage(eventId, "Злиття даних")
                             try {
-                                val body = call.receiveText()
-                                Log.d(
-                                    DEBUG_TAG,
-                                    "[WifiSyncServer] DEBUG_MARK_RECEIVED_IMPORT len=${body.length}",
-                                )
-                                dumpToFileDebug("import", body)
-                                if (BuildConfig.DEBUG) {
-                                    Log.d(DEBUG_TAG, "[WifiSyncServer] /import dump head=${body.take(400)}")
+                                withWifiSnapshotSpool(syncRepository.wifiSnapshotDirectory) { file ->
+                                    val length = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                                    val received = call.receiveChannel().receiveWifiSnapshot(file, length)
+                                    Log.d(DEBUG_TAG, "[WifiSyncServer] /import received bytes=$received")
+                                    wifiLocalSnapshotWork.withLock {
+                                        syncRepository.importWifiBackupFile(file, requireEnvelope = true).getOrThrow()
+                                    }
                                 }
-                                val applied = wifiLocalSnapshotWork.withLock { applyIncomingSnapshot(body) }
-                                if (!applied) {
-                                    eventJournal.finish(eventId, IllegalArgumentException("Canonical snapshotBundle section is required"))
-                                    return@post call.respond(
-                                        HttpStatusCode.Companion.BadRequest,
-                                        "Canonical snapshotBundle section is required",
-                                    )
-                                }
+                                Log.i("ForwardSync", "wifi canonical snapshot import applied")
                                 eventJournal.finish(eventId)
                                 call.respond(HttpStatusCode.Companion.OK, "Import applied")
+                            } catch (missing: WifiSnapshotEnvelopeMissing) {
+                                eventJournal.finish(eventId, missing)
+                                call.respond(HttpStatusCode.BadRequest, missing.message.orEmpty())
                             } catch (e: Exception) {
                                 eventJournal.finish(eventId, e)
                                 Log.e("WifiSyncServer", "Помилка при імпорті", e)

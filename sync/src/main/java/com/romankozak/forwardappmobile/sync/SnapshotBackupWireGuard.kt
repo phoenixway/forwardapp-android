@@ -12,12 +12,16 @@ object SnapshotBackupWireGuard {
         snapshot.entrySet().forEach { (_, value) ->
             if (!value.isJsonArray) return@forEach
             val first = value.asJsonArray.firstOrNull { it.isJsonObject }?.asJsonObject ?: return@forEach
-            require(!hasOnlyMinifiedKeys(first)) { MESSAGE }
+            requireStableRecord(first)
         }
         listOf("bigPicturePresentation", "groupScopeCoverage").forEach { field ->
             val envelope = snapshot.get(field)?.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
-            require(!hasOnlyMinifiedKeys(envelope)) { MESSAGE }
+            requireStableRecord(envelope)
         }
+    }
+
+    internal fun requireStableRecord(record: JsonObject) {
+        require(!hasOnlyMinifiedKeys(record)) { MESSAGE }
     }
 
     private fun hasOnlyMinifiedKeys(value: JsonObject): Boolean =

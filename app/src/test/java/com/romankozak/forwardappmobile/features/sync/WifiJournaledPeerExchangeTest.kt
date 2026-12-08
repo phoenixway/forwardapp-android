@@ -8,6 +8,7 @@ import com.romankozak.forwardappmobile.sync.SyncRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.every
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -16,27 +17,32 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class WifiJournaledPeerExchangeTest {
+    @get:Rule val spool = TemporaryFolder()
+
     @Test fun `manual and automatic overlap creates one journal entry and one transfer`() = runBlocking {
         withTimeout(30_000) {
             val journal = WifiSyncEventJournal(ApplicationProvider.getApplicationContext<Context>())
             val previousIds = journal.eventsFlow.first().map { it.id }.toSet()
             val peer = WifiAutoSyncPeer("peer", "Phone B", "192.168.1.3:8080", "secret-key")
             val repository = mockk<SyncRepository>()
+            every { repository.wifiSnapshotDirectory } returns spool.root
             val entered = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
-            coEvery { repository.fetchFullBackupFromPeer(peer.address, peer.key) } coAnswers {
+            coEvery { repository.fetchFullBackupFromPeer(peer.address, peer.key, any()) } coAnswers {
                 entered.complete(Unit)
                 release.await()
-                Result.success("remote")
+                Result.success(Unit)
             }
-            coEvery { repository.importBackupJsonString("remote", false, true) } returns Result.success(1)
-            coEvery { repository.createFullBackupJsonString() } returns "merged"
-            coEvery { repository.pushFullBackupToPeer(peer.address, peer.key, "merged") } returns Result.success(Unit)
+            coEvery { repository.importWifiBackupFile(any(), false) } returns Result.success(Unit)
+            coEvery { repository.writeFullWifiBackup(any()) } returns Unit
+            coEvery { repository.pushFullBackupToPeer(peer.address, peer.key, any()) } returns Result.success(Unit)
             val manual = launch { exchangeFullSnapshotWithJournal(repository, peer, journal, "Вручну") }
             entered.await()
             val observing = CompletableDeferred<Unit>()
@@ -53,8 +59,8 @@ class WifiJournaledPeerExchangeTest {
             assertThat(entries).hasSize(1)
             assertThat(entries.single().outcome).isEqualTo("success")
             assertThat(entries.single().stages.orEmpty().first().stage).isEqualTo("У черзі")
-            coVerify(exactly = 1) { repository.fetchFullBackupFromPeer(peer.address, peer.key) }
-            coVerify(exactly = 1) { repository.pushFullBackupToPeer(peer.address, peer.key, "merged") }
+            coVerify(exactly = 1) { repository.fetchFullBackupFromPeer(peer.address, peer.key, any()) }
+            coVerify(exactly = 1) { repository.pushFullBackupToPeer(peer.address, peer.key, any()) }
             assertThat(wifiPeerExchanges.states.value).isEmpty()
         }
     }
@@ -65,8 +71,9 @@ class WifiJournaledPeerExchangeTest {
             val peer = WifiAutoSyncPeer("running", "Running", "192.168.1.3:8080", "secret-key")
             val queuedPeer = peer.copy(id = "queued", name = "Queued", address = "192.168.1.4:8080")
             val repository = mockk<SyncRepository>()
+            every { repository.wifiSnapshotDirectory } returns spool.root
             val entered = CompletableDeferred<Unit>()
-            coEvery { repository.fetchFullBackupFromPeer(peer.address, peer.key) } coAnswers {
+            coEvery { repository.fetchFullBackupFromPeer(peer.address, peer.key, any()) } coAnswers {
                 entered.complete(Unit)
                 awaitCancellation()
             }
@@ -82,7 +89,7 @@ class WifiJournaledPeerExchangeTest {
             assertThat(cancelled.outcome).isEqualTo("cancelled")
             assertThat(cancelled.stage).isEqualTo("У черзі")
             assertThat(cancelled.finishedAt).isNotNull()
-            coVerify(exactly = 0) { repository.fetchFullBackupFromPeer(queuedPeer.address, queuedPeer.key) }
+            coVerify(exactly = 0) { repository.fetchFullBackupFromPeer(queuedPeer.address, queuedPeer.key, any()) }
             assertThat(wifiPeerExchanges.isBusy(peer.address)).isTrue()
             running.cancelAndJoin()
             assertThat(wifiPeerExchanges.states.value).isEmpty()

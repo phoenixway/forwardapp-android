@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.sync
 
 import android.net.Uri
+import java.io.File
 import com.google.gson.GsonBuilder
 import com.romankozak.forwardappmobile.core.data.models.sync.*
 import com.romankozak.forwardappmobile.shared.contracts.contexts.WorkspaceSelectiveImportSelection
@@ -57,11 +58,18 @@ class SyncRepository @Inject constructor(
     override suspend fun fetchBackupFromWifi(address: String, deltaSince: Long?): Result<String> =
         wifiSyncService.fetchBackupFromWifi(address, deltaSince)
 
-    suspend fun fetchFullBackupFromPeer(address: String, key: String): Result<String> =
-        wifiSyncService.fetchBackupFromWifi(address, null, key)
+    val wifiSnapshotDirectory: File get() = fileService.wifiSnapshotDirectory
 
-    suspend fun pushFullBackupToPeer(address: String, key: String, backupJson: String): Result<Unit> =
-        wifiSyncService.pushFullBackupToWifi(address, key, backupJson)
+    suspend fun fetchFullBackupFromPeer(address: String, key: String, destination: File): Result<Unit> =
+        wifiSyncService.fetchFullWifiBackupToFile(address, key, destination)
+
+    suspend fun pushFullBackupToPeer(address: String, key: String, file: File): Result<Unit> =
+        wifiSyncService.pushFullBackupToWifi(address, key, file)
+
+    suspend fun writeFullWifiBackup(file: File) = fileService.writeFullWifiBackup(file)
+
+    suspend fun importWifiBackupFile(file: File, requireEnvelope: Boolean = false): Result<Unit> =
+        fileService.importWifiBackupFile(file, requireEnvelope)
 
     // Виправлено: SyncApi очікує Result<Unit>
     override suspend fun pushUnsyncedToWifi(address: String): Result<Unit> =

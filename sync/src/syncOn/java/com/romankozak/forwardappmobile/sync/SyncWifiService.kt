@@ -1,5 +1,6 @@
 package com.romankozak.forwardappmobile.sync
 
+import java.io.File
 import android.util.Log
 import androidx.core.net.toUri
 import com.romankozak.forwardappmobile.core.data.models.sync.LocalSyncSelection
@@ -62,6 +63,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.planning.
 import io.ktor.client.call.*
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -948,11 +950,7 @@ class SyncWifiService @Inject constructor(
                 if (deltaSince != null) "$base?deltaSince=$deltaSince" else base
             }
             val response = client.get(fullUrl) { headers.append(WIFI_PEER_KEY_HEADER, peerKey) }
-            if (response.status == io.ktor.http.HttpStatusCode.Unauthorized) error("Неправильний ключ іншого пристрою")
-            if (response.status == HttpStatusCode.InternalServerError) {
-                error("Інший пристрій не зміг підготувати дані (HTTP 500). Перегляньте журнал синхронізації на ньому.")
-            }
-            if (!response.status.isSuccess()) error("Інший пристрій повернув помилку HTTP ${response.status.value}")
+            requireWifiExportSuccess(response.status)
             val payload: String = response.body()
             val isJsonObject = runCatching {
                 com.google.gson.stream.JsonReader(payload.reader()).use { reader ->
@@ -969,8 +967,34 @@ class SyncWifiService @Inject constructor(
         }
     }
 
+    suspend fun fetchFullWifiBackupToFile(address: String, peerKey: String, file: File): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                require(peerKey.isNotBlank()) { "Введіть ключ іншого пристрою в налаштуваннях Wi-Fi синхронізації" }
+                client.prepareGet(buildWifiUrl(address, "/export")) { headers.append(WIFI_PEER_KEY_HEADER, peerKey) }
+                    .execute { response ->
+                        requireWifiExportSuccess(response.status)
+                        response.bodyAsChannel().receiveWifiSnapshot(file, response.headers[HttpHeaders.ContentLength]?.toLongOrNull())
+                    }
+                Result.success(Unit)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e(WIFI_LOG, "Error fetching full snapshot from Wi-Fi", error)
+                Result.failure(error)
+            }
+        }
+
+    private fun requireWifiExportSuccess(status: HttpStatusCode) {
+        if (status == HttpStatusCode.Unauthorized) error("Неправильний ключ іншого пристрою")
+        if (status == HttpStatusCode.InternalServerError) {
+            error("Інший пристрій не зміг підготувати дані (HTTP 500). Перегляньте журнал синхронізації на ньому.")
+        }
+        if (!status.isSuccess()) error("Інший пристрій повернув помилку HTTP ${status.value}")
+    }
+
     /** Full peer delivery deliberately has no global dirty ACK: every peer must receive its own copy. */
-    suspend fun pushFullBackupToWifi(address: String, peerKey: String, backupJson: String): Result<Unit> =
+    suspend fun pushFullBackupToWifi(address: String, peerKey: String, file: File): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 require(peerKey.isNotBlank()) { "Введіть ключ іншого пристрою" }
@@ -982,7 +1006,7 @@ class SyncWifiService @Inject constructor(
                     }
                     headers.append(WIFI_PEER_KEY_HEADER, peerKey)
                     contentType(ContentType.Application.Json)
-                    setBody(backupJson)
+                    setBody(WifiSnapshotFileContent(file))
                 }
                 check(response.status.isSuccess()) {
                     if (response.status == HttpStatusCode.Unauthorized) "Неправильний ключ іншого пристрою"

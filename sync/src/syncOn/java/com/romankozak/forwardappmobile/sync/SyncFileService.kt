@@ -18,8 +18,10 @@ import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
 import com.romankozak.forwardappmobile.sync.datasource.SnapshotRestoreCanonicalizer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.*
@@ -91,7 +93,12 @@ class SyncFileService @Inject constructor(
         }
     }
 
-    suspend fun createFullBackupJsonString(): String {
+    val wifiSnapshotDirectory: File
+        get() = File(context.cacheDir, "wifi-snapshots")
+
+    suspend fun createFullBackupJsonString(): String = serializeVerifiedBackup(loadFullBackup())
+
+    private suspend fun loadFullBackup(): FullAppBackup {
         val snapshotBundle =
             localDataSource
                 .loadFullSnapshotBundle()
@@ -102,12 +109,24 @@ class SyncFileService @Inject constructor(
                 )
         val settingsMap = localDataSource.getSettingsSnapshot()
 
-        val fullBackup = FullAppBackup(
+        return FullAppBackup(
             backupSchemaVersion = 2,
             settings = SettingsContent(settingsMap),
             snapshotBundle = snapshotBundle,
         )
-        return serializeVerifiedBackup(fullBackup)
+    }
+
+    suspend fun writeFullWifiBackup(file: File) = withContext(Dispatchers.IO) {
+        writeFullWifiBackupJson(file)
+        requireWifiSnapshotSize(file.length())
+        file.bufferedReader(Charsets.UTF_8).use { reader ->
+            verifyWifiSnapshotWire(reader)
+        }
+    }
+
+    private suspend fun writeFullWifiBackupJson(file: File) {
+        val backup = loadFullBackup()
+        file.wifiSnapshotWriter().use { writer -> gson.toJson(backup, writer) }
     }
 
     suspend fun importFullBackupFromFile(uriString: String): Result<String> =
@@ -275,10 +294,14 @@ class SyncFileService @Inject constructor(
 
     private fun serializeVerifiedBackup(backup: FullAppBackup): String {
         val json = gson.toJson(backup)
-        val snapshot = JsonParser.parseString(json).asJsonObject.getAsJsonObject("snapshotBundle")
+        verifySerializedSnapshot(JsonParser.parseString(json).asJsonObject)
+        return json
+    }
+
+    private fun verifySerializedSnapshot(root: com.google.gson.JsonObject) {
+        val snapshot = root.getAsJsonObject("snapshotBundle")
         SnapshotBackupWireGuard.requireStableFields(snapshot)
         CanonicalDayThemeImportGate.requireCompleteAssignments(snapshot)
-        return json
     }
 
     suspend fun importFullBackupFromFileV2(uriString: String): Result<String> = withContext(Dispatchers.IO) {
@@ -336,11 +359,41 @@ class SyncFileService @Inject constructor(
         }
     }
 
+    suspend fun importWifiBackupFile(file: File, requireEnvelope: Boolean): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val snapshot = decodeWifiBackupFile(file, requireEnvelope)
+                if (requireEnvelope) {
+                    withContext(NonCancellable) { mergeRepository.applyServerChanges(snapshot).getOrThrow() }
+                } else if (!isEffectivelyEmpty(snapshot)) {
+                    mergeRepository.applyServerChanges(snapshot).getOrThrow()
+                }
+                Result.success(Unit)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.tag(tag).e(error, "Wi-Fi snapshot import failed")
+                Result.failure(error)
+            }
+        }
+
+    private fun decodeWifiBackupFile(file: File, requireEnvelope: Boolean): SnapshotBundle {
+        requireWifiSnapshotSize(file.length())
+        val root = file.bufferedReader(Charsets.UTF_8).use { JsonParser.parseReader(it).asJsonObject }
+        requireNoLegacyTaskRecurrenceV1(root)
+        if (requireEnvelope && root.get("snapshotBundle")?.isJsonNull != false) throw WifiSnapshotEnvelopeMissing()
+        if (requireEnvelope) {
+            root.get("backupSchemaVersion")?.takeUnless { it.isJsonNull }?.asInt
+            return gson.fromJson(root.getAsJsonObject("snapshotBundle"), SnapshotBundle::class.java)
+        }
+        return resolveIncomingImportBundle(root) { normalizeBackupNulls(file.readText(Charsets.UTF_8)) }.snapshotBundle
+    }
+
     private fun decodeLiveImport(raw: String, restoreSettings: Boolean): Pair<SnapshotBundle, Map<String, String>?> {
         val normalized = normalizeBackupNulls(raw)
         val root = JsonParser.parseString(normalized).asJsonObject
         requireNoLegacyTaskRecurrenceV1(root)
-        val bundle = resolveIncomingImportBundle(normalized, root).snapshotBundle
+        val bundle = resolveIncomingImportBundle(root) { normalized }.snapshotBundle
         val settings = if (restoreSettings) {
             runCatching { gson.fromJson(root.get("settings"), SettingsContent::class.java)?.settings }.getOrNull()
         } else null
@@ -359,9 +412,12 @@ class SyncFileService @Inject constructor(
                 },
         )
 
+    private fun resolveIncomingImportBundle(normalizedJson: String): ResolvedImportBundle =
+        resolveIncomingImportBundle(JsonParser.parseString(normalizedJson).asJsonObject) { normalizedJson }
+
     private fun resolveIncomingImportBundle(
-        normalizedJson: String,
-        jsonObject: com.google.gson.JsonObject = JsonParser.parseString(normalizedJson).asJsonObject,
+        jsonObject: com.google.gson.JsonObject,
+        compatibilityJson: () -> String,
     ): ResolvedImportBundle {
         val envelope = jsonObject.get("snapshotBundle")?.takeUnless { it.isJsonNull }
         if (envelope != null) {
@@ -376,7 +432,7 @@ class SyncFileService @Inject constructor(
         require(jsonObject.get("e")?.isJsonNull != false) {
             "FullAppBackup snapshotBundle must be a JSON object."
         }
-        val desktop = workspaceSnapshotResolver.resolve(normalizedJson)
+        val desktop = workspaceSnapshotResolver.resolve(compatibilityJson())
 
         return when {
             desktop?.format == WorkspaceSnapshotFormat.Desktop ->
