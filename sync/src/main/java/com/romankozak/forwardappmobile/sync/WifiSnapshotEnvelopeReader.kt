@@ -14,11 +14,11 @@ import java.io.Reader
 /** Inspect raw fields in one pass, then decode directly into the canonical DTO on a second pass. */
 internal fun readWifiSnapshotEnvelope(file: File, gsonWithoutTreeAdapter: Gson): SnapshotBundle? {
     val header = file.bufferedReader(Charsets.UTF_8).use(::inspectWifiEnvelope) ?: return null
-    val snapshot = ConversionVersionReader(file.bufferedReader(Charsets.UTF_8), header).use { reader ->
+    val snapshot: SnapshotBundle = ConversionVersionReader(file.bufferedReader(Charsets.UTF_8), header).use { reader ->
         reader.beginObject()
         while (reader.hasNext()) {
             if (reader.nextName() == "snapshotBundle") {
-                return@use requireNotNull(gsonWithoutTreeAdapter.fromJson(reader, SnapshotBundle::class.java))
+                return@use requireNotNull(gsonWithoutTreeAdapter.fromJson<SnapshotBundle>(reader, SnapshotBundle::class.java))
             }
             reader.skipValue()
         }
