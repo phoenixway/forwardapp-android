@@ -67,6 +67,10 @@ Authoritative for ChatGPT web workflow and AI CLI Bridge usage.
 
 ## Focused documentation
 
+`sync/architecture/WIFI-SYNC-NEXT-GENERATION.md`
+- `PROPOSED` working plan for memory-bounded Android Wi-Fi sync, staged
+  full exchange and incremental delivery per peer.
+
 `distribution/GITHUB-APK-RELEASES.md`
 - APK release setup, versioning, and the Obtainium update channel.
 
