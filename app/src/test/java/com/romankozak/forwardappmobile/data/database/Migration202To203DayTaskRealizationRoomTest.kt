@@ -44,7 +44,7 @@ class Migration202To203DayTaskRealizationRoomTest {
             try {
                 val db = room.openHelper.writableDatabase // Full current Room schema validation.
                 fun scalar(sql: String) = db.query(sql).use { it.moveToFirst(); it.getString(0) }
-                assertThat(scalar("PRAGMA user_version")).isEqualTo("207")
+                assertThat(scalar("PRAGMA user_version")).isEqualTo("208")
                 assertThat(scalar("SELECT realizedDayFocusItemIds FROM day_tasks WHERE id='t'")).isEqualTo("[]")
                 assertThat(scalar("SELECT description || ':' || notes || ':' || version FROM day_tasks WHERE id='t'")).isEqualTo("Instruction:Journal:4")
                 assertThat(scalar("SELECT scheduledTime || ':' || estimatedDurationMinutes || ':' || dueTime FROM day_tasks WHERE id='t'")).isEqualTo("100:30:300")

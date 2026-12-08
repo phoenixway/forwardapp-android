@@ -42,7 +42,7 @@ class Migration203To204SubjectConversionRoomTest {
             }
             val room = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(MIGRATION_203_204, MIGRATION_204_205, MIGRATION_205_206, MIGRATION_206_207, MIGRATION_207_208).allowMainThreadQueries().build()
             try {
-                assertThat(room.openHelper.readableDatabase.version).isEqualTo(207)
+                assertThat(room.openHelper.readableDatabase.version).isEqualTo(208)
                 kotlinx.coroutines.runBlocking {
                     assertThat(room.managedSubjectConversionDao().getAll()).isEmpty()
                     assertThat(room.orientationDao().getManagedSubject("aspect")!!.version).isEqualTo(7)

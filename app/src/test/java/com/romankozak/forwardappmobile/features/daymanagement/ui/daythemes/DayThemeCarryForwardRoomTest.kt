@@ -36,7 +36,7 @@ class DayThemeCarryForwardRoomTest {
         SemanticDeletionRoomFixture().use { f ->
             val db = f.db
             val dao = db.canonicalDayThemeDao()
-            db.dayPlanDao().insert(DayPlan(id = "yesterday", date = sourceDate, version = 1))
+            db.dayPlanDao().insert(DayPlan(id = "yesterday", date = sourceDate, createdAt = sourceDate, updatedAt = sourceDate, version = 1))
             if (!keyedTarget) db.dayPlanDao().insert(DayPlan(id = "today", date = today, version = 1))
             for ((id, carry) in listOf("carry" to true, "oneoff" to false)) {
                 dao.upsertThemeDefinitions(listOf(ThemeDefinitionSnapshot(id, id, 1, "target", "", carry, false, 1, 1, null, 1, false).toCanonicalEntity()))
