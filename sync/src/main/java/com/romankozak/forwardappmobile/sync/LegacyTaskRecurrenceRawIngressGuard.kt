@@ -78,21 +78,16 @@ private fun rejectLegacyDayTaskMarkers(
     dayTasks.asJsonArray.forEachIndexed { index, taskElement ->
         if (!taskElement.isJsonObject) return@forEachIndexed
 
-        val task = taskElement.asJsonObject
-        val taskId =
-            task.get("id")
-                ?.takeUnless { it.isJsonNull }
-                ?.let { runCatching { it.asString }.getOrNull() }
-                ?: "<unknown>"
-
-        listOf("recurringTaskId", "nextOccurrenceTime").forEach { field ->
-            val value = task.get(field)
-            if (value != null && !value.isJsonNull) {
-                throw IllegalArgumentException(
-                    "Legacy TASK recurrence-v1 payload is not supported: " +
-                        "$path.dayTasks[$index] id=$taskId has non-null $field",
-                )
-            }
-        }
+        requireNoLegacyTaskOccurrenceMarkers(taskElement.asJsonObject, "$path.dayTasks[$index]")
     }
+}
+
+
+internal fun requireNoLegacyTaskOccurrenceMarkers(task: JsonObject, path: String) {
+    val legacyField = listOf("recurringTaskId", "nextOccurrenceTime").firstOrNull { field ->
+        task.get(field)?.isJsonNull == false
+    } ?: return
+    val taskId = task.get("id")?.takeUnless { it.isJsonNull }
+        ?.let { runCatching { it.asString }.getOrNull() } ?: "<unknown>"
+    throw IllegalArgumentException("Legacy TASK recurrence-v1 payload is not supported: $path id=$taskId has non-null $legacyField")
 }

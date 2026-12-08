@@ -47,6 +47,10 @@ class SyncFileService @Inject constructor(
     private val workspaceSnapshotResolver = WorkspaceSnapshotResolver(Json { ignoreUnknownKeys = true })
     private val desktopWorkspaceSnapshotSyncAdapter = DesktopWorkspaceSnapshotSyncAdapter()
 
+    private val wifiSnapshotGson = GsonBuilder()
+        .registerTypeAdapter(Long::class.java, LongDeserializer())
+        .create()
+
     private val gson = GsonBuilder()
         .registerTypeAdapterFactory(com.romankozak.forwardappmobile.core.data.models.sync.SubjectConversionSnapshotAdapter())
         .registerTypeAdapter(Long::class.java, LongDeserializer())
@@ -379,14 +383,10 @@ class SyncFileService @Inject constructor(
 
     private fun decodeWifiBackupFile(file: File, requireEnvelope: Boolean): SnapshotBundle {
         requireWifiSnapshotSize(file.length())
-        val root = file.bufferedReader(Charsets.UTF_8).use { JsonParser.parseReader(it).asJsonObject }
-        requireNoLegacyTaskRecurrenceV1(root)
-        if (requireEnvelope && root.get("snapshotBundle")?.isJsonNull != false) throw WifiSnapshotEnvelopeMissing()
-        if (requireEnvelope) {
-            root.get("backupSchemaVersion")?.takeUnless { it.isJsonNull }?.asInt
-            return gson.fromJson(root.getAsJsonObject("snapshotBundle"), SnapshotBundle::class.java)
-        }
-        return resolveIncomingImportBundle(root) { normalizeBackupNulls(file.readText(Charsets.UTF_8)) }.snapshotBundle
+        readWifiSnapshotEnvelope(file, wifiSnapshotGson)?.let { return it }
+        if (requireEnvelope) throw WifiSnapshotEnvelopeMissing()
+        // A legacy/raw Desktop export still goes through its existing compatibility resolver.
+        return decodeLiveImport(file.readText(Charsets.UTF_8), restoreSettings = false).first
     }
 
     private fun decodeLiveImport(raw: String, restoreSettings: Boolean): Pair<SnapshotBundle, Map<String, String>?> {
