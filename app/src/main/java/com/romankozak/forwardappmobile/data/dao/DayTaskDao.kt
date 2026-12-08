@@ -295,6 +295,13 @@ interface DayTaskDao {
         syncedAt: Long,
     ): Int
 
+    @Query("""
+        SELECT * FROM day_tasks
+        WHERE id >= COALESCE(:afterId, '') AND (:afterId IS NULL OR id > :afterId)
+        ORDER BY id LIMIT :limit
+    """)
+    suspend fun loadSnapshotPage(afterId: String?, limit: Int): List<DayTask>
+
     // --- Backup Methods ---
     @Query("SELECT * FROM day_tasks")
     suspend fun getAllTasksSync(): List<DayTask>

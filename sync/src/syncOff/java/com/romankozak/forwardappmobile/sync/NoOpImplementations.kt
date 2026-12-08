@@ -25,6 +25,8 @@ import com.romankozak.forwardappmobile.sync.datasource.SyncSettingsSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import com.romankozak.forwardappmobile.sync.datasource.WifiDaySnapshotRows
+import kotlinx.coroutines.flow.emptyFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -57,6 +59,10 @@ class NoOpFullBackupLocalDataSource @Inject constructor() : FullBackupLocalDataS
     override suspend fun prepareCanonicalSnapshotState() = Unit
 
     override suspend fun loadFullSnapshotBundle(): SnapshotBundle = SnapshotBundle()
+
+    override suspend fun withFullWifiSnapshot(write: suspend (SnapshotBundle, WifiDaySnapshotRows) -> Unit) {
+        write(SnapshotBundle(), WifiDaySnapshotRows(emptyFlow(), emptyFlow(), emptyFlow()))
+    }
 
     override suspend fun loadUnsyncedCanonicalDayThemes() =
         com.romankozak.forwardappmobile.sync.datasource.CanonicalDayThemeSyncPayload()

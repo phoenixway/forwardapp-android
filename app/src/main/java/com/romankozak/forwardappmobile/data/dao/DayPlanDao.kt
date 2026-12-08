@@ -192,6 +192,13 @@ interface DayPlanDao {
     @Query("SELECT * FROM day_plans WHERE id = :planId LIMIT 1")
     fun getPlanByIdStream(planId: String): Flow<DayPlan?>
 
+    @Query("""
+        SELECT * FROM day_plans
+        WHERE id >= COALESCE(:afterId, '') AND (:afterId IS NULL OR id > :afterId)
+        ORDER BY id LIMIT :limit
+    """)
+    suspend fun loadSnapshotPage(afterId: String?, limit: Int): List<DayPlan>
+
     // --- Backup Methods ---
     @Query("SELECT * FROM day_plans")
     suspend fun getAllPlansSync(): List<DayPlan>

@@ -56,6 +56,8 @@ class SyncFileService @Inject constructor(
         .registerTypeAdapter(Long::class.java, LongDeserializer())
         .create()
 
+    private val wifiEnvelopeWriter by lazy { WifiSnapshotEnvelopeWriter(gson) }
+
     private val backupDeviceTag by lazy {
         val androidId = runCatching {
             Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
@@ -129,8 +131,8 @@ class SyncFileService @Inject constructor(
     }
 
     private suspend fun writeFullWifiBackupJson(file: File) {
-        val backup = loadFullBackup()
-        file.wifiSnapshotWriter().use { writer -> gson.toJson(backup, writer) }
+        val settings = SettingsContent(localDataSource.getSettingsSnapshot())
+        wifiEnvelopeWriter.write(file.wifiSnapshotWriter(), settings, localDataSource::withFullWifiSnapshot)
     }
 
     suspend fun importFullBackupFromFile(uriString: String): Result<String> =

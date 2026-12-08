@@ -2,30 +2,17 @@ package com.romankozak.forwardappmobile.core.data.models.sync;
 
 import com.google.gson.stream.JsonWriter;
 import java.io.IOException;
-import java.io.Writer;
 
 /** Substitutes the top-level version token while Gson streams the other fields. */
-final class SubjectConversionGenerationWriter extends JsonWriter {
-    private final JsonWriter target;
+final class SubjectConversionGenerationWriter extends ForwardingJsonWriter {
     private final String generation;
     private int depth;
     private boolean writingVersion;
     private boolean emittedVersion;
 
     SubjectConversionGenerationWriter(JsonWriter target, String generation) {
-        super(new Writer() {
-            @Override public void write(char[] characters, int offset, int count) {
-                throw new IllegalStateException("Unforwarded JSON write");
-            }
-            @Override public void flush() {}
-            @Override public void close() {}
-        });
-        this.target = target;
+        super(target);
         this.generation = generation;
-        setStrictness(target.getStrictness());
-        setFormattingStyle(target.getFormattingStyle());
-        setHtmlSafe(target.isHtmlSafe());
-        setSerializeNulls(target.getSerializeNulls());
     }
 
     boolean getEmittedVersion() {
@@ -82,26 +69,4 @@ final class SubjectConversionGenerationWriter extends JsonWriter {
         return value == null ? nullValue() : writeNumber(value);
     }
 
-    @Override public JsonWriter value(String value) throws IOException {
-        target.value(value);
-        return this;
-    }
-    @Override public JsonWriter value(boolean value) throws IOException {
-        target.value(value);
-        return this;
-    }
-    @Override public JsonWriter value(Boolean value) throws IOException {
-        target.value(value);
-        return this;
-    }
-    @Override public JsonWriter nullValue() throws IOException {
-        target.nullValue();
-        return this;
-    }
-    @Override public JsonWriter jsonValue(String value) throws IOException {
-        target.jsonValue(value);
-        return this;
-    }
-    @Override public void flush() throws IOException { target.flush(); }
-    @Override public void close() throws IOException { target.close(); }
 }

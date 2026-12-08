@@ -76,6 +76,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspaceInboxRecordSyncVersion
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspaceBacklogEntrySyncVersion
 import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
+import com.romankozak.forwardappmobile.sync.datasource.WifiDaySnapshotRows
 import com.romankozak.forwardappmobile.data.orientation.CanonicalScoringAuthorityActivator
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -459,26 +460,37 @@ class FullBackupLocalDataSourceImpl
 
         override suspend fun loadFullSnapshotBundle(): SnapshotBundle {
             prepareCanonicalSnapshotState()
-            return db.withTransaction {
-                val base = loadBaseFullSnapshotBundle()
-                val planning = loadCanonicalPlanningForFullSnapshot()
+            return db.withTransaction { loadCanonicalFullSnapshot(includeDayRows = true) }
+        }
 
-                base.copy(
-                    planningFormatVersion = com.romankozak.forwardappmobile.core.data.models.sync.COMPOSITION_PLANNING_FORMAT_VERSION,
-                    planningScopes = planning.scopes,
-                    planningCommitments = planning.commitments,
-                    planningReferences = db.planningReferenceDao().getAll(),
-                    planningCommitmentRelations = db.planningCommitmentRelationDao().getAll().map { it.toRecord() },
-                    managedSubjectTagRefs = db.managedSubjectTagDao().getAll(),
-                    managedSubjectConversions = db.managedSubjectConversionDao().getAll(),
-                    dayPlanningScopeExtensions = canonicalDayPlanningScopeExtensionSyncStore.loadAll(),
-                    tacticalPlanningScopeExtensions = canonicalTacticalPlanningScopeExtensionSyncStore.loadAll(),
-                    strategicPlanningScopeExtensions = canonicalStrategicPlanningScopeExtensionSyncStore.loadAll(),
+        override suspend fun withFullWifiSnapshot(write: suspend (SnapshotBundle, WifiDaySnapshotRows) -> Unit) {
+            prepareCanonicalSnapshotState()
+            db.withTransaction {
+                write(
+                    loadCanonicalFullSnapshot(includeDayRows = false),
+                    wifiDaySnapshotRows(dayPlanDao, dayFocusItemDao, dayTaskDao),
                 )
             }
         }
 
-        private suspend fun loadBaseFullSnapshotBundle(): SnapshotBundle {
+        private suspend fun loadCanonicalFullSnapshot(includeDayRows: Boolean): SnapshotBundle {
+            val base = loadBaseFullSnapshotBundle(includeDayRows)
+            val planning = loadCanonicalPlanningForFullSnapshot()
+            return base.copy(
+                planningFormatVersion = com.romankozak.forwardappmobile.core.data.models.sync.COMPOSITION_PLANNING_FORMAT_VERSION,
+                planningScopes = planning.scopes,
+                planningCommitments = planning.commitments,
+                planningReferences = db.planningReferenceDao().getAll(),
+                planningCommitmentRelations = db.planningCommitmentRelationDao().getAll().map { it.toRecord() },
+                managedSubjectTagRefs = db.managedSubjectTagDao().getAll(),
+                managedSubjectConversions = db.managedSubjectConversionDao().getAll(),
+                dayPlanningScopeExtensions = canonicalDayPlanningScopeExtensionSyncStore.loadAll(),
+                tacticalPlanningScopeExtensions = canonicalTacticalPlanningScopeExtensionSyncStore.loadAll(),
+                strategicPlanningScopeExtensions = canonicalStrategicPlanningScopeExtensionSyncStore.loadAll(),
+            )
+        }
+
+        private suspend fun loadBaseFullSnapshotBundle(includeDayRows: Boolean): SnapshotBundle {
             val (canonicalThemeDefinitions, canonicalDayThemes, canonicalAssignmentDocuments) =
                 db.withTransaction {
                     Triple(
@@ -546,17 +558,9 @@ class FullBackupLocalDataSourceImpl
                 attachments = attachmentDao.getAllRaw().map { it.toSnapshot() },
                 // Activity & RPG
                 activityRecords = activityRecordDao.getAllRaw().map { it.toSnapshot() },
-                dayPlans = dayPlanDao.getAllPlansSync().map { it.toSnapshot() },
-                dayFocusItems =
-                    dayFocusItemDao.getAllSync().map { item ->
-                        com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceSnapshotMapper
-                            .dayFocusItemSnapshot(item, item.toSnapshot())
-                    },
-                dayTasks =
-                    dayTaskDao.getAllTasksSync().map { task ->
-                        com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceSnapshotMapper
-                            .dayTaskSnapshot(task, task.toSnapshot())
-                    },
+                dayPlans = if (includeDayRows) dayPlanDao.getAllPlansSync().map { it.toSnapshot() } else emptyList(),
+                dayFocusItems = if (includeDayRows) dayFocusItemDao.getAllSync().map { it.toCanonicalDaySnapshot() } else emptyList(),
+                dayTasks = if (includeDayRows) dayTaskDao.getAllTasksSync().map { it.toCanonicalDaySnapshot() } else emptyList(),
                 // Canonical Day Themes are authoritative in every new Android snapshot.
                 // Legacy documents are intentionally not exported alongside canonical state.
                 dayThemeDocuments = emptyList(),

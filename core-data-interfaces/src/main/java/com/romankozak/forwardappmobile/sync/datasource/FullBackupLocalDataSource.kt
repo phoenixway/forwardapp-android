@@ -293,4 +293,7 @@ interface FullBackupLocalDataSource {
     suspend fun prepareCanonicalSnapshotState()
 
     suspend fun loadFullSnapshotBundle(): SnapshotBundle
+
+    /** The writer collects all rows before returning, inside the same database read snapshot as base. */
+    suspend fun withFullWifiSnapshot(write: suspend (base: SnapshotBundle, day: WifiDaySnapshotRows) -> Unit)
 }
