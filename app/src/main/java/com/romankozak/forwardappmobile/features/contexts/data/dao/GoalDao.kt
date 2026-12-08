@@ -39,6 +39,9 @@ data class GoalOrientationBootstrapRow(
 
 @Dao
 interface GoalDao {
+    @Query("SELECT id FROM goals WHERE id IN (:ids)")
+    suspend fun findExistingIdsForMerge(ids: List<String>): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGoal(goal: Goal)
 

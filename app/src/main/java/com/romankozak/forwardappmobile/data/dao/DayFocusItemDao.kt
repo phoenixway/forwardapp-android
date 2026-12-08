@@ -13,6 +13,22 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DayFocusItemDao {
+    @Query("SELECT id, version, updatedAt, isDeleted FROM day_focus_items WHERE id IN (:ids)")
+    suspend fun findMergeRevisions(ids: List<String>): List<DayFocusMergeRevision>
+
+    @Query("""
+        SELECT id, dayPlanId, recurringKey FROM day_focus_items
+        WHERE dayPlanId IN (:planIds) AND recurringKey IN (:recurringKeys)
+    """)
+    suspend fun findLegacyMergeIdentities(planIds: List<String>, recurringKeys: List<String>): List<LegacyDayFocusMergeIdentity>
+
+    @Query("""
+        SELECT id, dayPlanId, recurrenceSeriesId, recurrenceOccurrenceDayKey
+        FROM day_focus_items
+        WHERE recurrenceSeriesId IN (:seriesIds) AND recurrenceOccurrenceDayKey IN (:dayKeys)
+    """)
+    suspend fun findRecurrenceMergeIdentities(seriesIds: List<String>, dayKeys: List<String>): List<DayRecurrenceMergeIdentity>
+
     @Query("SELECT * FROM day_focus_items WHERE isDeleted = 0 ORDER BY dayPlanId ASC, `order` ASC, createdAt ASC")
     fun getAllVisibleItemsFlow(): Flow<List<DayFocusItem>>
 

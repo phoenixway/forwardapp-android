@@ -361,135 +361,23 @@ class MergeLocalDataSourceImpl
                     )
                 }
 
-            // A DayPlan remap can make an incoming focus/responsibility item
-            // share the same logical recurring occurrence with an existing local
-            // physical row while retaining a different incoming id. Contain that
-            // alias instead of silently creating a second row. Live/tombstone
-            // state is deliberately not conflict-resolved here.
-            val localFocusItems = dayFocusItemDao.getAllSync()
-            val localTasks = dayTaskDao.getAllTasksSync()
-            if (remappedDayTasks.any { it.recurrence != null } || remappedDayFocusItems.any { it.recurrence != null }) {
-                val personalDays = db.dayPlanningScopeExtensionDao().getAll().filter { it.localDate != null }.map { it.scopeId } +
-                    bundle.dayPlanningScopeExtensions.orEmpty().filter { it.localDate != null }.map { it.scopeId }
-                requirePersonalDayRecurrenceOwners(personalDays.toSet(), remappedDayTasks, remappedDayFocusItems, localTasks, localFocusItems)
-            }
-            val localFocusOccurrenceIdsByLogicalKey =
-                localFocusItems.mapNotNull { item ->
-                        item.recurringKey?.let { recurringKey ->
-                            (item.dayPlanId to recurringKey) to item.id
-                        }
-                    }.groupBy(
-                        keySelector = { it.first },
-                        valueTransform = { it.second },
-                    )
-            val localCanonicalFocusOccurrenceIdsByLogicalKey =
-                localFocusItems.mapNotNull { item ->
-                        val seriesId = item.recurrenceSeriesId ?: return@mapNotNull null
-                        val dayKey = item.recurrenceOccurrenceDayKey ?: return@mapNotNull null
-                        (seriesId to dayKey) to item.id
-                    }.groupBy(
-                        keySelector = { it.first },
-                        valueTransform = { it.second },
-                    )
-            val remappedIncomingFocusItemIds =
-                bundle.dayFocusItems
-                    .asSequence()
-                    .filter { item -> incomingPlanIdRemap.containsKey(item.dayPlanId) }
-                    .mapTo(hashSetOf()) { item -> item.id }
-
-            val localFocusItemsById = localFocusItems.associateBy { item -> item.id }
-            val dayFocusItemsToInsert =
-                remappedDayFocusItems
-                    .filter { item -> item.dayPlanId in validPlanIds }
-                    .filterNot { item ->
-                        val canonicalRecurrence = item.recurrence
-                        if (canonicalRecurrence != null) {
-                            localCanonicalFocusOccurrenceIdsByLogicalKey[
-                                canonicalRecurrence.seriesId to canonicalRecurrence.occurrenceDayKey
-                            ]?.any { localPhysicalId -> localPhysicalId != item.id } == true
-                        } else if (item.id !in remappedIncomingFocusItemIds) {
-                            false
-                        } else {
-                            val recurringKey = item.recurringKey ?: return@filterNot false
-                            localFocusOccurrenceIdsByLogicalKey[item.dayPlanId to recurringKey]
-                                ?.any { localPhysicalId -> localPhysicalId != item.id } == true
-                        }
-                    }
-                    .filter { incoming ->
-                        val local = localFocusItemsById[incoming.id] ?: return@filter true
-                        val incomingUpdatedAt = incoming.updatedAt
-                        val localUpdatedAt = local.updatedAt ?: Long.MIN_VALUE
-                        when {
-                            incoming.version != local.version -> incoming.version > local.version
-                            incomingUpdatedAt != localUpdatedAt -> incomingUpdatedAt > localUpdatedAt
-                            incoming.isDeleted != local.isDeleted -> incoming.isDeleted
-                            else -> false
-                        }
-                    }
-            check(bundle.recurringTasks.isEmpty()) {
-                "Legacy recurrence-v1 recurringTasks payload is not supported by canonical sync"
-            }
-            check(
-                remappedDayTasks.none { task ->
-                    task.recurringTaskId != null ||
-                        task.nextOccurrenceTime != null ||
-                        task.id.startsWith("recurring-task-instance-") ||
-                        (task.id.startsWith("recurrence:TASK:") && task.recurrence == null)
-                },
-            ) {
-                "Legacy recurrence-v1 DayTask payload is not supported by canonical sync"
-            }
-
-            val validGoalIds =
-                (goalDao.getAllRaw().map { goal -> goal.id } + bundle.goals.map { goal -> goal.id })
-                    .toSet()
-            val validActivityRecordIds =
-                (activityRecordDao.getAllRaw().map { record -> record.id } + bundle.activityRecords.map { record -> record.id })
-                    .toSet()
-
-            // Preserve one physical row for each canonical logical occurrence.
-            // Live and tombstone rows share the same (seriesId, occurrenceDayKey)
-            // identity, so this also preserves anti-resurrection semantics.
-            val localCanonicalTaskOccurrenceIdsByLogicalKey =
-                localTasks.mapNotNull { task ->
-                        val seriesId = task.recurrenceSeriesId ?: return@mapNotNull null
-                        val dayKey = task.recurrenceOccurrenceDayKey ?: return@mapNotNull null
-                        (seriesId to dayKey) to task.id
-                    }.groupBy(
-                        keySelector = { it.first },
-                        valueTransform = { it.second },
-                    )
-            val dayTasksToInsert =
-                remappedDayTasks
-                    .filter { task -> task.dayPlanId in validPlanIds }
-                    .filterNot { task ->
-                        val canonicalRecurrence = task.recurrence ?: return@filterNot false
-                        localCanonicalTaskOccurrenceIdsByLogicalKey[
-                            canonicalRecurrence.seriesId to canonicalRecurrence.occurrenceDayKey
-                        ]?.any { localPhysicalId -> localPhysicalId != task.id } == true
-                    }.map { task ->
-                        task.copy(
-                            goalId = task.goalId?.takeIf { id -> id in validGoalIds },
-                            activityRecordId = task.activityRecordId?.takeIf { id -> id in validActivityRecordIds },
-                        )
-                    }
-            val skippedDayTaskCount = remappedDayTasks.size - dayTasksToInsert.size
-            val skippedDayFocusCount = remappedDayFocusItems.size - dayFocusItemsToInsert.size
-            val clearedTaskGoalCount = remappedDayTasks.count { task -> task.goalId != null && task.goalId !in validGoalIds }
-            val clearedTaskActivityCount =
-                remappedDayTasks.count { task -> task.activityRecordId != null && task.activityRecordId !in validActivityRecordIds }
+            val dayOccurrences = db.planDayOccurrenceMerge(
+                bundle = bundle,
+                tasks = remappedDayTasks,
+                focus = remappedDayFocusItems,
+                validPlanIds = validPlanIds,
+                legacyPlanRemap = incomingPlanIdRemap,
+                taskDao = dayTaskDao,
+                focusDao = dayFocusItemDao,
+            )
+            val dayTasksToInsert = dayOccurrences.tasks
+            val dayFocusItemsToInsert = dayOccurrences.focus
             Log.i(
                 "ForwardSync",
-                    "merge snapshot version=${bundle.version} incomingPlans=${bundle.dayPlans.size} " +
+                "merge snapshot version=${bundle.version} incomingPlans=${bundle.dayPlans.size} " +
                     "insertPlans=${dayPlansToInsert.size} remapPlans=${incomingPlanIdRemap.size} " +
                     "incomingFocus=${bundle.dayFocusItems.size} insertFocus=${dayFocusItemsToInsert.size} " +
-                    "skippedFocus=$skippedDayFocusCount " +
-                    "incomingTasks=${bundle.dayTasks.size} insertTasks=${dayTasksToInsert.size} skippedTasks=$skippedDayTaskCount " +
-                    "clearedTaskFks=goal:$clearedTaskGoalCount," +
-                    "activity:$clearedTaskActivityCount " +
-                    "runtime=${bundle.dayManagementRuntimeState != null} " +
-                    "incomingPlanDates=${bundle.dayPlans.map { plan -> "${plan.id}:${plan.date}" }} " +
-                    "remap=$incomingPlanIdRemap",
+                    "incomingTasks=${bundle.dayTasks.size} insertTasks=${dayTasksToInsert.size}",
             )
 
             contextWorkspaceWriteThrough.mutateAndAfterWorkspaceRefresh(
@@ -535,12 +423,7 @@ class MergeLocalDataSourceImpl
                     )
                 }
 
-                dayFocusItemDao.insertAll(
-                    dayFocusItemsToInsert.map { snapshot ->
-                        com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceSnapshotMapper
-                            .dayFocusItemEntity(snapshot, snapshot.toEntity())
-                    },
-                )
+                dayFocusItemDao.applySnapshotBatches(dayFocusItemsToInsert)
                 canonicalRecurringSeriesDao.insertAll(
                     planCanonicalRecurringSeriesMerge(
                         incoming = bundle.recurringSeries,
@@ -655,13 +538,7 @@ class MergeLocalDataSourceImpl
                     }
                 }
 
-                dayTaskDao.insertTasks(
-                    dayTasksToInsert.map { snapshot ->
-                        mergeDayTaskRealizations(dayTaskDao.getTaskById(snapshot.id), snapshot,
-                            com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceSnapshotMapper
-                                .dayTaskEntity(snapshot, snapshot.toEntity()))
-                    },
-                )
+                dayTaskDao.applySnapshotBatches(dayTasksToInsert)
 
                 // TacticalMission's wire projectId is an ingress identity,
                 // never authority to persist a Context-backed project owner.
@@ -827,16 +704,6 @@ class MergeLocalDataSourceImpl
                 db.reconcileMergedRealizations(bundle, dayTasksToInsert.map { it.dayPlanId } + dayFocusItemsToInsert.map { it.dayPlanId } +
                     canonicalDayThemeMergePlan.dayThemes.map { it.dayPlanId } + canonicalDayThemeMergePlan.assignmentDocuments.map { it.dayPlanId })
             }
-            val affectedPlanIds =
-                (dayPlansToInsert.map { plan -> plan.id } + dayTasksToInsert.map { task -> task.dayPlanId })
-                    .distinct()
-            affectedPlanIds.forEach { planId ->
-                Log.i(
-                    "ForwardSync",
-                    "merge affected plan dayPlanId=$planId taskCount=${dayTaskDao.getTaskCountForDay(planId)}",
-                )
-            }
-
             // A successful import must leave reserved System ownership in its
             // canonical postcondition. Legacy Context rows from old payloads
             // are bounded ingress evidence, never the returned runtime owner.

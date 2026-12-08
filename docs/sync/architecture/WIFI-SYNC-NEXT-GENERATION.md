@@ -74,6 +74,20 @@ and for actual HTTP transport, spool cleanup, import and application merge
 ([48081135845](https://github.com/phoenixway/forwardapp-android/actions/runs/48081135845)).
 Physical two-device interoperability and heap measurements are pending.
 
+### Day occurrence merge checkpoint
+
+For tasks and priorities, Room now looks up recurrence aliases and priority
+revisions using projections for the incoming keys. Task writes load the
+matching local records in batches of up to 200 IDs. Both families write in
+batches within the existing merge transaction. Goal and activity references
+are checked by ID, including retained tombstones. Recurrence alias filtering,
+cross-zone rejection, and Realizes revision checks still apply.
+
+These changes shrink the local working set for two collections. The incoming
+snapshot, Day theme reconciliation and other merge collections still use their
+existing in-memory paths. The export, SQL-backed staging and transfer receipt
+work remain open.
+
 ## 3. Make routine sync incremental per peer
 
 1. Introduce a monotonic change sequence within each sender database generation. Index both local writes and accepted remote changes for onward relay. Capture tombstones and exact record revisions. Select a frozen upper bound at the start of each outgoing batch so writes during a transfer remain visible to a later exchange.

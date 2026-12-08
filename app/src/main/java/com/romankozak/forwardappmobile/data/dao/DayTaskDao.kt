@@ -18,6 +18,16 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DayTaskDao {
+    @Query("SELECT * FROM day_tasks WHERE id IN (:ids)")
+    suspend fun findTasksForMerge(ids: List<String>): List<DayTask>
+
+    @Query("""
+        SELECT id, dayPlanId, recurrenceSeriesId, recurrenceOccurrenceDayKey
+        FROM day_tasks
+        WHERE recurrenceSeriesId IN (:seriesIds) AND recurrenceOccurrenceDayKey IN (:dayKeys)
+    """)
+    suspend fun findRecurrenceMergeIdentities(seriesIds: List<String>, dayKeys: List<String>): List<DayRecurrenceMergeIdentity>
+
     @Query("SELECT * FROM day_tasks WHERE id=:id LIMIT 1")
     fun observeById(id: String): Flow<DayTask?>
     /** One occurrence only: no recurrence template, ordering or alarm state is touched. */

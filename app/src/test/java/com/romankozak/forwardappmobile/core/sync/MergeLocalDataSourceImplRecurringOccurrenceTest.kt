@@ -15,6 +15,8 @@ import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toSnapshot
 import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceSnapshotMapper
 import com.romankozak.forwardappmobile.data.dao.DayFocusItemDao
 import com.romankozak.forwardappmobile.data.dao.DayPlanDao
+import com.romankozak.forwardappmobile.data.dao.DayRecurrenceMergeIdentity
+import com.romankozak.forwardappmobile.data.dao.LegacyDayFocusMergeIdentity
 import com.romankozak.forwardappmobile.data.dao.DayTaskDao
 import com.romankozak.forwardappmobile.features.contexts.data.dao.ContextManagementDao
 import com.romankozak.forwardappmobile.database.AppDatabase
@@ -98,10 +100,8 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
 
         coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
         coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery { dayTaskDao.getAllTasksSync() } returns listOf(localTombstone)
-
-        val insertedTasks = slot<List<DayTask>>()
-        coEvery { dayTaskDao.insertTasks(capture(insertedTasks)) } returns Unit
+        coEvery { dayTaskDao.findRecurrenceMergeIdentities(listOf(recurringTaskId), listOf("logical-day")) } returns
+            listOf(DayRecurrenceMergeIdentity(localTombstone.id, localPlanId, recurringTaskId, "logical-day"))
 
         val transactionBlock = slot<suspend () -> Unit>()
         mockkStatic("androidx.room.RoomDatabaseKt")
@@ -135,9 +135,7 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
             unmockkStatic("androidx.room.RoomDatabaseKt")
         }
 
-        assertThat(insertedTasks.isCaptured).isTrue()
-        assertThat(insertedTasks.captured.map { it.id })
-            .doesNotContain(incomingLiveAlias.id)
+        coVerify(exactly = 0) { dayTaskDao.insertTasks(any()) }
     }
 
     @Test
@@ -207,10 +205,8 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
 
         coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
         coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery { dayTaskDao.getAllTasksSync() } returns listOf(localLive)
-
-        val insertedTasks = slot<List<DayTask>>()
-        coEvery { dayTaskDao.insertTasks(capture(insertedTasks)) } returns Unit
+        coEvery { dayTaskDao.findRecurrenceMergeIdentities(listOf(recurringTaskId), listOf("logical-day")) } returns
+            listOf(DayRecurrenceMergeIdentity(localLive.id, localPlanId, recurringTaskId, "logical-day"))
 
         val transactionBlock = slot<suspend () -> Unit>()
         mockkStatic("androidx.room.RoomDatabaseKt")
@@ -244,9 +240,7 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
             unmockkStatic("androidx.room.RoomDatabaseKt")
         }
 
-        assertThat(insertedTasks.isCaptured).isTrue()
-        assertThat(insertedTasks.captured.map { it.id })
-            .doesNotContain(incomingTombstoneAlias.id)
+        coVerify(exactly = 0) { dayTaskDao.insertTasks(any()) }
     }
 
     @Test
@@ -315,7 +309,7 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
 
         coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
         coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery { dayTaskDao.getAllTasksSync() } returns listOf(localTombstone)
+        coEvery { dayTaskDao.findRecurrenceMergeIdentities(listOf("series-b"), listOf("logical-day")) } returns emptyList()
 
         val insertedTasks = slot<List<DayTask>>()
         coEvery { dayTaskDao.insertTasks(capture(insertedTasks)) } returns Unit
@@ -433,11 +427,9 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
 
         coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
         coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery { dayTaskDao.getAllTasksSync() } returns emptyList()
-        coEvery { dayFocusItemDao.getAllSync() } returns listOf(localTombstone)
-
-        val insertedFocusItems = slot<List<DayFocusItem>>()
-        coEvery { dayFocusItemDao.insertAll(capture(insertedFocusItems)) } returns Unit
+        coEvery {
+            dayFocusItemDao.findLegacyMergeIdentities(listOf(localPlanId), listOf(requireNotNull(localTombstone.recurringKey)))
+        } returns listOf(LegacyDayFocusMergeIdentity(localTombstone.id, localPlanId, requireNotNull(localTombstone.recurringKey)))
 
         val transactionBlock = slot<suspend () -> Unit>()
         mockkStatic("androidx.room.RoomDatabaseKt")
@@ -472,9 +464,7 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
             unmockkStatic("androidx.room.RoomDatabaseKt")
         }
 
-        assertThat(insertedFocusItems.isCaptured).isTrue()
-        assertThat(insertedFocusItems.captured.map { it.id })
-            .doesNotContain(incomingLiveAlias.id)
+        coVerify(exactly = 0) { dayFocusItemDao.insertAll(any()) }
     }
 
     @Test
@@ -532,11 +522,9 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
 
         coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
         coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery { dayTaskDao.getAllTasksSync() } returns emptyList()
-        coEvery { dayFocusItemDao.getAllSync() } returns listOf(localLive)
-
-        val insertedFocusItems = slot<List<DayFocusItem>>()
-        coEvery { dayFocusItemDao.insertAll(capture(insertedFocusItems)) } returns Unit
+        coEvery {
+            dayFocusItemDao.findLegacyMergeIdentities(listOf(localPlanId), listOf(requireNotNull(localLive.recurringKey)))
+        } returns listOf(LegacyDayFocusMergeIdentity(localLive.id, localPlanId, requireNotNull(localLive.recurringKey)))
 
         val transactionBlock = slot<suspend () -> Unit>()
         mockkStatic("androidx.room.RoomDatabaseKt")
@@ -571,9 +559,7 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
             unmockkStatic("androidx.room.RoomDatabaseKt")
         }
 
-        assertThat(insertedFocusItems.isCaptured).isTrue()
-        assertThat(insertedFocusItems.captured.map { it.id })
-            .doesNotContain(incomingTombstoneAlias.id)
+        coVerify(exactly = 0) { dayFocusItemDao.insertAll(any()) }
     }
 
     @Test
@@ -632,8 +618,9 @@ class MergeLocalDataSourceImplRecurringOccurrenceTest {
 
         coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
         coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery { dayTaskDao.getAllTasksSync() } returns emptyList()
-        coEvery { dayFocusItemDao.getAllSync() } returns listOf(localTombstone)
+        coEvery {
+            dayFocusItemDao.findLegacyMergeIdentities(listOf(localPlanId), listOf(requireNotNull(localTombstone.recurringKey)))
+        } returns listOf(LegacyDayFocusMergeIdentity(localTombstone.id, localPlanId, requireNotNull(localTombstone.recurringKey)))
 
         val insertedFocusItems = slot<List<DayFocusItem>>()
         coEvery { dayFocusItemDao.insertAll(capture(insertedFocusItems)) } returns Unit

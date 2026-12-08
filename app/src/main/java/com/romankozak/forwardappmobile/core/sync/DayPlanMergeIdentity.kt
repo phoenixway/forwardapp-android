@@ -1,13 +1,12 @@
 package com.romankozak.forwardappmobile.core.sync
 
-import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
-import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayFocusItemSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayTaskSnapshot
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayPlan
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayPlanSnapshot
+import com.romankozak.forwardappmobile.data.dao.DayRecurrenceMergeIdentity
 import com.romankozak.forwardappmobile.data.dao.DayPlanDao
 import com.romankozak.forwardappmobile.data.planning.day.DayPlanningScopeExtensionDao
 import com.romankozak.forwardappmobile.data.planning.day.PersonalPlanningDay
@@ -98,8 +97,8 @@ internal fun requirePersonalDayRecurrenceOwners(
     keyedPlanIds: Set<String>,
     incomingTasks: List<DayTaskSnapshot>,
     incomingFocus: List<DayFocusItemSnapshot>,
-    localTasks: List<DayTask>,
-    localFocus: List<DayFocusItem>,
+    localTasks: List<DayRecurrenceMergeIdentity>,
+    localFocus: List<DayRecurrenceMergeIdentity>,
 ) {
     if (keyedPlanIds.isEmpty()) return
     fun requireOwners(
@@ -116,10 +115,10 @@ internal fun requirePersonalDayRecurrenceOwners(
     }
     requireOwners(
         incomingTasks.mapNotNull { t -> t.recurrence?.let { (it.seriesId to it.occurrenceDayKey) to t.dayPlanId } },
-        localTasks.mapNotNull { t -> t.recurrenceSeriesId?.let { s -> t.recurrenceOccurrenceDayKey?.let { (s to it) to t.dayPlanId } } },
+        localTasks.map { (it.recurrenceSeriesId to it.recurrenceOccurrenceDayKey) to it.dayPlanId },
     )
     requireOwners(
         incomingFocus.mapNotNull { f -> f.recurrence?.let { (it.seriesId to it.occurrenceDayKey) to f.dayPlanId } },
-        localFocus.mapNotNull { f -> f.recurrenceSeriesId?.let { s -> f.recurrenceOccurrenceDayKey?.let { (s to it) to f.dayPlanId } } },
+        localFocus.map { (it.recurrenceSeriesId to it.recurrenceOccurrenceDayKey) to it.dayPlanId },
     )
 }

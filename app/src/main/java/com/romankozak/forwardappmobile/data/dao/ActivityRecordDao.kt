@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ActivityRecordDao {
+    @Query("SELECT id FROM activity_records WHERE id IN (:ids)")
+    suspend fun findExistingIdsForMerge(ids: List<String>): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(record: ActivityRecord)
 
