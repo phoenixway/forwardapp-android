@@ -1,763 +1,154 @@
 package com.romankozak.forwardappmobile.core.sync
 
-import androidx.room.withTransaction
 import com.google.common.truth.Truth.assertThat
-import com.google.gson.Gson
-import com.romankozak.forwardappmobile.core.data.models.entities.DayStatus
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusType
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayPlan
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
-import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.context.ContextLogSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.context.ContextLogSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.toSnapshot
+import com.romankozak.forwardappmobile.data.planning.PlanningSourceRoomFixture
 import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceSnapshotMapper
-import com.romankozak.forwardappmobile.data.dao.DayFocusItemDao
-import com.romankozak.forwardappmobile.data.dao.DayPlanDao
-import com.romankozak.forwardappmobile.data.dao.DayRecurrenceMergeIdentity
-import com.romankozak.forwardappmobile.data.dao.LegacyDayFocusMergeIdentity
-import com.romankozak.forwardappmobile.data.dao.DayTaskDao
-import com.romankozak.forwardappmobile.features.contexts.data.dao.ContextManagementDao
-import com.romankozak.forwardappmobile.database.AppDatabase
-import com.romankozak.forwardappmobile.data.workspace.ContextWorkspaceWriteThrough
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.mockk
-import io.mockk.mockkClass
-import io.mockk.mockkStatic
-import io.mockk.slot
-import io.mockk.unmockkStatic
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
-import kotlin.reflect.KClass
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class MergeLocalDataSourceImplRecurringOccurrenceTest {
-    @Test
-    fun `plan remap does not silently insert live recurring alias beside local tombstone`() = runTest {
-        val day = 1_786_910_400_000L
-        val localPlanId = "plan-local"
-        val incomingPlanId = "plan-incoming"
-        val recurringTaskId = "series-1"
-
-        val localPlan =
-            DayPlan(
-                id = localPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-        val incomingPlan =
-            DayPlan(
-                id = incomingPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-
-        val localTombstone =
-            DayTask(
-                id = "local-tombstone",
-                dayPlanId = localPlanId,
-                title = "Recurring task",
-                priority = TaskPriority.MEDIUM,
-                recurrenceSeriesId = recurringTaskId,
-                recurrenceOccurrenceDayKey = "logical-day",
-                recurrenceSourceSeriesVersion = 1,
-                isDeleted = true,
-                createdAt = 2_000L,
-                updatedAt = 3_000L,
-                syncedAt = null,
-                version = 3,
-            )
-        val incomingLiveAlias =
-            DayTask(
-                id = "incoming-live-alias",
-                dayPlanId = incomingPlanId,
-                title = "Recurring task",
-                priority = TaskPriority.MEDIUM,
-                recurrenceSeriesId = recurringTaskId,
-                recurrenceOccurrenceDayKey = "logical-day",
-                recurrenceSourceSeriesVersion = 1,
-                isDeleted = false,
-                createdAt = 4_000L,
-                updatedAt = 4_000L,
-                syncedAt = null,
-                version = 1,
-            )
-
-        val db = mockk<AppDatabase>(relaxed = true)
-        val dayPlanDao = mockk<DayPlanDao>(relaxed = true)
-        val dayTaskDao = mockk<DayTaskDao>(relaxed = true)
-
-        coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
-        coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery { dayTaskDao.findRecurrenceMergeIdentities(listOf(recurringTaskId), listOf("logical-day")) } returns
-            listOf(DayRecurrenceMergeIdentity(localTombstone.id, localPlanId, recurringTaskId, "logical-day"))
-
-        val transactionBlock = slot<suspend () -> Unit>()
-        mockkStatic("androidx.room.RoomDatabaseKt")
-        try {
-            coEvery { db.withTransaction<Unit>(capture(transactionBlock)) } coAnswers {
-                transactionBlock.captured.invoke()
-            }
-
-            val subject =
-                createSubject(
-                    db = db,
-                    dayPlanDao = dayPlanDao,
-                    dayTaskDao = dayTaskDao,
-                )
-
-            val gson = Gson()
-            val incomingBundle =
-                gson.fromJson(
-                    """
-                    {
-                      "version": 2,
-                      "dayPlans": [${gson.toJson(incomingPlan)}],
-                      "dayTasks": [${gson.toJson(CanonicalRecurrenceSnapshotMapper.dayTaskSnapshot(incomingLiveAlias, incomingLiveAlias.toSnapshot()))}]
-                    }
-                    """.trimIndent(),
-                    SnapshotBundle::class.java,
-                )
-
-            subject.applySnapshotBundle(incomingBundle)
-        } finally {
-            unmockkStatic("androidx.room.RoomDatabaseKt")
-        }
-
-        coVerify(exactly = 0) { dayTaskDao.insertTasks(any()) }
-    }
+    private val localPlan = DayPlan(id = "plan-local", date = 1_786_910_400_000L, createdAt = 1_000L, updatedAt = 1_000L)
+    private val peerPlan = localPlan.copy(id = "plan-incoming")
 
     @Test
-    fun `plan remap does not silently insert tombstone recurring alias beside local live occurrence`() = runTest {
-        val day = 1_786_910_400_000L
-        val localPlanId = "plan-local"
-        val incomingPlanId = "plan-incoming"
-        val recurringTaskId = "series-1"
-
-        val localPlan =
-            DayPlan(
-                id = localPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-        val incomingPlan =
-            DayPlan(
-                id = incomingPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-
-        val localLive =
-            DayTask(
-                id = "local-live",
-                dayPlanId = localPlanId,
-                title = "Recurring task",
-                priority = TaskPriority.MEDIUM,
-                recurrenceSeriesId = recurringTaskId,
-                recurrenceOccurrenceDayKey = "logical-day",
-                recurrenceSourceSeriesVersion = 1,
-                isDeleted = false,
-                createdAt = 2_000L,
-                updatedAt = 3_000L,
-                syncedAt = null,
-                version = 3,
-            )
-        val incomingTombstoneAlias =
-            DayTask(
-                id = "incoming-tombstone-alias",
-                dayPlanId = incomingPlanId,
-                title = "Recurring task",
-                priority = TaskPriority.MEDIUM,
-                recurrenceSeriesId = recurringTaskId,
-                recurrenceOccurrenceDayKey = "logical-day",
-                recurrenceSourceSeriesVersion = 1,
-                isDeleted = true,
-                createdAt = 4_000L,
-                updatedAt = 4_000L,
-                syncedAt = null,
-                version = 1,
-            )
-
-        val db = mockk<AppDatabase>(relaxed = true)
-        val dayPlanDao = mockk<DayPlanDao>(relaxed = true)
-        val dayTaskDao = mockk<DayTaskDao>(relaxed = true)
-
-        coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
-        coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery { dayTaskDao.findRecurrenceMergeIdentities(listOf(recurringTaskId), listOf("logical-day")) } returns
-            listOf(DayRecurrenceMergeIdentity(localLive.id, localPlanId, recurringTaskId, "logical-day"))
-
-        val transactionBlock = slot<suspend () -> Unit>()
-        mockkStatic("androidx.room.RoomDatabaseKt")
-        try {
-            coEvery { db.withTransaction<Unit>(capture(transactionBlock)) } coAnswers {
-                transactionBlock.captured.invoke()
-            }
-
-            val subject =
-                createSubject(
-                    db = db,
-                    dayPlanDao = dayPlanDao,
-                    dayTaskDao = dayTaskDao,
-                )
-
-            val gson = Gson()
-            val incomingBundle =
-                gson.fromJson(
-                    """
-                    {
-                      "version": 2,
-                      "dayPlans": [${gson.toJson(incomingPlan)}],
-                      "dayTasks": [${gson.toJson(CanonicalRecurrenceSnapshotMapper.dayTaskSnapshot(incomingTombstoneAlias, incomingTombstoneAlias.toSnapshot()))}]
-                    }
-                    """.trimIndent(),
-                    SnapshotBundle::class.java,
-                )
-
-            subject.applySnapshotBundle(incomingBundle)
-        } finally {
-            unmockkStatic("androidx.room.RoomDatabaseKt")
-        }
-
-        coVerify(exactly = 0) { dayTaskDao.insertTasks(any()) }
-    }
+    fun `plan remap does not insert live recurring alias beside local tombstone`() =
+        assertTaskAlias(localDeleted = true)
 
     @Test
-    fun `plan remap still inserts recurring occurrence from a different series`() = runTest {
-        val day = 1_786_910_400_000L
-        val localPlanId = "plan-local"
-        val incomingPlanId = "plan-incoming"
-
-        val localPlan =
-            DayPlan(
-                id = localPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-        val incomingPlan =
-            DayPlan(
-                id = incomingPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-
-        val localTombstone =
-            DayTask(
-                id = "local-series-a",
-                dayPlanId = localPlanId,
-                title = "Series A",
-                priority = TaskPriority.MEDIUM,
-                recurrenceSeriesId = "series-a",
-                recurrenceOccurrenceDayKey = "logical-day",
-                recurrenceSourceSeriesVersion = 1,
-                isDeleted = true,
-                createdAt = 2_000L,
-                updatedAt = 3_000L,
-                syncedAt = null,
-                version = 3,
-            )
-        val incomingDifferentSeries =
-            DayTask(
-                id = "incoming-series-b",
-                dayPlanId = incomingPlanId,
-                title = "Series B",
-                priority = TaskPriority.MEDIUM,
-                recurrenceSeriesId = "series-b",
-                recurrenceOccurrenceDayKey = "logical-day",
-                recurrenceSourceSeriesVersion = 1,
-                isDeleted = false,
-                createdAt = 4_000L,
-                updatedAt = 4_000L,
-                syncedAt = null,
-                version = 1,
-            )
-
-        val db = mockk<AppDatabase>(relaxed = true)
-        val dayPlanDao = mockk<DayPlanDao>(relaxed = true)
-        val dayTaskDao = mockk<DayTaskDao>(relaxed = true)
-
-        coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
-        coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery { dayTaskDao.findRecurrenceMergeIdentities(listOf("series-b"), listOf("logical-day")) } returns emptyList()
-
-        val insertedTasks = slot<List<DayTask>>()
-        coEvery { dayTaskDao.insertTasks(capture(insertedTasks)) } returns Unit
-
-        val transactionBlock = slot<suspend () -> Unit>()
-        mockkStatic("androidx.room.RoomDatabaseKt")
-        try {
-            coEvery { db.withTransaction<Unit>(capture(transactionBlock)) } coAnswers {
-                transactionBlock.captured.invoke()
-            }
-
-            val subject =
-                createSubject(
-                    db = db,
-                    dayPlanDao = dayPlanDao,
-                    dayTaskDao = dayTaskDao,
-                )
-
-            val gson = Gson()
-            val incomingBundle =
-                gson.fromJson(
-                    """
-                    {
-                      "version": 2,
-                      "dayPlans": [${gson.toJson(incomingPlan)}],
-                      "dayTasks": [${gson.toJson(CanonicalRecurrenceSnapshotMapper.dayTaskSnapshot(incomingDifferentSeries, incomingDifferentSeries.toSnapshot()))}]
-                    }
-                    """.trimIndent(),
-                    SnapshotBundle::class.java,
-                )
-
-            subject.applySnapshotBundle(incomingBundle)
-        } finally {
-            unmockkStatic("androidx.room.RoomDatabaseKt")
-        }
-
-        assertThat(insertedTasks.isCaptured).isTrue()
-        assertThat(insertedTasks.captured.map { it.id })
-            .contains(incomingDifferentSeries.id)
-        assertThat(insertedTasks.captured.single { it.id == incomingDifferentSeries.id }.dayPlanId)
-            .isEqualTo(localPlanId)
-    }
+    fun `plan remap does not insert tombstone recurring alias beside local live occurrence`() =
+        assertTaskAlias(localDeleted = false)
 
     @Test
-    fun `plan remap does not silently insert live everyday focus alias beside local tombstone`() = runTest {
-        val day = 1_786_910_400_000L
-        val localPlanId = "plan-local"
-        val incomingPlanId = "plan-incoming"
-        val recurringKey = "focus-series-1"
-
-        val localPlan =
-            DayPlan(
-                id = localPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-        val incomingPlan =
-            DayPlan(
-                id = incomingPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-
-        val localTombstone =
-            DayFocusItem(
-                id = "local-focus-tombstone",
-                dayPlanId = localPlanId,
-                title = "Everyday focus",
-                notes = null,
-                relatedLinks = emptyList(),
-                type = DayFocusType.FOCUS,
-                isEveryday = true,
-                recurringKey = recurringKey,
-                budgetPercent = 25,
-                order = 0,
-                createdAt = 2_000L,
-                updatedAt = 3_000L,
-                syncedAt = null,
-                isDeleted = true,
-                version = 3,
-            )
-        val incomingLiveAlias =
-            DayFocusItem(
-                id = "incoming-focus-live-alias",
-                dayPlanId = incomingPlanId,
-                title = "Everyday focus",
-                notes = null,
-                relatedLinks = emptyList(),
-                type = DayFocusType.FOCUS,
-                isEveryday = true,
-                recurringKey = recurringKey,
-                budgetPercent = 25,
-                order = 0,
-                createdAt = 4_000L,
-                updatedAt = 4_000L,
-                syncedAt = null,
-                isDeleted = false,
-                version = 1,
-            )
-
-        val db = mockk<AppDatabase>(relaxed = true)
-        val dayPlanDao = mockk<DayPlanDao>(relaxed = true)
-        val dayTaskDao = mockk<DayTaskDao>(relaxed = true)
-        val dayFocusItemDao = mockk<DayFocusItemDao>(relaxed = true)
-
-        coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
-        coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery {
-            dayFocusItemDao.findLegacyMergeIdentities(listOf(localPlanId), listOf(requireNotNull(localTombstone.recurringKey)))
-        } returns listOf(LegacyDayFocusMergeIdentity(localTombstone.id, localPlanId, requireNotNull(localTombstone.recurringKey)))
-
-        val transactionBlock = slot<suspend () -> Unit>()
-        mockkStatic("androidx.room.RoomDatabaseKt")
-        try {
-            coEvery { db.withTransaction<Unit>(capture(transactionBlock)) } coAnswers {
-                transactionBlock.captured.invoke()
-            }
-
-            val subject =
-                createSubject(
-                    db = db,
-                    dayPlanDao = dayPlanDao,
-                    dayTaskDao = dayTaskDao,
-                    dayFocusItemDao = dayFocusItemDao,
-                )
-
-            val gson = Gson()
-            val incomingBundle =
-                gson.fromJson(
-                    """
-                    {
-                      "version": 2,
-                      "dayPlans": [${gson.toJson(incomingPlan)}],
-                      "dayFocusItems": [${gson.toJson(incomingLiveAlias)}]
-                    }
-                    """.trimIndent(),
-                    SnapshotBundle::class.java,
-                )
-
-            subject.applySnapshotBundle(incomingBundle)
-        } finally {
-            unmockkStatic("androidx.room.RoomDatabaseKt")
-        }
-
-        coVerify(exactly = 0) { dayFocusItemDao.insertAll(any()) }
-    }
+    fun `plan remap still inserts recurring occurrence from a different series`() =
+        assertTaskAlias(localDeleted = true, differentSeries = true)
 
     @Test
-    fun `plan remap does not silently insert tombstone everyday focus alias beside local live occurrence`() = runTest {
-        val day = 1_786_910_400_000L
-        val localPlanId = "plan-local"
-        val incomingPlanId = "plan-incoming"
-        val recurringKey = "focus-series-1"
-
-        val localPlan =
-            DayPlan(
-                id = localPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-        val incomingPlan = localPlan.copy(id = incomingPlanId)
-
-        val localLive =
-            DayFocusItem(
-                id = "local-focus-live",
-                dayPlanId = localPlanId,
-                title = "Everyday focus",
-                notes = null,
-                relatedLinks = emptyList(),
-                type = DayFocusType.FOCUS,
-                isEveryday = true,
-                recurringKey = recurringKey,
-                budgetPercent = 25,
-                order = 0,
-                createdAt = 2_000L,
-                updatedAt = 3_000L,
-                syncedAt = null,
-                isDeleted = false,
-                version = 3,
-            )
-        val incomingTombstoneAlias =
-            localLive.copy(
-                id = "incoming-focus-tombstone-alias",
-                dayPlanId = incomingPlanId,
-                createdAt = 4_000L,
-                updatedAt = 4_000L,
-                isDeleted = true,
-                version = 1,
-            )
-
-        val db = mockk<AppDatabase>(relaxed = true)
-        val dayPlanDao = mockk<DayPlanDao>(relaxed = true)
-        val dayTaskDao = mockk<DayTaskDao>(relaxed = true)
-        val dayFocusItemDao = mockk<DayFocusItemDao>(relaxed = true)
-
-        coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
-        coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery {
-            dayFocusItemDao.findLegacyMergeIdentities(listOf(localPlanId), listOf(requireNotNull(localLive.recurringKey)))
-        } returns listOf(LegacyDayFocusMergeIdentity(localLive.id, localPlanId, requireNotNull(localLive.recurringKey)))
-
-        val transactionBlock = slot<suspend () -> Unit>()
-        mockkStatic("androidx.room.RoomDatabaseKt")
-        try {
-            coEvery { db.withTransaction<Unit>(capture(transactionBlock)) } coAnswers {
-                transactionBlock.captured.invoke()
-            }
-
-            val subject =
-                createSubject(
-                    db = db,
-                    dayPlanDao = dayPlanDao,
-                    dayTaskDao = dayTaskDao,
-                    dayFocusItemDao = dayFocusItemDao,
-                )
-
-            val gson = Gson()
-            val incomingBundle =
-                gson.fromJson(
-                    """
-                    {
-                      "version": 2,
-                      "dayPlans": [${gson.toJson(incomingPlan)}],
-                      "dayFocusItems": [${gson.toJson(incomingTombstoneAlias)}]
-                    }
-                    """.trimIndent(),
-                    SnapshotBundle::class.java,
-                )
-
-            subject.applySnapshotBundle(incomingBundle)
-        } finally {
-            unmockkStatic("androidx.room.RoomDatabaseKt")
-        }
-
-        coVerify(exactly = 0) { dayFocusItemDao.insertAll(any()) }
-    }
+    fun `plan remap does not insert live everyday focus alias beside local tombstone`() =
+        assertFocusAlias(localDeleted = true)
 
     @Test
-    fun `plan remap still inserts everyday focus from a different recurring key`() = runTest {
-        val day = 1_786_910_400_000L
-        val localPlanId = "plan-local"
-        val incomingPlanId = "plan-incoming"
-
-        val localPlan =
-            DayPlan(
-                id = localPlanId,
-                date = day,
-                name = null,
-                status = DayStatus.PLANNED,
-                createdAt = 1_000L,
-                updatedAt = 1_000L,
-                syncedAt = null,
-                version = 1,
-            )
-        val incomingPlan = localPlan.copy(id = incomingPlanId)
-
-        val localTombstone =
-            DayFocusItem(
-                id = "local-focus-a",
-                dayPlanId = localPlanId,
-                title = "Series A",
-                notes = null,
-                relatedLinks = emptyList(),
-                type = DayFocusType.FOCUS,
-                isEveryday = true,
-                recurringKey = "focus-series-a",
-                budgetPercent = 25,
-                order = 0,
-                createdAt = 2_000L,
-                updatedAt = 3_000L,
-                syncedAt = null,
-                isDeleted = true,
-                version = 3,
-            )
-        val incomingDifferentSeries =
-            localTombstone.copy(
-                id = "incoming-focus-b",
-                dayPlanId = incomingPlanId,
-                title = "Series B",
-                recurringKey = "focus-series-b",
-                createdAt = 4_000L,
-                updatedAt = 4_000L,
-                isDeleted = false,
-                version = 1,
-            )
-
-        val db = mockk<AppDatabase>(relaxed = true)
-        val dayPlanDao = mockk<DayPlanDao>(relaxed = true)
-        val dayTaskDao = mockk<DayTaskDao>(relaxed = true)
-        val dayFocusItemDao = mockk<DayFocusItemDao>(relaxed = true)
-
-        coEvery { dayPlanDao.getPlanForDateSync(any()) } returns localPlan
-        coEvery { dayPlanDao.getAllPlansSync() } returns listOf(localPlan)
-        coEvery {
-            dayFocusItemDao.findLegacyMergeIdentities(listOf(localPlanId), listOf(requireNotNull(localTombstone.recurringKey)))
-        } returns listOf(LegacyDayFocusMergeIdentity(localTombstone.id, localPlanId, requireNotNull(localTombstone.recurringKey)))
-
-        val insertedFocusItems = slot<List<DayFocusItem>>()
-        coEvery { dayFocusItemDao.insertAll(capture(insertedFocusItems)) } returns Unit
-
-        val transactionBlock = slot<suspend () -> Unit>()
-        mockkStatic("androidx.room.RoomDatabaseKt")
-        try {
-            coEvery { db.withTransaction<Unit>(capture(transactionBlock)) } coAnswers {
-                transactionBlock.captured.invoke()
-            }
-
-            val subject =
-                createSubject(
-                    db = db,
-                    dayPlanDao = dayPlanDao,
-                    dayTaskDao = dayTaskDao,
-                    dayFocusItemDao = dayFocusItemDao,
-                )
-
-            val gson = Gson()
-            val incomingBundle =
-                gson.fromJson(
-                    """
-                    {
-                      "version": 2,
-                      "dayPlans": [${gson.toJson(incomingPlan)}],
-                      "dayFocusItems": [${gson.toJson(incomingDifferentSeries)}]
-                    }
-                    """.trimIndent(),
-                    SnapshotBundle::class.java,
-                )
-
-            subject.applySnapshotBundle(incomingBundle)
-        } finally {
-            unmockkStatic("androidx.room.RoomDatabaseKt")
-        }
-
-        assertThat(insertedFocusItems.isCaptured).isTrue()
-        assertThat(insertedFocusItems.captured.map { it.id })
-            .contains(incomingDifferentSeries.id)
-        assertThat(insertedFocusItems.captured.single { it.id == incomingDifferentSeries.id }.dayPlanId)
-            .isEqualTo(localPlanId)
-    }
+    fun `plan remap does not insert tombstone everyday focus alias beside local live occurrence`() =
+        assertFocusAlias(localDeleted = false)
 
     @Test
-    fun `legacy Context logs are ignored after EXECUTION_LOG authority cutover`() = runTest {
-        val db = mockk<AppDatabase>(relaxed = true)
-        val dayPlanDao = mockk<DayPlanDao>(relaxed = true)
-        val dayTaskDao = mockk<DayTaskDao>(relaxed = true)
-        val contextManagementDao = mockk<ContextManagementDao>(relaxed = true)
+    fun `plan remap still inserts everyday focus from a different recurring key`() =
+        assertFocusAlias(localDeleted = true, differentKey = true)
 
-        val transactionBlock = slot<suspend () -> Unit>()
-        mockkStatic("androidx.room.RoomDatabaseKt")
-        try {
-            coEvery { db.withTransaction<Unit>(capture(transactionBlock)) } coAnswers {
-                transactionBlock.captured.invoke()
-            }
-
-            val subject =
-                createSubject(
-                    db = db,
-                    dayPlanDao = dayPlanDao,
-                    dayTaskDao = dayTaskDao,
-                    contextManagementDao = contextManagementDao,
-                )
-
-            subject.applySnapshotBundle(
+    @Test
+    fun `legacy Context logs are ignored after EXECUTION_LOG authority cutover`() = runBlocking {
+        PlanningSourceRoomFixture().use { fixture ->
+            val db = fixture.db
+            createRoomMergeSubject(db).applySnapshotBundle(
                 SnapshotBundle(
                     version = 2,
-                    exportedAt = 7_000L,
-                    logs =
-                        listOf(
-                            ContextLogSnapshot(
-                                id = "legacy-log",
-                                contextId = "context-1",
-                                timestamp = 1_000L,
-                                type = "COMMENT",
-                                description = "legacy remote row",
-                                details = null,
-                                updatedAt = 6_000L,
-                                version = 4L,
-                                isDeleted = false,
-                            ),
+                    logs = listOf(
+                        ContextLogSnapshot(
+                            id = "legacy-log",
+                            contextId = "context-1",
+                            timestamp = 1_000L,
+                            type = "COMMENT",
+                            description = "legacy remote row",
+                            details = null,
+                            updatedAt = 6_000L,
+                            version = 4L,
+                            isDeleted = false,
                         ),
+                    ),
                 ),
             )
-        } finally {
-            unmockkStatic("androidx.room.RoomDatabaseKt")
+            assertThat(db.contextManagementDao().getAllLogs()).isEmpty()
         }
-
-        coVerify(exactly = 0) { contextManagementDao.getAllLogs() }
-        coVerify(exactly = 0) { contextManagementDao.insertLogs(any()) }
     }
 
-    private fun createSubject(
-        db: AppDatabase,
-        dayPlanDao: DayPlanDao,
-        dayTaskDao: DayTaskDao,
-        dayFocusItemDao: DayFocusItemDao? = null,
-        contextManagementDao: ContextManagementDao? = null,
-    ): MergeLocalDataSourceImpl {
-        val constructor = mergeSubjectConstructor()
-        constructor.isAccessible = true
-        val arguments =
-            constructor.parameterTypes.map { parameterType ->
-                when (parameterType) {
-                    AppDatabase::class.java -> db
-                    DayPlanDao::class.java -> dayPlanDao
-                    DayTaskDao::class.java -> dayTaskDao
-                    DayFocusItemDao::class.java -> dayFocusItemDao ?: relaxedMock(parameterType)
-                    ContextManagementDao::class.java -> contextManagementDao ?: relaxedMock(parameterType)
-                    ContextWorkspaceWriteThrough::class.java -> contextWorkspaceWriteThrough()
-                    else -> relaxedMock(parameterType)
-                }
-            }.toTypedArray()
-        return constructor.newInstance(*arguments) as MergeLocalDataSourceImpl
-    }
-
-    private fun contextWorkspaceWriteThrough(): ContextWorkspaceWriteThrough {
-        val writeThrough = mockk<ContextWorkspaceWriteThrough>(relaxed = true)
-        coEvery {
-            writeThrough.mutateAndAfterWorkspaceRefresh<Any?>(
-                any(),
-                any(),
-                any(),
+    private fun assertTaskAlias(localDeleted: Boolean, differentSeries: Boolean = false) = runBlocking {
+        PlanningSourceRoomFixture().use { fixture ->
+            val db = fixture.db
+            val dao = db.dayTaskDao()
+            val local = DayTask(
+                id = "local-task",
+                dayPlanId = localPlan.id,
+                title = "Recurring task",
+                priority = TaskPriority.MEDIUM,
+                recurrenceSeriesId = "local-series",
+                recurrenceOccurrenceDayKey = "2026-08-16",
+                recurrenceSourceSeriesVersion = 1L,
+                isDeleted = localDeleted,
+                createdAt = 2_000L,
+                updatedAt = 3_000L,
+                version = 3L,
             )
-        } coAnswers {
-            val mutation = secondArg<suspend () -> Any?>()
-            val afterRefresh = thirdArg<suspend (Any?) -> Unit>()
-            val result = mutation()
-            afterRefresh(result)
-            result
+            val peer = local.copy(
+                id = "peer-task",
+                dayPlanId = peerPlan.id,
+                recurrenceSeriesId = if (differentSeries) "peer-series" else local.recurrenceSeriesId,
+                isDeleted = !localDeleted,
+                createdAt = 4_000L,
+                updatedAt = 4_000L,
+                version = 1L,
+            )
+            db.dayPlanDao().insert(localPlan)
+            dao.insertTasks(listOf(local))
+            createRoomMergeSubject(db).applySnapshotBundle(
+                SnapshotBundle(
+                    version = 2,
+                    dayPlans = listOf(peerPlan.toSnapshot()),
+                    dayTasks = listOf(CanonicalRecurrenceSnapshotMapper.dayTaskSnapshot(peer, peer.toSnapshot())),
+                ),
+            )
+            assertThat(dao.getAllTasksSync().map { it.id })
+                .containsExactlyElementsIn(if (differentSeries) listOf(local.id, peer.id) else listOf(local.id))
+            assertThat(dao.getTaskById(local.id)?.isDeleted).isEqualTo(localDeleted)
+            if (differentSeries) assertThat(dao.getTaskById(peer.id)?.dayPlanId).isEqualTo(localPlan.id)
         }
-        return writeThrough
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun relaxedMock(type: Class<*>): Any =
-        mockkClass(type.kotlin as KClass<Any>, relaxed = true)
+    private fun assertFocusAlias(localDeleted: Boolean, differentKey: Boolean = false) = runBlocking {
+        PlanningSourceRoomFixture().use { fixture ->
+            val db = fixture.db
+            val dao = db.dayFocusItemDao()
+            val local = DayFocusItem(
+                id = "local-focus",
+                dayPlanId = localPlan.id,
+                title = "Everyday focus",
+                type = DayFocusType.FOCUS,
+                isEveryday = true,
+                recurringKey = "local-key",
+                isDeleted = localDeleted,
+                createdAt = 2_000L,
+                updatedAt = 3_000L,
+                version = 3L,
+            )
+            val peer = local.copy(
+                id = "peer-focus",
+                dayPlanId = peerPlan.id,
+                recurringKey = if (differentKey) "peer-key" else local.recurringKey,
+                isDeleted = !localDeleted,
+                createdAt = 4_000L,
+                updatedAt = 4_000L,
+                version = 1L,
+            )
+            db.dayPlanDao().insert(localPlan)
+            dao.insertAll(listOf(local))
+            createRoomMergeSubject(db).applySnapshotBundle(
+                SnapshotBundle(version = 2, dayPlans = listOf(peerPlan.toSnapshot()), dayFocusItems = listOf(peer.toSnapshot())),
+            )
+            val stored = dao.getAllSync().associateBy { it.id }
+            assertThat(stored.keys)
+                .containsExactlyElementsIn(if (differentKey) listOf(local.id, peer.id) else listOf(local.id))
+            assertThat(stored[local.id]?.isDeleted).isEqualTo(localDeleted)
+            if (differentKey) assertThat(stored[peer.id]?.dayPlanId).isEqualTo(localPlan.id)
+        }
+    }
 }

@@ -7,17 +7,24 @@ import com.romankozak.forwardappmobile.data.dao.DayPlanDao
 import com.romankozak.forwardappmobile.data.dao.DayTaskDao
 import com.romankozak.forwardappmobile.data.workspace.ContextWorkspaceWriteThrough
 import com.romankozak.forwardappmobile.database.AppDatabase
+import com.romankozak.forwardappmobile.features.contexts.data.dao.ContextManagementDao
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkClass
 import kotlin.reflect.KClass
 
 internal fun createRoomMergeSubject(db: AppDatabase): MergeLocalDataSourceImpl {
-    val constructor = mergeSubjectConstructor()
+    val constructor =
+        MergeLocalDataSourceImpl::class.java.declaredConstructors.single { candidate ->
+            !candidate.isSynthetic &&
+                candidate.parameterTypes.none { it.name == "kotlin.jvm.internal.DefaultConstructorMarker" }
+        }
+    constructor.isAccessible = true
     val arguments =
         constructor.parameterTypes.map { parameterType ->
             when (parameterType) {
                 AppDatabase::class.java -> db
+                ContextManagementDao::class.java -> db.contextManagementDao()
                 DayPlanDao::class.java -> db.dayPlanDao()
                 CanonicalDayThemeDao::class.java -> db.canonicalDayThemeDao()
                 DayTaskDao::class.java -> db.dayTaskDao()
@@ -30,12 +37,6 @@ internal fun createRoomMergeSubject(db: AppDatabase): MergeLocalDataSourceImpl {
 
     return constructor.newInstance(*arguments) as MergeLocalDataSourceImpl
 }
-
-internal fun mergeSubjectConstructor() =
-    MergeLocalDataSourceImpl::class.java.declaredConstructors.single { candidate ->
-        !candidate.isSynthetic &&
-            candidate.parameterTypes.none { it.name == "kotlin.jvm.internal.DefaultConstructorMarker" }
-    }.apply { isAccessible = true }
 
 private fun contextWorkspaceWriteThrough(): ContextWorkspaceWriteThrough {
     val writeThrough = mockk<ContextWorkspaceWriteThrough>(relaxed = true)
