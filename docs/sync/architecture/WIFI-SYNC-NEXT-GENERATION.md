@@ -63,8 +63,8 @@ tree. Canonical Wi-Fi input checks raw shape and conversion metadata record by
 record, then decodes directly from the file into the canonical DTO. Legacy
 non-envelope input retains its compatibility resolver.
 
-The database exporter still builds a complete snapshot and merge still holds
-the decoded DTO and local indexes. SQL-backed staging, a measured memory
+At this checkpoint the database exporter still built a complete snapshot and
+merge held the decoded DTO and local indexes. SQL-backed staging, a measured memory
 bound and atomic transfer receipts remain open. Incremental delivery depends
 on that work.
 
@@ -95,6 +95,23 @@ Room XML reports). The seven legacy remap and Context log scenarios passed
 after moving their fixture from mocked transactions to Room
 ([48086855886](https://github.com/phoenixway/forwardapp-android/actions/runs/48086855886)).
 Peak heap on A1 remains unmeasured.
+
+### Day export checkpoint
+
+Full Wi-Fi GET and return POST use the same paged writer. Day plans, tasks and
+priorities are read by primary key in pages of up to 100 rows, including
+tombstones. These pages and the rest of the snapshot are read in one Room
+transaction. The transaction ends before the server or client starts
+transmitting the private file. Rows use the existing canonical mappers, and
+the envelope retains the existing conversion-generation marker and base
+version. File backups, restore input and the timestamp delta keep their
+existing paths.
+
+The three Day arrays no longer need to be materialized in an export DTO.
+Other full-export collections still use the existing in-memory builder.
+The paged export's parity with the previous envelope, backup readers and
+the HTTP transfer passed in [48130632978](https://github.com/phoenixway/forwardapp-android/actions/runs/48130632978).
+The full exchange memory bound and the heap measurement on A1 remain open.
 
 ## 3. Make routine sync incremental per peer
 
