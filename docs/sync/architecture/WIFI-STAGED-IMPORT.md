@@ -52,3 +52,15 @@ For a negotiated protocol, bind the sender identity to a pairing credential, ass
 | 4. Measure and extend | Repeat the same workload on A1 and A2 in both roles. Record build, rows, spool/index size, maximum decoded batch bytes, elapsed time and sampled process heap per phase. Scale selected collections separately from the rest and check that their maximum resident batch stays flat. Treat total process heap as a sample, not proof of bounded allocation. Inventory every remaining DTO collection, full-table validation and export read before claiming a whole-exchange bound. |
 
 The first three slices need no live database migration for staging. A durable receipt does require live schema and pairing work. Track it separately from the first on-device memory comparison.
+
+### Framing checkpoint
+
+Commit 8d0872c69 adds an isolated streaming byte framer for canonical
+envelope arrays. It reports half-open byte spans through a callback and
+enforces configurable limits on values, strings, nesting, fields and rows.
+It checks JSON structure, escapes, trailing content and UTF-8 string bytes.
+The production import still uses its current reader. Focused sync JVM tests
+passed in GitHub Actions run 48323761136, including multibyte offsets,
+escaped field names, boundaries, malformed input and 10,000 callback rows.
+The next slice must index field presence and row spans, then compare admission
+with the current envelope reader before activating staged import.
