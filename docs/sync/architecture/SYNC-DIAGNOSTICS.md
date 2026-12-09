@@ -36,7 +36,11 @@ It uses the process-wide Java heap, so concurrent app work may contribute and
 brief peaks can fall between samples. Sampling excludes peer and network
 waits. Each result is persisted when the corresponding phase ends so results
 from earlier phases remain available if the process later dies. Older
-reports omit the optional measurements.
+reports omit the optional measurements. Focused app-prod tests for collection,
+journal persistence, report parsing and full-exchange behavior passed in
+[48304742734](https://github.com/phoenixway/forwardapp-android/actions/runs/48304742734)
+on `a86bf25d3`. Physical acceptance requires reports from both updated phones,
+with one full exchange initiated by each phone on the same dataset.
 
 Diagnostics are device-local metadata (`SEMANTIC_NOT_HIERARCHY`), outside
 SnapshotBundle, backup and all domain/hierarchy migration lanes. They never
