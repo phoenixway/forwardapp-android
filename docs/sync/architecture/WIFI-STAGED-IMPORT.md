@@ -1,6 +1,6 @@
 # Staged import of an Android Wi-Fi envelope
 
-**Proposed implementation, 2026-12-09.** This is the receiver design for [phase 2](WIFI-SYNC-NEXT-GENERATION.md). The shipping reader still returns a complete `SnapshotBundle`. The first rollout targets canonical Android Wi-Fi full exchange in both directions. File restore, selective import, Desktop compatibility and export retain their respective owners.
+**Proposed implementation, 2026-12-09.** This is the receiver design for [phase 2](WIFI-SYNC-NEXT-GENERATION.md). The implementation checkpoints below record which collections use staged reads. The first rollout targets canonical Android Wi-Fi full exchange in both directions. File restore, selective import, Desktop compatibility and export retain their respective owners.
 
 ## First data families
 
@@ -86,3 +86,36 @@ The two December 8 fixtures exceed the original framing limit of 200,000 object
 members. The experimental limits now admit up to four million members per file
 and 65,536 nodes per individual value. The 128 MiB wire cap still applies.
 Production routing and on-device measurements belong to the promotion gate.
+
+### Promotion of assessments and revision history
+
+Canonical Wi-Fi GET-side imports and POSTs carrying an assessment array now
+prepare a sealed index. The decoder exposes both collections as read-only,
+spool-backed lists inside the import session. Other fields use the existing
+DTO decoder. List presence and size remain available, including empty arrays.
+The semantic validator scans current and revision rows and uses indexed
+lookups for referenced revisions. Current rows resolve the last matching
+wire revision. Historical conversion evidence requires exactly one match.
+
+Before writing either family, the merge compares pages of 64 incoming
+freshness projections with local candidates and records winning wire ordinals
+in a bit set. It replays those winners in order inside the live Room writer.
+This preserves the comparison baseline for duplicate IDs across pages. Local
+conversion closure walks stored rows by primary key. Scoring checks read the
+current assessment and revision for each applicable mapping.
+
+The outer transaction includes preparation, merge and final checks. Bootstrap
+operations called by its writer can enter nested Room transactions without
+waiting for a mutex held by a competing bootstrap waiting for Room. Day runtime
+preferences live in DataStore and apply after the Room commit. A failure in
+that final operation may require a retry after database changes have committed.
+
+Remaining memory consumers include other DTO collections, cold bootstrap of a
+previously uninitialized orientation database, and full export. Compare A1 and
+A2 with both phones on the new build, using the same data and both initiator
+directions. Record decode and merge times, peak sampled heap and outcome.
+
+Verification on c239187a7 passed all 38 focused app-prod tests. The Room
+comparison covers duplicates across pages, late rollback after observing
+writes, missing incoming revision closure, retry, and both HTTP import roles
+at the file-service boundary. [CI run](https://github.com/phoenixway/forwardapp-android/actions/runs/48432727859)

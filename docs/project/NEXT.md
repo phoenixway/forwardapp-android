@@ -2,12 +2,11 @@
 
 ## Bounded Wi-Fi import
 
-The private SQLite session index is implemented for canonical envelopes. Next,
-complete slice 3 of the [staged Android import design](../sync/architecture/WIFI-STAGED-IMPORT.md).
-Introduce a presence-aware merge input for current assessments and revision
-history, compare the staged and existing validators and Room winners, and
-exercise a late conflict that must roll back every write. Route production
-Wi-Fi imports only after this comparison passes.
+Measure staged assessment import on A1 and A2 after both phones install a build
+containing the promotion change. Run a round trip initiated by each phone with
+the same data, export both diagnostic reports and compare decode/merge heap
+and duration with the 61131383 baseline. Record whether a cold bootstrap ran.
+[Staged import contract](../sync/architecture/WIFI-STAGED-IMPORT.md)
 
 ## Sync lifecycle acceptance
 

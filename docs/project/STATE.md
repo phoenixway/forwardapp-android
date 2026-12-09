@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-10 - Indexed assessment import in Android Wi-Fi sync
+
+Canonical Wi-Fi imports carrying assessment arrays now merge spool-backed
+current assessments and revision history in one Room transaction. A late
+failure rolls back their writes together with other Room changes. Filtered
+app-prod CI passed 38 tests on c239187a7. Physical A1/A2 heap and latency
+measurements are pending. [Import contract](../sync/architecture/WIFI-STAGED-IMPORT.md)
+
 ## 2026-12-07 - Create related entities from Day task Properties (focused CI verified; device pending)
 
 The «Реалізує» tab's canonical «Сутності» picker now offers explicit creation
