@@ -1,5 +1,13 @@
 # Next
 
+## Bounded Wi-Fi import
+
+Implement slice 1 of the [staged Android import design](../sync/architecture/WIFI-STAGED-IMPORT.md):
+frame records in the immutable Wi-Fi spool with bounded memory and test exact
+byte offsets and limits. The first slice adds no production routing or Room
+migration. Subsequent gates cover index admission, atomic promotion and A1/A2
+measurement.
+
 ## Sync lifecycle acceptance
 
 App-prod compilation and coordinator, journal recovery, journaled exchange and

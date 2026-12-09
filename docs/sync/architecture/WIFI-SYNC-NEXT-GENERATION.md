@@ -138,6 +138,11 @@ use the existing SnapshotBundle path. This work measures where the cost
 lands and conserves memory in the recurrence read path. SQLite staging and
 atomic transfer receipts remain to be implemented.
 
+The [staged Android import design](WIFI-STAGED-IMPORT.md) specifies the
+private SQLite index, single live Room transaction, and receiver tests.
+Start with byte framing, then stage current assessments and their revisions
+together. Negotiated transfer receipts are a separate rollout.
+
 ## 3. Make routine sync incremental per peer
 
 1. Introduce a monotonic change sequence within each sender database generation. Index both local writes and accepted remote changes for onward relay. Capture tombstones and exact record revisions. Select a frozen upper bound at the start of each outgoing batch so writes during a transfer remain visible to a later exchange.
