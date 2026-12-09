@@ -69,7 +69,9 @@ internal suspend fun <T> withWifiStagedIndex(
             val cap = (maxIndexBytes / pageSize) * pageSize
             require(cap >= pageSize && db.setMaximumSize(cap) <= cap) { "SQLite staging quota unavailable" }
             db.beginTransaction()
-            try {
+            // SQLITE_FULL can roll back the native transaction before Android ends it.
+            // use preserves the original failure if endTransaction then reports a second one.
+            java.io.Closeable { db.endTransaction() }.use {
                 db.execSQL("""CREATE TABLE fields (
                     id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, token TEXT NOT NULL,
                     first_byte INTEGER NOT NULL, end_byte INTEGER NOT NULL, row_count INTEGER NOT NULL)""")
@@ -80,8 +82,6 @@ internal suspend fun <T> withWifiStagedIndex(
                 buildIndex(db, spool) { context.ensureActive() }
                 context.ensureActive()
                 db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
             }
         }
         context.ensureActive()

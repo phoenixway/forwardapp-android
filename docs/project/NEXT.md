@@ -2,11 +2,12 @@
 
 ## Bounded Wi-Fi import
 
-Slice 1 of the [staged Android import design](../sync/architecture/WIFI-STAGED-IMPORT.md)
-is committed and passed focused GitHub Actions tests. Implement slice 2:
-index field presence and row spans in private SQLite, compare wire admission
-with the existing reader, and verify cleanup and resource limits. Then gate
-atomic promotion and A1/A2 measurement.
+The private SQLite session index is implemented for canonical envelopes. Next,
+complete slice 3 of the [staged Android import design](../sync/architecture/WIFI-STAGED-IMPORT.md).
+Introduce a presence-aware merge input for current assessments and revision
+history, compare the staged and existing validators and Room winners, and
+exercise a late conflict that must roll back every write. Route production
+Wi-Fi imports only after this comparison passes.
 
 ## Sync lifecycle acceptance
 

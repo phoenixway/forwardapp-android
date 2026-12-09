@@ -64,3 +64,25 @@ passed in GitHub Actions run 48323761136, including multibyte offsets,
 escaped field names, boundaries, malformed input and 10,000 callback rows.
 The next slice must index field presence and row spans, then compare admission
 with the current envelope reader before activating staged import.
+
+### Session index checkpoint
+
+The experimental receiver frames the immutable spool into a per-import SQLite
+database. Each field stores its leading JSON token, byte range and row count.
+Rows are paged in wire order. A secondary index supports nonunique owner IDs
+for current assessments and revision IDs for history. The caller can retrieve
+all matches and inspect their original bytes. Wire admission shares the current
+reader's conversion, Day Theme and legacy recurrence checks. The index reaches
+its consumer after admission, close and read-only reopen. Domain validation is
+still required before any future promotion.
+
+The index uses a default 32 MiB page quota. Its disposable writer uses a single
+transaction with journaling off. A directory lease covers its full lifetime and
+space admission includes active leases and 16 MiB of free disk headroom.
+Session cleanup covers cancellation, build failure and abandoned directories on
+the next admission. The wire spool has its own owner.
+
+The two December 8 fixtures exceed the original framing limit of 200,000 object
+members. The experimental limits now admit up to four million members per file
+and 65,536 nodes per individual value. The 128 MiB wire cap still applies.
+Production routing and on-device measurements belong to the promotion gate.
