@@ -28,9 +28,9 @@ internal fun readWifiSnapshotEnvelope(file: File, gsonWithoutTreeAdapter: Gson):
     return snapshot
 }
 
-private data class WifiSnapshotHeader(val baseVersion: Int?)
+internal data class WifiSnapshotHeader(val baseVersion: Int?)
 
-private fun inspectWifiEnvelope(source: Reader): WifiSnapshotHeader? {
+internal fun inspectWifiEnvelope(source: Reader): WifiSnapshotHeader? {
     val reader = JsonReader(source)
     reader.beginObject()
     var header: WifiSnapshotHeader? = null

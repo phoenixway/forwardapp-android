@@ -52,6 +52,25 @@ class WifiJsonByteFramerTest {
         }
     }
 
+    @Test fun boundsApplyToUnknownValuesNumbersAndMalformedUtf8() {
+        val limits = WifiJsonFramingLimits(maxNodesPerValue = 3, maxTokenBytes = 16)
+        withJson("""{"snapshotBundle":{"unknown":[[0,1]]}}""") { file ->
+            frameWifiJson(file, limits, onRow = { _, _, _ -> })
+            file.writeText("""{"snapshotBundle":{"unknown":[[0,1,2]]}}""")
+            assertThrows(IllegalArgumentException::class.java) {
+                frameWifiJson(file, limits, onRow = { _, _, _ -> })
+            }
+            file.writeText("""{"snapshotBundle":{"unknown":[12345678901234567]}}""")
+            assertThrows(IllegalArgumentException::class.java) {
+                frameWifiJson(file, limits, onRow = { _, _, _ -> })
+            }
+            file.writeBytes("""{"unknown":"X"}""".toByteArray().also { it[it.indexOf(88.toByte())] = 0xc0.toByte() })
+            assertThrows(IllegalStateException::class.java) {
+                frameWifiJson(file, limits, onRow = { _, _, _ -> })
+            }
+        }
+    }
+
     @Test fun rowsAreDeliveredWithoutRetainingAnOffsetList() {
         val file = File.createTempFile("wifi-framing-many-", ".json")
         try {
