@@ -65,8 +65,7 @@ internal suspend fun AppDatabase.reconcileRecurringTaskLinks(
     planId: String,
     now: Long,
 ) {
-    val tasks = dayTaskDao().getTasksForDayIncludingDeletedSync(planId)
-        .filter { !it.isDeleted && it.recurrenceSeriesId != null && it.recurrenceOccurrenceDayKey != null }
+    val tasks = dayTaskDao().getLiveRecurringTasksForDay(planId)
     if (tasks.isEmpty()) return
     val series = tasks.mapNotNull { it.recurrenceSeriesId }.distinct().associateWith { id ->
         canonicalRecurringSeriesDao().getById(id)?.toCanonicalSeries() as? RecurringTaskSeries

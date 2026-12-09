@@ -5,6 +5,8 @@ import android.util.Log
 import com.google.gson.GsonBuilder
 import com.romankozak.forwardappmobile.core.data.models.sync.*
 import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeStep
+import com.romankozak.forwardappmobile.sync.datasource.markSnapshotMergeStep
 import javax.inject.Inject
 import javax.inject.Singleton
 import timber.log.Timber
@@ -110,9 +112,12 @@ class MergeRepository @Inject constructor(
     suspend fun applyServerChanges(bundle: SnapshotBundle): Result<Unit> {
         val startedAt = System.nanoTime()
         return try {
+            markSnapshotMergeStep(SnapshotMergeStep.PREPARE)
             fullBackupLocalDataSource.prepareCanonicalSnapshotState()
             Timber.tag("DaySyncImport").d("merge incoming plans=${bundle.dayPlans.size} tasks=${bundle.dayTasks.size} focus=${bundle.dayFocusItems.size}")
+            markSnapshotMergeStep(SnapshotMergeStep.VALIDATE_AND_PLAN)
             mergeLocalDataSource.applySnapshotBundle(bundle)
+            markSnapshotMergeStep(SnapshotMergeStep.FINALIZE)
             fullBackupLocalDataSource.prepareCanonicalSnapshotState()
             Timber.tag("DaySyncImport").d("merge complete elapsedMillis=${(System.nanoTime() - startedAt) / 1_000_000L}")
             Result.success(Unit)

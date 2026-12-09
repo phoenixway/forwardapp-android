@@ -42,6 +42,18 @@ journal persistence, report parsing and full-exchange behavior passed in
 on `a86bf25d3`. Physical acceptance requires reports from both updated phones,
 with one full exchange initiated by each phone on the same dataset.
 
+Release reports and local event storage pin their JSON field names. The
+reader also accepts the compact v1 layout emitted by affected release builds
+and re-shares those reports with the canonical field names.
+
+The merge measurement can include up to six durations in `mergeStepMillis`:
+preparation, ingress validation and planning, Room mutation and its checks,
+projection and relationship validation, recurrence reconciliation and final
+checks, and post-merge preparation. Each boundary uses monotonic elapsed
+time. The breakdown records reached steps on failure and excludes network
+waits. Finishing the Room transaction is counted in the last in-transaction
+step. It does not change merge ordering, data authority, or commit behavior.
+
 Diagnostics are device-local metadata (`SEMANTIC_NOT_HIERARCHY`), outside
 SnapshotBundle, backup and all domain/hierarchy migration lanes. They never
 include pairing configuration, raw logcat, raw debug dumps or the database.

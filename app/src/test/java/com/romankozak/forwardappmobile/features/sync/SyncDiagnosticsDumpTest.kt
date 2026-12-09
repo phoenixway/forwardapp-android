@@ -11,7 +11,7 @@ class SyncDiagnosticsDumpTest {
         val trace = safeSyncStackTrace(failure)
         val event = WifiSyncEvent("id", 100, 300, "Phone B", "192.168.1.2:8080", "Вручну", "Злиття даних",
             "error", "Помилка", trace, listOf(WifiSyncStageMark("Злиття даних", 200)),
-            listOf(WifiSnapshotMeasurement(WifiSnapshotPhase.MERGE, 100, 1024, 2)))
+            listOf(WifiSnapshotMeasurement(WifiSnapshotPhase.MERGE, 100, 1024, 2, mapOf("write" to 85L))))
         val dump = SyncDiagnosticsDump(400, "1.0", "15", "Phone A", listOf(event))
 
         val json = encodeSyncDiagnostics(dump)
@@ -21,6 +21,29 @@ class SyncDiagnosticsDumpTest {
         assertThat(trace).contains("Caused by: java.lang.IllegalArgumentException")
         assertThat(trace).contains("SyncDiagnosticsDumpTest")
         listOf("secret-key", "private-task", "private-json").forEach { assertThat(json).doesNotContain(it) }
+    }
+
+    @Test fun `accepts compact v1 release report and reexports canonical field names`() {
+        val compact = """
+            {"a":400,"b":"4.0.1-exp","c":"15","d":"Phone","e":[
+                {"a":"id","b":100,"c":300,"d":"Peer","e":"192.168.1.2","f":"Вручну","g":"Злиття","h":"success",
+                 "k":[{"a":"Злиття","b":150}],
+                 "measurements":[{"phase":"merge","durationMs":100,"peakJavaHeapBytes":1024,"sampleCount":2}]}
+            ],"f":"forwardapp-sync-diagnostics"}
+        """.trimIndent()
+        val dump = decodeSyncDiagnostics(compact)
+        val event = dump.events.single()
+        assertThat(event.stages).containsExactly(WifiSyncStageMark("Злиття", 150))
+        assertThat(event.measurements).containsExactly(WifiSnapshotMeasurement(WifiSnapshotPhase.MERGE, 100, 1024, 2))
+        val output = encodeSyncDiagnostics(dump)
+        assertThat(output).contains("\"formatVersion\": 1")
+        assertThat(output).contains("\"startedAt\": 100")
+        assertThat(output).doesNotContain("\"a\":")
+        assertThat(decodeSyncDiagnostics(output)).isEqualTo(dump)
+
+        // Old on-device journal entries use the same compact event layout.
+        val stored = com.google.gson.JsonParser.parseString(compact).asJsonObject.getAsJsonArray("e")[0]
+        assertThat(com.google.gson.Gson().fromJson(stored, WifiSyncEvent::class.java)).isEqualTo(event)
     }
 
     @Test fun `backup unknown formats and oversized reports are rejected`() {

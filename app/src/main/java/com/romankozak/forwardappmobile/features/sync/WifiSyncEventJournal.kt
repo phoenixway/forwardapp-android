@@ -25,21 +25,24 @@ private val Context.wifiSyncJournalDataStore by preferencesDataStore(name = "wif
 private val eventsKey = stringPreferencesKey("events")
 
 data class WifiSyncEvent(
-    val id: String,
-    val startedAt: Long,
-    val finishedAt: Long? = null,
-    val peerName: String,
-    val address: String,
-    val mode: String,
-    val stage: String,
-    val outcome: String = "running",
-    val detail: String? = null,
-    val trace: String? = null,
-    val stages: List<WifiSyncStageMark>? = null,
+    @SerializedName(value = "id", alternate = ["a"]) val id: String,
+    @SerializedName(value = "startedAt", alternate = ["b"]) val startedAt: Long,
+    @SerializedName(value = "finishedAt", alternate = ["c"]) val finishedAt: Long? = null,
+    @SerializedName(value = "peerName", alternate = ["d"]) val peerName: String,
+    @SerializedName(value = "address", alternate = ["e"]) val address: String,
+    @SerializedName(value = "mode", alternate = ["f"]) val mode: String,
+    @SerializedName(value = "stage", alternate = ["g"]) val stage: String,
+    @SerializedName(value = "outcome", alternate = ["h"]) val outcome: String = "running",
+    @SerializedName(value = "detail", alternate = ["i"]) val detail: String? = null,
+    @SerializedName(value = "trace", alternate = ["j"]) val trace: String? = null,
+    @SerializedName(value = "stages", alternate = ["k"]) val stages: List<WifiSyncStageMark>? = null,
     @SerializedName("measurements") val measurements: List<WifiSnapshotMeasurement>? = null,
 )
 
-data class WifiSyncStageMark(val stage: String, val at: Long)
+data class WifiSyncStageMark(
+    @SerializedName(value = "stage", alternate = ["a"]) val stage: String,
+    @SerializedName(value = "at", alternate = ["b"]) val at: Long,
+)
 
 /** Device-local diagnostics. Never stores pairing keys or snapshot content. */
 @Singleton

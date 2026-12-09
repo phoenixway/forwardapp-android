@@ -32,6 +32,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.romankozak.forwardappmobile.sync.WifiSnapshotPhase
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeStep
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -137,6 +138,20 @@ private fun formatTechnicalEvent(event: WifiSyncEvent): String = buildString {
         val peakMiB = String.format(Locale.getDefault(), "%.1f", sample.peakJavaHeapBytes / 1_048_576.0)
         append("\n").append(label).append(" · ").append(sample.durationMs).append(" мс")
         append(" · Java heap ").append(peakMiB).append(" МіБ · замірів ").append(sample.sampleCount)
+        SnapshotMergeStep.entries.forEach { step ->
+            sample.mergeStepMillis?.get(step.code)?.let { millis ->
+                append("\n  ").append(step.journalLabel()).append(" · ").append(millis).append(" мс")
+            }
+        }
     }
     event.trace?.let { append("\n\n").append(it) }
+}
+
+private fun SnapshotMergeStep.journalLabel(): String = when (this) {
+    SnapshotMergeStep.PREPARE -> "Підготовка бази"
+    SnapshotMergeStep.VALIDATE_AND_PLAN -> "Перевірка та планування злиття"
+    SnapshotMergeStep.WRITE -> "Запис і перевірки в Room"
+    SnapshotMergeStep.PROJECT_AND_VALIDATE -> "Оновлення проєкцій і перевірка зв’язків"
+    SnapshotMergeStep.RECONCILE -> "Узгодження повторень і фінальні перевірки"
+    SnapshotMergeStep.FINALIZE -> "Підготовка бази після злиття"
 }

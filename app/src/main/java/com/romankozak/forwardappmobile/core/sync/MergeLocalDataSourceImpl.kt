@@ -2,6 +2,8 @@
 
 package com.romankozak.forwardappmobile.core.sync
 
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeStep
+import com.romankozak.forwardappmobile.sync.datasource.markSnapshotMergeStep
 import androidx.room.withTransaction
 import com.romankozak.forwardappmobile.data.planning.day.equivalentCarryThemeCommitments
 import com.romankozak.forwardappmobile.data.planning.day.requireCompatibleInitialThemeCarries
@@ -380,6 +382,7 @@ class MergeLocalDataSourceImpl
                     "incomingTasks=${bundle.dayTasks.size} insertTasks=${dayTasksToInsert.size}",
             )
 
+            markSnapshotMergeStep(SnapshotMergeStep.WRITE)
             contextWorkspaceWriteThrough.mutateAndAfterWorkspaceRefresh(
                 mutation = {
                 contextDao.insertAll(contextSnapshotsForPersistence.map { it.toEntity() })
@@ -631,6 +634,7 @@ class MergeLocalDataSourceImpl
                     }
                 },
             )
+            markSnapshotMergeStep(SnapshotMergeStep.PROJECT_AND_VALIDATE)
             if (bundle.workspaceTagRefs != null) {
                 systemWorkspaceTagSeed.markImportedCanonicalCollections(
                     workspaceIds =
@@ -700,6 +704,7 @@ class MergeLocalDataSourceImpl
                 )
                 dayManagementRuntimeRepository.mergeSnapshot(runtimeState)
             }
+            markSnapshotMergeStep(SnapshotMergeStep.RECONCILE)
             if (contextPersistenceMode == ContextPersistenceMode.NORMAL_MERGE) {
                 db.reconcileMergedRealizations(bundle, dayTasksToInsert.map { it.dayPlanId } + dayFocusItemsToInsert.map { it.dayPlanId } +
                     canonicalDayThemeMergePlan.dayThemes.map { it.dayPlanId } + canonicalDayThemeMergePlan.assignmentDocuments.map { it.dayPlanId })

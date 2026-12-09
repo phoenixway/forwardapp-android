@@ -9,7 +9,7 @@ internal suspend fun AppDatabase.reconcileMergedRealizations(bundle: SnapshotBun
     val plans = affectedDays.toMutableSet()
     bundle.planningCommitments.orEmpty().filter { it.role == "DAY.THEME" }.forEach { plans.add(it.scopeId) }
     bundle.recurringSeries.filter { it.kind == "TASK" }.forEach { series ->
-        canonicalRecurringSeriesDao().getTaskOccurrencesForSeries(series.id).forEach { plans.add(it.dayPlanId) }
+        plans.addAll(canonicalRecurringSeriesDao().getTaskOccurrencePlanIds(series.id))
     }
     val now = System.currentTimeMillis()
     plans.forEach { reconcileRecurringTaskLinks(it, now) }

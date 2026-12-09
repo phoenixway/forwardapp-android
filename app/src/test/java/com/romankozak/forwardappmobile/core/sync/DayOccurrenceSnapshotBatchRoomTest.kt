@@ -14,7 +14,9 @@ import com.romankozak.forwardappmobile.data.planning.day.toCanonicalDayPlanningS
 import com.romankozak.forwardappmobile.data.planning.day.toCanonicalDayPlanningScopeExtension
 import com.romankozak.forwardappmobile.data.planning.day.toSnapshot
 import com.romankozak.forwardappmobile.data.planning.toTransportSnapshot
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeTimings
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,7 +59,11 @@ class DayOccurrenceSnapshotBatchRoomTest {
                     local.toSnapshot().copy(realizedDayFocusItemIds = listOf(newFocus.first().id)),
             )
             val subject = createRoomMergeSubject(db)
-            val failure = runCatching { subject.applySnapshotBundle(incoming) }.exceptionOrNull()
+            val timings = SnapshotMergeTimings()
+            val failure = runCatching {
+                withContext(timings) { subject.applySnapshotBundle(incoming) }
+            }.exceptionOrNull()
+            assertEquals(setOf("write"), timings.finish().keys)
             assertTrue(failure?.message.orEmpty(), failure?.message?.contains("divergent DayTask realization") == true)
             assertEquals(listOf(local), db.dayTaskDao().getAllTasksSync())
             assertTrue(db.dayFocusItemDao().getAllSync().isEmpty())

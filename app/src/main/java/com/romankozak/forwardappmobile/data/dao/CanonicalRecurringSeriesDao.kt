@@ -176,6 +176,9 @@ interface CanonicalRecurringSeriesDao {
     )
     suspend fun getTaskOccurrencesForSeries(seriesId: String): List<DayTask>
 
+    @Query("SELECT DISTINCT dayPlanId FROM day_tasks WHERE recurrenceSeriesId = :seriesId ORDER BY dayPlanId")
+    suspend fun getTaskOccurrencePlanIds(seriesId: String): List<String>
+
     @Update
     suspend fun updateTaskOccurrencesRaw(tasks: List<DayTask>)
 

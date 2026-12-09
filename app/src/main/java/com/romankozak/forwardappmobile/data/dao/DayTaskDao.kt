@@ -222,6 +222,13 @@ interface DayTaskDao {
     @Query("SELECT * FROM day_tasks WHERE dayPlanId = :dayPlanId ORDER BY completed ASC, `order` ASC, title ASC")
     suspend fun getTasksForDayIncludingDeletedSync(dayPlanId: String): List<DayTask>
 
+    @Query("""
+        SELECT * FROM day_tasks WHERE dayPlanId = :dayPlanId AND isDeleted = 0
+        AND recurrenceSeriesId IS NOT NULL AND recurrenceOccurrenceDayKey IS NOT NULL
+        ORDER BY completed ASC, `order` ASC, title ASC
+    """)
+    suspend fun getLiveRecurringTasksForDay(dayPlanId: String): List<DayTask>
+
     @Query("SELECT * FROM day_tasks WHERE dayPlanId = :dayPlanId AND isDeleted = 0 ORDER BY completed ASC, `order` ASC, title ASC")
     fun getTasksForDay(dayPlanId: String): Flow<List<DayTask>>
 

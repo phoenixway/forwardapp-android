@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.sync
 
 import com.google.gson.annotations.SerializedName
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeTimings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -21,6 +22,7 @@ data class WifiSnapshotMeasurement(
     @SerializedName("durationMs") val durationMs: Long,
     @SerializedName("peakJavaHeapBytes") val peakJavaHeapBytes: Long,
     @SerializedName("sampleCount") val sampleCount: Int,
+    @SerializedName("mergeStepMillis") val mergeStepMillis: Map<String, Long>? = null,
 )
 
 typealias WifiMeasurementListener = suspend (WifiSnapshotMeasurement) -> Unit
@@ -43,14 +45,16 @@ internal suspend fun <T> measureWifiSnapshotPhase(
                 samples++
             }
         }
+        val mergeTimings = if (phase == WifiSnapshotPhase.MERGE) SnapshotMergeTimings() else null
         try {
-            block()
+            if (mergeTimings == null) block() else withContext(mergeTimings) { block() }
         } finally {
+            val steps = mergeTimings?.finish()?.takeUnless { it.isEmpty() }
             val duration = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
             val finalHeap = sampleHeap()
             withContext(NonCancellable) {
                 sampler.cancelAndJoin()
-                listener(WifiSnapshotMeasurement(phase, duration, maxOf(peak, finalHeap), samples + 1))
+                listener(WifiSnapshotMeasurement(phase, duration, maxOf(peak, finalHeap), samples + 1, steps))
             }
         }
     }

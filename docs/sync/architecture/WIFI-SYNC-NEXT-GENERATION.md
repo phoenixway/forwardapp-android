@@ -120,6 +120,24 @@ new in-app sampler. Repeat the exchange in both directions with the same data
 and compare the per-phase durations and samples before selecting the next
 optimization.
 
+### Import profiling checkpoint
+
+One physical run on build 61131383 on both phones took 139.7 seconds on the
+A1 initiator. Merge took 48.2 seconds on A1 and 75.0 seconds on A2. The
+highest sampled process Java heap was 149.2 MiB during merge on A1 and
+140.2 MiB during decode on A2. The paired reports contain one round trip
+initiated by A1. Repeat with A2 as initiator before comparing either phone
+across both roles.
+
+Diagnostics split merge into preparation, validation and planning, Room
+writes, projection and relationship checks, recurrence reconciliation, and
+post-merge preparation. Merge reconciliation now discovers the days for
+incoming task series with an ID projection and reads only live recurring
+tasks for each affected day. The decoded input and the broader merge still
+use the existing SnapshotBundle path. This work measures where the cost
+lands and conserves memory in the recurrence read path. SQLite staging and
+atomic transfer receipts remain to be implemented.
+
 ## 3. Make routine sync incremental per peer
 
 1. Introduce a monotonic change sequence within each sender database generation. Index both local writes and accepted remote changes for onward relay. Capture tombstones and exact record revisions. Select a frozen upper bound at the start of each outgoing batch so writes during a transfer remain visible to a later exchange.

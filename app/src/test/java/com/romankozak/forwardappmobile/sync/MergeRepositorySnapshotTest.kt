@@ -8,11 +8,13 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.context.C
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspaceSnapshot
 import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
 import com.romankozak.forwardappmobile.sync.datasource.MergeLocalDataSource
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeTimings
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Before
 import org.junit.Test
 
@@ -34,7 +36,9 @@ class MergeRepositorySnapshotTest {
         coEvery { mockLocalDataSource.prepareCanonicalSnapshotState() } returns Unit
         coEvery { mockMergeLocalDataSource.applySnapshotBundle(bundle) } returns Unit
 
-        mergeRepository.applyServerChanges(bundle).getOrThrow()
+        val timings = SnapshotMergeTimings()
+        withContext(timings) { mergeRepository.applyServerChanges(bundle).getOrThrow() }
+        assertThat(timings.finish().keys).containsExactly("prepare", "validateAndPlan", "finalize").inOrder()
 
         coVerifyOrder {
             mockLocalDataSource.prepareCanonicalSnapshotState()

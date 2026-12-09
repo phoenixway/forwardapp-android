@@ -38,6 +38,12 @@
 -keep class com.romankozak.forwardappmobile.core.data.models.entities.** { *; }
 -keep class com.romankozak.forwardappmobile.shared.core.models.PlanningCommitmentRelationRecord { *; }
 
+# Diagnostic report storage and transport are read through Gson, including
+# fields such as formatVersion that release bytecode may otherwise fold away.
+-keep class com.romankozak.forwardappmobile.features.sync.SyncDiagnosticsDump { *; }
+-keep class com.romankozak.forwardappmobile.features.sync.WifiSyncEvent { *; }
+-keep class com.romankozak.forwardappmobile.features.sync.WifiSyncStageMark { *; }
+
 # Hilt / Dagger generated code (aggregators, components, sentinels).
 -keep class dagger.hilt.internal.aggregatedroot.codegen.** { *; }
 -keep class dagger.hilt.internal.processedrootsentinel.codegen.** { *; }
