@@ -49,6 +49,14 @@ authority from current code plus canonical documentation first.
 ## Model and Reasoning-Effort Cost Advisory
 
 Before substantial tasks and major phase transitions, proactively advise the user when a less expensive model/reasoning setting is sufficient or when harder reasoning is needed. Optimize total cost of reliable completion, not tokens per attempt. Prefer downgrading for deterministic follow-up work and upgrading for unresolved architecture, complex migrations, or unexpected regressions. Report a meaningful switch **before** the next expensive phase; do not interrupt atomic operations or generate repetitive notices. Model and reasoning effort are separate choices. Never invent knowledge of the active model, effort, price or token usage, or claim to have changed settings. For webchat/Bridge/delegation use the single detailed contract in `docs/governance/WEBCHAT.md` under "Adaptive model and reasoning-effort advisor"; keep its routing precedence.
+
+When a meaningful change of model or reasoning effort is needed, state the
+recommended setting and why it is needed. Finish the active atomic operation
+or verification, then stop at that checkpoint before starting the next phase.
+Wait for the user to select the setting with `/model` and tell you to continue,
+or explicitly direct you to continue with the current setting. Apply this to
+both upgrades and downgrades. Leave routine work on the current setting.
+
 <!-- MODEL_EFFORT_ADVISORY_END -->
 
 ## Build Ownership

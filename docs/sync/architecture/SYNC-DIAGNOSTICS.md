@@ -53,6 +53,10 @@ checks, and post-merge preparation. Each boundary uses monotonic elapsed
 time. The breakdown records reached steps on failure and excludes network
 waits. Finishing the Room transaction is counted in the last in-transaction
 step. It does not change merge ordering, data authority, or commit behavior.
+Focused app-prod tests for compact report and journal compatibility, phase
+boundaries, rollback and recurring Realizes passed on `2fc9244fe` in
+[48319080456](https://github.com/phoenixway/forwardapp-android/actions/runs/48319080456).
+Verification of the minified APK and the breakdown on physical phones is pending.
 
 Diagnostics are device-local metadata (`SEMANTIC_NOT_HIERARCHY`), outside
 SnapshotBundle, backup and all domain/hierarchy migration lanes. They never
