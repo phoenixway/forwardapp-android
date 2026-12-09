@@ -15,6 +15,9 @@ interface MergeLocalDataSource {
 
     suspend fun applyChanges(changes: List<SyncChange>)
     suspend fun applySnapshotBundle(bundle: SnapshotBundle)
+    suspend fun applyIndexedSnapshot(bundle: SnapshotBundle, prepare: suspend () -> Unit) {
+        error("Staged Wi-Fi merge is unavailable")
+    }
 
     /**
      * Applies a user-selected snapshot subset through normal merge semantics.

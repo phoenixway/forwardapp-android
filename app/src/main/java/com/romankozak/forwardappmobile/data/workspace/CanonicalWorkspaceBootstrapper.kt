@@ -37,7 +37,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.romankozak.forwardappmobile.core.sync.withBootstrapLock
 import kotlinx.coroutines.withContext
 
 data class WorkspaceBootstrapReport(
@@ -72,7 +72,7 @@ class CanonicalWorkspaceBootstrapper
         private val resolver = ContextCapabilitiesResolver()
 
         suspend fun ensureBootstrapped(now: Long = System.currentTimeMillis()): WorkspaceBootstrapReport =
-            mutex.withLock {
+            mutex.withBootstrapLock {
                 database.withTransaction {
                     refreshInCurrentTransaction(now)
                 }
@@ -157,7 +157,7 @@ class CanonicalWorkspaceBootstrapper
                             .associateBy { it.contextId },
                 )
             }
-            return mutex.withLock {
+            return mutex.withBootstrapLock {
                 database.withTransaction {
                     refreshInCurrentTransaction(
                         now = now,
@@ -179,7 +179,7 @@ class CanonicalWorkspaceBootstrapper
             mutation: suspend () -> T,
         ): T {
             if (coroutineContext[WorkspaceMutationContext] != null) return mutation()
-            return mutex.withLock {
+            return mutex.withBootstrapLock {
                 withContext(WorkspaceMutationContext()) {
                     database.withTransaction {
                         val result = mutation()
@@ -201,7 +201,7 @@ class CanonicalWorkspaceBootstrapper
                 afterRefresh(result)
                 return result
             }
-            return mutex.withLock {
+            return mutex.withBootstrapLock {
                 withContext(WorkspaceMutationContext()) {
                     database.withTransaction {
                         val result = mutation()

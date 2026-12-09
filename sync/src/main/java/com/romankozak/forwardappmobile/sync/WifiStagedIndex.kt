@@ -1,12 +1,9 @@
-package com.romankozak.forwardappmobile.features.sync
+package com.romankozak.forwardappmobile.sync
 
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
-import com.romankozak.forwardappmobile.sync.WifiJsonSpan
-import com.romankozak.forwardappmobile.sync.indexWifiEnvelope
-import com.romankozak.forwardappmobile.sync.withWifiIndexDirectory
 import java.io.File
 import java.io.RandomAccessFile
 import kotlinx.coroutines.Dispatchers
@@ -18,10 +15,10 @@ private const val DEFAULT_INDEX_BYTES = 32L * 1024 * 1024
 private const val REVISIONS = "orientationAssessmentRevisions"
 private const val ASSESSMENTS = "orientationAssessments"
 
-internal data class StagedField(val leadingToken: Char, val span: WifiJsonSpan, val rowCount: Int)
-internal data class StagedRow(val ordinal: Int, val span: WifiJsonSpan)
+data class StagedField(val leadingToken: Char, val span: WifiJsonSpan, val rowCount: Int)
+data class StagedRow(val ordinal: Int, val span: WifiJsonSpan)
 
-internal class WifiStagedIndex(private val db: SQLiteDatabase) {
+class WifiStagedIndex internal constructor(private val db: SQLiteDatabase, internal val baseVersion: Int?) {
     fun field(name: String): StagedField? = db.rawQuery(
         "SELECT token, first_byte, end_byte, row_count FROM fields WHERE name = ?",
         arrayOf(name),
@@ -31,14 +28,15 @@ internal class WifiStagedIndex(private val db: SQLiteDatabase) {
     }
 
     /** Keyset page of small offsets. Duplicate logical IDs retain wire order. */
-    fun rows(name: String, afterOrdinal: Int = -1, limit: Int = 100, key: String? = null): List<StagedRow> {
+    fun rows(name: String, afterOrdinal: Int = -1, limit: Int = 100, key: String? = null, descending: Boolean = false): List<StagedRow> {
         require(limit in 1..256)
         val filter = if (key == null) "" else "AND record_key = ?"
+        val order = if (descending) "DESC" else "ASC"
         val args = listOfNotNull(name, afterOrdinal.toString(), key, limit.toString()).toTypedArray()
         return db.rawQuery(
             """SELECT ordinal, first_byte, end_byte FROM records
                WHERE field_id = (SELECT id FROM fields WHERE name = ?) AND ordinal > ? $filter
-               ORDER BY ordinal LIMIT ?""",
+               ORDER BY ordinal $order LIMIT ?""",
             args,
         ).use { cursor ->
             buildList { while (cursor.moveToNext()) add(StagedRow(cursor.getInt(0), cursor.span(1))) }
@@ -49,19 +47,22 @@ internal class WifiStagedIndex(private val db: SQLiteDatabase) {
 private fun Cursor.span(index: Int) = WifiJsonSpan(getLong(index), getLong(index + 1))
 
 /** The caller owns the immutable spool throughout the block. Only sealed indexes reach the block. */
-internal suspend fun <T> withWifiStagedIndex(
+suspend fun <T> withWifiStagedIndex(
     spool: File,
     privateCache: File,
     maxIndexBytes: Long = DEFAULT_INDEX_BYTES,
+    onMeasurement: WifiMeasurementListener? = null,
     block: suspend (WifiStagedIndex) -> T,
 ): T = withContext(Dispatchers.IO) {
     val context = currentCoroutineContext()
     withWifiIndexDirectory(privateCache, maxIndexBytes) { directory ->
         val file = File(directory, "index.db")
+        var baseVersion: Int? = null
         val params = SQLiteDatabase.OpenParams.Builder()
             .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
             .setJournalMode("OFF")
             .build()
+        measureWifiSnapshotPhase(WifiSnapshotPhase.DECODE, onMeasurement) {
         SQLiteDatabase.openDatabase(file, params).use { db ->
             // There is no previously committed content to recover in this disposable database.
             check(db.rawQuery("PRAGMA journal_mode", null).use { it.moveToFirst() && it.getString(0).equals("off", true) })
@@ -79,18 +80,19 @@ internal suspend fun <T> withWifiStagedIndex(
                     field_id INTEGER NOT NULL, ordinal INTEGER NOT NULL, first_byte INTEGER NOT NULL,
                     end_byte INTEGER NOT NULL, record_key TEXT, PRIMARY KEY(field_id, ordinal)) WITHOUT ROWID""")
                 db.execSQL("CREATE INDEX record_keys ON records(field_id, record_key, ordinal) WHERE record_key IS NOT NULL")
-                buildIndex(db, spool) { context.ensureActive() }
+                baseVersion = buildIndex(db, spool) { context.ensureActive() }
                 context.ensureActive()
                 db.setTransactionSuccessful()
             }
         }
+        }
         context.ensureActive()
         val flags = SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
-        SQLiteDatabase.openDatabase(file.path, null, flags).use { db -> block(WifiStagedIndex(db)) }
+        SQLiteDatabase.openDatabase(file.path, null, flags).use { db -> block(WifiStagedIndex(db, baseVersion)) }
     }
 }
 
-private fun buildIndex(db: SQLiteDatabase, spool: File, checkActive: () -> Unit) {
+private fun buildIndex(db: SQLiteDatabase, spool: File, checkActive: () -> Unit): Int? {
     val fieldSql = "INSERT INTO fields(id, name, token, first_byte, end_byte, row_count) VALUES (?, ?, ?, ?, ?, ?)"
     val rowSql = "INSERT INTO records(field_id, ordinal, first_byte, end_byte, record_key) VALUES (?, ?, ?, ?, ?)"
     db.compileStatement(fieldSql).use { fields ->
@@ -98,7 +100,7 @@ private fun buildIndex(db: SQLiteDatabase, spool: File, checkActive: () -> Unit)
             RandomAccessFile(spool, "r").use { input ->
                 var fieldId = 1L
                 var rowCount = 0L
-                indexWifiEnvelope(
+                return indexWifiEnvelope(
                     spool,
                     checkActive = checkActive,
                     onRow = { name, ordinal, span ->

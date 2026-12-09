@@ -88,25 +88,17 @@ internal suspend fun OrientationDao.storeCanonicalPayload(
         if (workspaces.isNotEmpty()) workspaceDao.upsert(workspaces)
     }
 
-    val assessments =
-        mergeByFreshnessIfNeeded(
-            merge,
-            getAllAssessments(),
-            requireNotNull(bundle.orientationAssessments),
-            { it.orientationId },
-            { it.version },
-            { it.updatedAt },
-            { it.isDeleted },
-        )
-    val revisions =
-        mergeByFreshnessIfNeeded(
-            merge,
-            getAllAssessmentRevisions(),
-            requireNotNull(bundle.orientationAssessmentRevisions),
-            { it.id },
-            { it.version },
-            { it.updatedAt },
-        )
+    val assessmentRows = requireNotNull(bundle.orientationAssessments)
+    val revisionRows = requireNotNull(bundle.orientationAssessmentRevisions)
+    val winners = if (merge && revisionRows is com.romankozak.forwardappmobile.sync.datasource.IndexedAssessmentRevisions) {
+        planAssessmentWinners(assessmentRows, revisionRows)
+    } else null
+    val assessments = if (winners != null) emptyList() else mergeByFreshnessIfNeeded(
+        merge, getAllAssessments(), assessmentRows, { it.orientationId }, { it.version }, { it.updatedAt }, { it.isDeleted },
+    )
+    val revisions = if (winners != null) emptyList() else mergeByFreshnessIfNeeded(
+        merge, getAllAssessmentRevisions(), revisionRows, { it.id }, { it.version }, { it.updatedAt },
+    )
     val scoringOverrides =
         bundle.orientationScoringOverrides?.let { incoming ->
             mergeByFreshnessIfNeeded(
@@ -177,8 +169,10 @@ internal suspend fun OrientationDao.storeCanonicalPayload(
             { it.updatedAt },
         )
 
+    winners?.second?.writeSelected(revisionRows, ::upsertAssessmentRevisions)
     if (revisions.isNotEmpty()) upsertAssessmentRevisions(revisions)
     if (scoringOverrides.isNotEmpty()) upsertScoringOverrides(scoringOverrides)
+    winners?.first?.writeSelected(assessmentRows, ::upsertAssessments)
     if (assessments.isNotEmpty()) upsertAssessments(assessments)
     if (mappings.isNotEmpty()) upsertLegacyMappings(mappings)
     if (relations.isNotEmpty()) upsertOrientationRelations(relations)

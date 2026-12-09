@@ -41,9 +41,9 @@ class CanonicalSubjectConversionStore @Inject constructor(private val db: AppDat
     }
 
     /** Called after all incoming relation families, not midway through their transaction. */
-    suspend fun validateCurrentClosure() {
+    suspend fun validateCurrentClosure() = db.withTransaction {
         val ids = formerAspectIds()
-        if (db.managedSubjectConversionDao().getAll().isEmpty()) return
+        if (db.managedSubjectConversionDao().getAll().isEmpty()) return@withTransaction
         require(db.managedSubjectTagDao().getAll().none { !it.isDeleted && it.subjectType == "ASPECT" && it.subjectId in ids }) { "Live former-type semantic tag" }
         require(db.planningReferenceDao().getAll().none { !it.isDeleted && it.targetKind == "ASPECT" && it.targetId in ids }) { "Live former-type Planning reference" }
         require(db.orientationDao().getAllAspectOrientationRefs().none { !it.isDeleted && it.aspectId in ids }) { "Live former-type Aspect membership" }
@@ -56,7 +56,8 @@ class CanonicalSubjectConversionStore @Inject constructor(private val db: AppDat
         val dao = db.orientationDao()
         validateCanonicalPayloadReferences(com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle(
             managedSubjects = dao.getAllManagedSubjects(), orientations = dao.getAllOrientations(), aspects = dao.getAllAspects(),
-            orientationAssessments = dao.getAllAssessments(), orientationAssessmentRevisions = dao.getAllAssessmentRevisions(),
+            orientationAssessments = localAssessmentList(dao.currentAssessmentKeys(), dao::currentAssessmentRow),
+            orientationAssessmentRevisions = LocalAssessmentRevisions(dao),
             orientationScoringOverrides = dao.getAllScoringOverrides(), legacySubjectMappings = dao.getAllLegacyMappings(),
             orientationRelations = dao.getAllOrientationRelations(), aspectOrientationRefs = dao.getAllAspectOrientationRefs(),
             workspaceBindings = dao.getAllWorkspaceBindings(), workspaceCapabilityInstances = dao.getAllWorkspaceCapabilities(),
@@ -70,7 +71,7 @@ class CanonicalSubjectConversionStore @Inject constructor(private val db: AppDat
         val orientations = db.orientationDao().getAllOrientations().associateBy { it.subjectId }
         val aspects = db.orientationDao().getAllAspects().mapTo(hashSetOf()) { it.subjectId }
         val legacy = db.orientationDao().getAllLegacyMappings().groupBy { it.subjectId }
-        val revisions = db.orientationDao().getAllAssessmentRevisions().associateBy { it.id }
+
         rows.groupBy { it.subjectId }.forEach { (id, facts) ->
             val subject = requireNotNull(subjects[id]) { "Missing converted subject" }
             val mappings = legacy[id].orEmpty()
@@ -82,7 +83,7 @@ class CanonicalSubjectConversionStore @Inject constructor(private val db: AppDat
             val kind = com.romankozak.forwardappmobile.shared.core.models.orientation.OrientationKind.valueOf(requireNotNull(orientations[id]).kind)
             val historical = com.romankozak.forwardappmobile.shared.core.domain.orientation.historicalAssessmentKinds(facts.map { it.toConversionEvidence() }, kind, subject.version)
             historical.forEach { (revisionId, historicalKind) ->
-                val revision = requireNotNull(revisions[revisionId]) { "Missing historical assessment" }
+                val revision = requireNotNull(db.orientationDao().assessmentRevisionRow(revisionId)) { "Missing historical assessment" }
                 require(revision.orientationId == id)
                 require(com.romankozak.forwardappmobile.shared.core.domain.orientation.validateOrientationAssessment(historicalKind,
                     com.romankozak.forwardappmobile.core.data.models.sync.decodeOrientationAssessmentJson(com.google.gson.Gson(), revision.assessmentJson)).isEmpty())

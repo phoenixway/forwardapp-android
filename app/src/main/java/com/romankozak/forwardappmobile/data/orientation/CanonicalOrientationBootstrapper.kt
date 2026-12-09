@@ -29,7 +29,7 @@ import com.romankozak.forwardappmobile.shared.core.models.orientation.LegacyOrie
 import com.romankozak.forwardappmobile.shared.core.models.orientation.LegacySubjectMappingState
 import com.romankozak.forwardappmobile.shared.core.models.orientation.OrientationKind
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.romankozak.forwardappmobile.core.sync.withBootstrapLock
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,7 +52,7 @@ class CanonicalOrientationBootstrapper
         suspend fun ensureBootstrapped(
             ingestLegacyMainBeaconMemberships: Boolean = false,
         ): OrientationBootstrapReport =
-            mutex.withLock {
+            mutex.withBootstrapLock {
                 canonicalDayThemeBootstrapper.ensureBootstrapped()
                 database.withTransaction {
                     val now = System.currentTimeMillis()

@@ -45,6 +45,25 @@ internal fun validateCanonicalPayloadReferences(
             }
         }
     }
+    val indexed = bundle.orientationAssessmentRevisions as? com.romankozak.forwardappmobile.sync.datasource.IndexedAssessmentRevisions
+    if (indexed != null) {
+        val gson = Gson()
+        fun revision(row: com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationAssessmentRevisionEntity) =
+            CanonicalAssessmentRevisionReference(row.id, row.orientationId, decodeOrientationAssessmentJson(gson, row.assessmentJson))
+        val rows = CanonicalAssessmentReferenceRows(
+            requireNotNull(bundle.orientationAssessments).asSequence().map {
+                CanonicalCurrentAssessmentReference(it.orientationId, it.revisionId, it.toModel())
+            },
+            indexed.asSequence().map(::revision),
+            { indexed.lastRevision(it)?.let(::revision) },
+            { indexed.uniqueRevision(it)?.let(::revision) },
+        )
+        val graph = bundle.copy(orientationAssessments = emptyList(), orientationAssessmentRevisions = emptyList())
+            .toCanonicalOrientationValidationGraph(validateEmbeddedWorkspaceTopology)
+        val violation = firstCanonicalOrientationReferenceViolation(graph, rows)
+        require(violation == null) { requireNotNull(violation).message }
+        return
+    }
     val violations =
         validateCanonicalOrientationReferences(
             bundle.toCanonicalOrientationValidationGraph(validateEmbeddedWorkspaceTopology),

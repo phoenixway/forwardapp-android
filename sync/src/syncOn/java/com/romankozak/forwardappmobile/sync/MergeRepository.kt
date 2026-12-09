@@ -109,6 +109,9 @@ class MergeRepository @Inject constructor(
         return SyncReport(changes)
     }
 
+    internal suspend fun applyIndexedSnapshot(bundle: SnapshotBundle) =
+        mergeLocalDataSource.applyIndexedSnapshot(bundle, fullBackupLocalDataSource::prepareCanonicalSnapshotState)
+
     suspend fun applyServerChanges(bundle: SnapshotBundle): Result<Unit> {
         val startedAt = System.nanoTime()
         return try {

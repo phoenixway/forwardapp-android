@@ -66,8 +66,6 @@ class CanonicalScoringAuthorityActivator
 
                 val orientationsById = orientationDao.getAllOrientations().associateBy { it.subjectId }
                 val subjectsById = orientationDao.getAllManagedSubjects().associateBy { it.id }
-                val assessmentsById = orientationDao.getAllAssessments().associateBy { it.orientationId }
-                val revisionsById = orientationDao.getAllAssessmentRevisions().associateBy { it.id }
                 var migrated = 0
 
                 orientationDao.getAllLegacyMappings()
@@ -88,11 +86,11 @@ class CanonicalScoringAuthorityActivator
                         val orientation = requireNotNull(orientationsById[mapping.subjectId]) {
                             "CUT_OVER ${mapping.sourceType}:${mapping.sourceId} is missing its Orientation"
                         }
-                        val current = requireNotNull(assessmentsById[mapping.subjectId]) {
+                        val current = requireNotNull(orientationDao.currentAssessmentRow(mapping.subjectId)) {
                             "CUT_OVER ${mapping.sourceType}:${mapping.sourceId} is missing its assessment"
                         }
                         require(!current.isDeleted) { "Live scoring target has a deleted assessment" }
-                        val currentRevision = requireNotNull(revisionsById[current.revisionId]) {
+                        val currentRevision = requireNotNull(orientationDao.assessmentRevisionRow(current.revisionId)) {
                             "Current assessment ${current.orientationId} is missing revision ${current.revisionId}"
                         }
                         require(
@@ -136,7 +134,7 @@ class CanonicalScoringAuthorityActivator
                                     REVISION_NAMESPACE,
                                     "SCORING:${mapping.subjectId}:$CURRENT_VERSION",
                                 ).toString()
-                            val existingRevision = revisionsById[revisionId]
+                            val existingRevision = orientationDao.assessmentRevisionRow(revisionId)
                             if (existingRevision == null) {
                                 orientationDao.upsertAssessmentRevisions(
                                     listOf(
@@ -292,8 +290,6 @@ class CanonicalScoringAuthorityActivator
         private suspend fun validateEstablishedState(projectCompatibility: Boolean): Int {
             val subjects = orientationDao.getAllManagedSubjects().associateBy { it.id }
             val orientations = orientationDao.getAllOrientations().associateBy { it.subjectId }
-            val assessments = orientationDao.getAllAssessments().associateBy { it.orientationId }
-            val revisions = orientationDao.getAllAssessmentRevisions().associateBy { it.id }
             var count = 0
             orientationDao.getAllLegacyMappings()
                 .filter {
@@ -306,11 +302,11 @@ class CanonicalScoringAuthorityActivator
                     if (subject.subjectType == ManagedSubjectType.ASPECT.name) return@forEach
                     require(subject.subjectType == ManagedSubjectType.ORIENTATION.name && !subject.isDeleted)
                     val orientation = requireNotNull(orientations[mapping.subjectId])
-                    val assessment = requireNotNull(assessments[mapping.subjectId])
+                    val assessment = requireNotNull(orientationDao.currentAssessmentRow(mapping.subjectId))
                     require(!assessment.isDeleted) {
                         "Activated scoring target ${mapping.subjectId} has a deleted assessment"
                     }
-                    val revision = requireNotNull(revisions[assessment.revisionId]) {
+                    val revision = requireNotNull(orientationDao.assessmentRevisionRow(assessment.revisionId)) {
                         "Activated scoring target ${mapping.subjectId} is missing current revision"
                     }
                     require(!revision.isDeleted && revision.orientationId == mapping.subjectId) {

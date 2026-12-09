@@ -123,6 +123,52 @@ class CanonicalOrientationRoomRoundTripTest {
         }
     }
 
+    @Test fun indexedWifiMatchesDtoWinnersAndRollsBackLateFailure() = runBlocking {
+        val first = database()
+        val second = database()
+        val file = java.io.File.createTempFile("staged-parity", ".json", context.cacheDir)
+        try {
+            val seed = payload(1, false).copy(legacySubjectMappings = emptyList(), workspaces = emptyList())
+            val current = seed.orientationAssessments!!.single()
+            val revision = seed.orientationAssessmentRevisions!!.single()
+            val incoming = seed.copy(
+                orientationAssessments = listOf(current.copy(isDeleted = true, version = 3)) +
+                    List(68) { current } + current.copy(version = 2),
+                orientationAssessmentRevisions = listOf(revision.copy(version = 3)) +
+                    List(100) { revision } + revision.copy(version = 2),
+            )
+            for (db in listOf(first, second)) {
+                db.orientationDao().storeCanonicalPayload(seed, true, db.workspaceDao(), false)
+            }
+            first.orientationDao().storeCanonicalPayload(incoming, true, first.workspaceDao(), false)
+            file.writeText(gson.toJson(com.romankozak.forwardappmobile.core.data.models.sync.FullAppBackup(snapshotBundle = incoming)))
+            val full = io.mockk.mockk<com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource>()
+            var preparations = 0
+            io.mockk.coEvery { full.prepareCanonicalSnapshotState() } coAnswers {
+                if (++preparations == 2) {
+                    assertEquals(2L, second.orientationDao().getAllAssessmentRevisions().single().version)
+                    error("late fixture conflict")
+                }
+            }
+            val repository = com.romankozak.forwardappmobile.sync.MergeRepository(
+                com.romankozak.forwardappmobile.core.sync.createRoomMergeSubject(second), full, io.mockk.mockk(),
+            )
+            val service = com.romankozak.forwardappmobile.sync.SyncFileService(
+                io.mockk.mockk(), full, repository, io.mockk.mockk(), io.mockk.mockk(), context,
+            )
+            assertEquals("late fixture conflict", service.importWifiBackupFile(file, true).exceptionOrNull()?.message)
+            assertEquals(listOf(revision), second.orientationDao().getAllAssessmentRevisions())
+            assertEquals(listOf(current), second.orientationDao().getAllAssessments())
+            service.importWifiBackupFile(file, true).getOrThrow()
+            assertEquals(first.orientationDao().getAllAssessments(), second.orientationDao().getAllAssessments())
+            assertEquals(first.orientationDao().getAllAssessmentRevisions(), second.orientationDao().getAllAssessmentRevisions())
+        } finally {
+            file.delete()
+            first.close()
+            second.close()
+        }
+    }
+
     private fun database() =
         Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()

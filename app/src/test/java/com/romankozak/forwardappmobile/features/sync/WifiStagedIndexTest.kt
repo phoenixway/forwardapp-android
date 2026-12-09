@@ -1,5 +1,6 @@
 package com.romankozak.forwardappmobile.features.sync
 
+import com.romankozak.forwardappmobile.sync.withWifiStagedIndex
 import android.database.sqlite.SQLiteFullException
 import java.io.File
 import kotlinx.coroutines.runBlocking

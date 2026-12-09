@@ -53,6 +53,24 @@ interface OrientationDao {
     @Query("SELECT * FROM aspects WHERE subjectId = :id LIMIT 1")
     suspend fun getAspect(id: String): AspectEntity?
 
+    @Query("SELECT orientationId AS id, version, updatedAt, isDeleted FROM orientation_assessments WHERE orientationId IN (:ids)")
+    suspend fun assessmentFreshness(ids: List<String>): List<AssessmentFreshness>
+
+    @Query("SELECT id, version, updatedAt, 0 AS isDeleted FROM orientation_assessment_revisions WHERE id IN (:ids)")
+    suspend fun revisionFreshness(ids: List<String>): List<AssessmentFreshness>
+
+    @Query("SELECT * FROM orientation_assessments WHERE orientationId = :id")
+    fun currentAssessmentRow(id: String): OrientationAssessmentEntity?
+
+    @Query("SELECT * FROM orientation_assessment_revisions WHERE id = :id")
+    fun assessmentRevisionRow(id: String): OrientationAssessmentRevisionEntity?
+
+    @Query("SELECT orientationId FROM orientation_assessments ORDER BY orientationId")
+    fun currentAssessmentKeys(): List<String>
+
+    @Query("SELECT id FROM orientation_assessment_revisions ORDER BY id")
+    fun assessmentRevisionKeys(): List<String>
+
     @Query("SELECT * FROM orientation_assessments")
     suspend fun getAllAssessments(): List<OrientationAssessmentEntity>
 

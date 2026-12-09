@@ -13,7 +13,7 @@ fun indexWifiEnvelope(
     checkActive: () -> Unit = {},
     onField: (String, Char, WifiJsonSpan) -> Unit,
     onRow: (String, Int, WifiJsonSpan) -> Unit,
-) {
+): Int? {
     checkActive()
     requireWifiSnapshotSize(file.length())
     frameWifiJson(file, checkActive = checkActive, onField = { name, type, span ->
@@ -24,7 +24,7 @@ fun indexWifiEnvelope(
         onField(name, type, span)
     }, onRow = onRow)
 
-    file.bufferedReader(Charsets.UTF_8).use { source ->
+    val header = file.bufferedReader(Charsets.UTF_8).use { source ->
         val cancellable = object : FilterReader(source) {
             override fun read(buffer: CharArray, offset: Int, length: Int): Int {
                 checkActive()
@@ -34,4 +34,5 @@ fun indexWifiEnvelope(
         inspectWifiEnvelope(cancellable) ?: throw WifiSnapshotEnvelopeMissing()
     }
     checkActive()
+    return header.baseVersion
 }

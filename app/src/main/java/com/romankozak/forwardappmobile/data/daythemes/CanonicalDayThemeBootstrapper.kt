@@ -12,7 +12,7 @@ import com.romankozak.forwardappmobile.data.dao.DayThemeDocumentDao
 import com.romankozak.forwardappmobile.data.database.DayThemeCanonicalBootstrapStateEntity
 import com.romankozak.forwardappmobile.database.AppDatabase
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.romankozak.forwardappmobile.core.sync.withBootstrapLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,7 +27,7 @@ class CanonicalDayThemeBootstrapper
         private val mutex = Mutex()
 
         suspend fun ensureBootstrapped(): CanonicalDayThemeBootstrapReport =
-            mutex.withLock {
+            mutex.withBootstrapLock {
                 database.withTransaction {
                     val completedVersion = canonicalDao.getBootstrapVersion()
                     if (completedVersion != null && completedVersion >= CURRENT_BOOTSTRAP_VERSION) {

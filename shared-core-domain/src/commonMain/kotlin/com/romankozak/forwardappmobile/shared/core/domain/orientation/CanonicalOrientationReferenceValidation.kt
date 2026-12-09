@@ -84,9 +84,38 @@ data class CanonicalOrientationReferenceViolation(
     val message: String,
 )
 
+/** Re-readable wire-order rows with indexed revision lookups. */
+class CanonicalAssessmentReferenceRows(
+    val currents: Sequence<CanonicalCurrentAssessmentReference>,
+    val revisions: Sequence<CanonicalAssessmentRevisionReference>,
+    val lastRevision: (String) -> CanonicalAssessmentRevisionReference?,
+    val uniqueRevision: (String) -> CanonicalAssessmentRevisionReference?,
+)
+
 @JsExport
 fun validateCanonicalOrientationReferences(
     graph: CanonicalOrientationValidationGraph,
+): List<CanonicalOrientationReferenceViolation> {
+    val byId = graph.revisions.associateBy { it.id }
+    val rows = CanonicalAssessmentReferenceRows(
+        graph.assessments.asSequence(), graph.revisions.asSequence(),
+        lastRevision = byId::get,
+        uniqueRevision = { id -> graph.revisions.singleOrNull { it.id == id } },
+    )
+    return validateReferenceGraph(graph, rows, reportEveryInvalidRow = true)
+}
+
+/** Admission needs only the first failure. Bound reporting even when every incoming row is invalid. */
+fun firstCanonicalOrientationReferenceViolation(
+    graph: CanonicalOrientationValidationGraph,
+    rows: CanonicalAssessmentReferenceRows,
+): CanonicalOrientationReferenceViolation? =
+    validateReferenceGraph(graph, rows, reportEveryInvalidRow = false).firstOrNull()
+
+private fun validateReferenceGraph(
+    graph: CanonicalOrientationValidationGraph,
+    rows: CanonicalAssessmentReferenceRows,
+    reportEveryInvalidRow: Boolean,
 ): List<CanonicalOrientationReferenceViolation> {
     val subjects = graph.subjects.associateBy { it.id }
     val orientationIds = graph.orientations.mapTo(hashSetOf()) { it.subjectId }
@@ -101,7 +130,7 @@ fun validateCanonicalOrientationReferences(
             val kind = requireNotNull(graph.orientations.singleOrNull { it.subjectId == id }).kind
             val kinds = historicalAssessmentKinds(facts, kind, subject.version)
             kinds.forEach { (revisionId, historicalKind) ->
-                require(graph.revisions.singleOrNull { it.id == revisionId }?.orientationId == id) { "Missing historical revision closure" }
+                require(rows.uniqueRevision(revisionId)?.orientationId == id) { "Missing historical revision closure" }
                 require(historicalKinds.put(revisionId, historicalKind) == null)
             }
             val mappings = graph.mappings.filter { it.subjectId == id }
@@ -111,6 +140,7 @@ fun validateCanonicalOrientationReferences(
         }
         graph.subjectConversions.filter { it.fromType == "ASPECT" }.mapTo(hashSetOf()) { it.subjectId }
     }.getOrElse {
+        if (it is kotlin.coroutines.cancellation.CancellationException) throw it
         violations += invalid("SUBJECT_CONVERSION", "Invalid semantic subject conversion evidence")
         emptySet()
     }
@@ -126,36 +156,9 @@ fun validateCanonicalOrientationReferences(
         validateSingleParentHierarchy(taxonomy).isNotEmpty()) {
         violations += invalid("ASPECT_HIERARCHY", "Aspect hierarchy violates DOMAIN-CONTRACT v1.")
     }
-    if (!graph.assessments.all { it.orientationId in orientationIds }) {
-        violations += invalid("ASSESSMENT_ORIENTATION", "Every current assessment must reference an Orientation in the payload.")
-    }
-    val kindById = graph.orientations.associate { it.subjectId to it.kind }
-    if (graph.assessments.any { current -> historicalKinds[current.revisionId]?.let { it != kindById[current.orientationId] } == true }) {
-        violations += invalid("ASSESSMENT_KIND_HISTORY", "Current assessment cannot use a revision belonging to a former kind.")
-    }
-    graph.assessments.filter { it.orientationId in kindById }.forEach { assessment ->
-        if (validateOrientationAssessment(kindById.getValue(assessment.orientationId), assessment.assessment).isNotEmpty()) {
-            violations += invalid("ASSESSMENT_CONTRACT", "Assessment ${assessment.orientationId} violates DOMAIN-CONTRACT v1.")
-        }
-    }
-    if (!graph.revisions.all { it.orientationId in orientationIds }) {
-        violations += invalid("REVISION_ORIENTATION", "Every assessment revision must reference an Orientation in the payload.")
-    }
-    val revisionById = graph.revisions.associateBy { it.id }
-    if (!graph.assessments.all { revisionById[it.revisionId]?.orientationId == it.orientationId }) {
-        violations += invalid("ASSESSMENT_REVISION", "Every current assessment must reference its matching immutable revision.")
-    }
-    graph.revisions.filter { it.orientationId in kindById }.forEach { revision ->
-        if (validateOrientationAssessment(historicalKinds[revision.id] ?: kindById.getValue(revision.orientationId), revision.assessment).isNotEmpty()) {
-            violations += invalid("REVISION_CONTRACT", "Assessment revision ${revision.id} violates DOMAIN-CONTRACT v1.")
-        }
-    }
-    if (!graph.assessments.all { current ->
-            revisionById[current.revisionId]?.assessment?.hasSameAxisValues(current.assessment) == true
-        }
-    ) {
-        violations += invalid("ASSESSMENT_REVISION_VALUES", "Every current assessment must match the immutable revision it names.")
-    }
+    violations += validateAssessmentReferences(
+        rows, graph.orientations.associate { it.subjectId to it.kind }, historicalKinds, reportEveryInvalidRow,
+    )
     if (!graph.mappings.all { it.subjectId in subjects }) {
         violations += invalid("MAPPING_SUBJECT", "Every legacy mapping must reference a ManagedSubject in the payload.")
     }
@@ -200,6 +203,51 @@ fun validateCanonicalOrientationReferences(
         violations += invalid("SAVED_VIEW_VERSION", "Saved Orientation views require a positive filter AST version.")
     }
     return violations
+}
+
+private fun validateAssessmentReferences(
+    rows: CanonicalAssessmentReferenceRows,
+    kinds: Map<String, OrientationKind>,
+    historicalKinds: Map<String, OrientationKind>,
+    reportEveryInvalidRow: Boolean,
+): List<CanonicalOrientationReferenceViolation> {
+    var missingCurrentOwner = false
+    var formerKind = false
+    var missingRevisionOwner = false
+    var wrongRevision = false
+    var differentValues = false
+    val invalidCurrents = mutableListOf<CanonicalOrientationReferenceViolation>()
+    val invalidRevisions = mutableListOf<CanonicalOrientationReferenceViolation>()
+    for (current in rows.currents) {
+        val kind = kinds[current.orientationId]
+        if (kind == null) missingCurrentOwner = true
+        if (historicalKinds[current.revisionId]?.let { it != kind } == true) formerKind = true
+        if (kind != null && (reportEveryInvalidRow || invalidCurrents.isEmpty()) &&
+            validateOrientationAssessment(kind, current.assessment).isNotEmpty()) {
+            invalidCurrents += invalid("ASSESSMENT_CONTRACT", "Assessment ${current.orientationId} violates DOMAIN-CONTRACT v1.")
+        }
+        val linked = rows.lastRevision(current.revisionId)
+        if (linked?.orientationId != current.orientationId) wrongRevision = true
+        if (linked?.assessment?.hasSameAxisValues(current.assessment) != true) differentValues = true
+    }
+    for (revision in rows.revisions) {
+        val kind = kinds[revision.orientationId]
+        if (kind == null) {
+            missingRevisionOwner = true
+        } else if ((reportEveryInvalidRow || invalidRevisions.isEmpty()) &&
+            validateOrientationAssessment(historicalKinds[revision.id] ?: kind, revision.assessment).isNotEmpty()) {
+            invalidRevisions += invalid("REVISION_CONTRACT", "Assessment revision ${revision.id} violates DOMAIN-CONTRACT v1.")
+        }
+    }
+    return buildList {
+        if (missingCurrentOwner) add(invalid("ASSESSMENT_ORIENTATION", "Every current assessment must reference an Orientation in the payload."))
+        if (formerKind) add(invalid("ASSESSMENT_KIND_HISTORY", "Current assessment cannot use a revision belonging to a former kind."))
+        addAll(invalidCurrents)
+        if (missingRevisionOwner) add(invalid("REVISION_ORIENTATION", "Every assessment revision must reference an Orientation in the payload."))
+        if (wrongRevision) add(invalid("ASSESSMENT_REVISION", "Every current assessment must reference its matching immutable revision."))
+        addAll(invalidRevisions)
+        if (differentValues) add(invalid("ASSESSMENT_REVISION_VALUES", "Every current assessment must match the immutable revision it names."))
+    }
 }
 
 /** Kotlin/JS facade: parsing is transport adaptation only; all rules remain above. */

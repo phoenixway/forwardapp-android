@@ -373,17 +373,18 @@ class SyncFileService @Inject constructor(
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             try {
-                val snapshot = measureWifiSnapshotPhase(WifiSnapshotPhase.DECODE, onMeasurement) {
-                    decodeWifiBackupFile(file, requireEnvelope)
-                }
-                if (requireEnvelope || !isEffectivelyEmpty(snapshot)) {
-                    measureWifiSnapshotPhase(WifiSnapshotPhase.MERGE, onMeasurement) {
-                        if (requireEnvelope) {
-                            withContext(NonCancellable) { mergeRepository.applyServerChanges(snapshot).getOrThrow() }
-                        } else {
-                            mergeRepository.applyServerChanges(snapshot).getOrThrow()
+                if (hasWifiAssessmentArray(file)) {
+                    withWifiStagedIndex(file, wifiSnapshotDirectory, onMeasurement = onMeasurement) { index ->
+                        java.io.RandomAccessFile(file, "r").use { input ->
+                            val snapshot = decodeIndexedAssessmentEnvelope(file, input, index, wifiSnapshotGson)
+                            applyWifiSnapshot(snapshot, requireEnvelope, onMeasurement, mergeRepository::applyIndexedSnapshot)
                         }
                     }
+                } else {
+                    val snapshot = measureWifiSnapshotPhase(WifiSnapshotPhase.DECODE, onMeasurement) {
+                        decodeWifiBackupFile(file, requireEnvelope)
+                    }
+                    applyWifiSnapshot(snapshot, requireEnvelope, onMeasurement) { mergeRepository.applyServerChanges(it).getOrThrow() }
                 }
                 Result.success(Unit)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -393,6 +394,19 @@ class SyncFileService @Inject constructor(
                 Result.failure(error)
             }
         }
+
+    private suspend fun applyWifiSnapshot(
+        snapshot: SnapshotBundle,
+        requireEnvelope: Boolean,
+        onMeasurement: WifiMeasurementListener?,
+        apply: suspend (SnapshotBundle) -> Unit,
+    ) {
+        if (requireEnvelope || !isEffectivelyEmpty(snapshot)) {
+            measureWifiSnapshotPhase(WifiSnapshotPhase.MERGE, onMeasurement) {
+                if (requireEnvelope) withContext(NonCancellable) { apply(snapshot) } else apply(snapshot)
+            }
+        }
+    }
 
     private fun decodeWifiBackupFile(file: File, requireEnvelope: Boolean): SnapshotBundle {
         requireWifiSnapshotSize(file.length())

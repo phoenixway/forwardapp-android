@@ -209,6 +209,23 @@ class MergeLocalDataSourceImpl
             } else applyCanonicalSnapshotBundle(bundle)
         }
 
+        override suspend fun applyIndexedSnapshot(bundle: SnapshotBundle, prepare: suspend () -> Unit) {
+            requireCanonicalMergeIngress(bundle)
+            db.withTransaction {
+                kotlinx.coroutines.withContext(IndexedWifiTransaction()) {
+                    markSnapshotMergeStep(SnapshotMergeStep.PREPARE)
+                    prepare()
+                    markSnapshotMergeStep(SnapshotMergeStep.VALIDATE_AND_PLAN)
+                    applyCanonicalSnapshotBundle(bundle.copy(dayManagementRuntimeState = null))
+                    markSnapshotMergeStep(SnapshotMergeStep.FINALIZE)
+                    prepare()
+                }
+            }
+            bundle.dayManagementRuntimeState?.let {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { dayManagementRuntimeRepository.mergeSnapshot(it) }
+            }
+        }
+
         override suspend fun applySelectiveSnapshotBundle(bundle: SnapshotBundle) {
             require(bundle.planningCommitmentRelations.isNullOrEmpty()) {
                 "Selective Planning composition requires endpoint-selection closure; use full Restore or Merge"
@@ -603,7 +620,7 @@ class MergeLocalDataSourceImpl
                     .map { it.sourceId }
                     .distinct()
                     .forEach { retiredId -> mainBeaconDao.deleteGroup(retiredId) }
-                mergeWorkspacePresentationPreferences(bundle.workspacePresentationPreferences)
+                db.mergeWorkspacePresentationPreferences(bundle.workspacePresentationPreferences)
                 canonicalWorkspaceTagTransportStore.mergeIncoming(bundle.workspaceTagRefs)
                 bundle.toCanonicalWorkspaceProblemSyncPayloadOrNull()?.let {
                     canonicalWorkspaceProblemSyncStore.mergeIncoming(it)
@@ -714,55 +731,6 @@ class MergeLocalDataSourceImpl
             // are bounded ingress evidence, never the returned runtime owner.
             databaseInitializer.ensureCanonicalSystemWorkspaceOwnership()
             com.romankozak.forwardappmobile.data.planning.CanonicalPlanningCommitmentRelationSyncStore(db).requireCurrentValid()
-        }
-
-        private suspend fun mergeWorkspacePresentationPreferences(
-            incoming: List<com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot>?,
-        ) {
-            if (incoming == null) return
-
-            val workspaceIds =
-                db.workspaceDao()
-                    .getAll()
-                    .asSequence()
-                    .mapTo(hashSetOf()) { it.id }
-
-            require(incoming.map { it.workspaceId }.distinct().size == incoming.size) {
-                "Workspace presentation preferences payload contains duplicate Workspace ids"
-            }
-
-            incoming.forEach { candidate ->
-                require(candidate.workspaceId in workspaceIds) {
-                    "Workspace presentation preferences target missing Workspace ${candidate.workspaceId}"
-                }
-
-                val local =
-                    db.workspacePresentationPreferencesDao()
-                        .getRaw(candidate.workspaceId)
-
-                val shouldApply =
-                    local == null ||
-                        candidate.version > local.version ||
-                        (
-                            candidate.version == local.version &&
-                                candidate.updatedAt > local.updatedAt
-                        )
-
-                if (shouldApply) {
-                    db.workspacePresentationPreferencesDao().upsert(
-                        WorkspacePresentationPreferencesEntity(
-                            workspaceId = candidate.workspaceId,
-                            defaultViewModeName = candidate.defaultViewModeName,
-                            isAttachmentsExpanded = candidate.isAttachmentsExpanded,
-                            showCheckboxes = candidate.showCheckboxes,
-                            createdAt = candidate.createdAt,
-                            updatedAt = candidate.updatedAt,
-                            syncedAt = null,
-                            version = candidate.version,
-                        ),
-                    )
-                }
-            }
         }
 
         private suspend fun insertWorkspaceOwnedSystemAppsForMerge(bundle: SnapshotBundle) {
