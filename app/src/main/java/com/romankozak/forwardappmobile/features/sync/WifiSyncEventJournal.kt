@@ -5,8 +5,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
+import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
 import com.romankozak.forwardappmobile.data.repository.WifiAutoSyncPeer
+import com.romankozak.forwardappmobile.sync.WifiSnapshotMeasurement
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -34,6 +36,7 @@ data class WifiSyncEvent(
     val detail: String? = null,
     val trace: String? = null,
     val stages: List<WifiSyncStageMark>? = null,
+    @SerializedName("measurements") val measurements: List<WifiSnapshotMeasurement>? = null,
 )
 
 data class WifiSyncStageMark(val stage: String, val at: Long)
@@ -68,6 +71,10 @@ class WifiSyncEventJournal @Inject constructor(@ApplicationContext private val c
     suspend fun stage(id: String, stage: String) = update(id) {
         it.copy(stage = stage, outcome = if (stage == "У черзі") "queued" else "running",
             stages = (it.stages.orEmpty() + WifiSyncStageMark(stage, System.currentTimeMillis())).takeLast(16))
+    }
+
+    suspend fun recordMeasurement(id: String, measurement: WifiSnapshotMeasurement) = update(id) { event ->
+        event.copy(measurements = event.measurements.orEmpty().filterNot { it.phase == measurement.phase } + measurement)
     }
 
     suspend fun finish(id: String, error: Throwable? = null) = update(id) { event ->

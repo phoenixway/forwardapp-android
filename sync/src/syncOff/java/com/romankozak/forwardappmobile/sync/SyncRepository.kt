@@ -26,9 +26,9 @@ class SyncRepository @Inject constructor(
     suspend fun pushFullBackupToPeer(address: String, key: String, file: File): Result<Unit> =
         Result.failure(IllegalStateException("Sync is disabled"))
 
-    suspend fun writeFullWifiBackup(file: File): Unit = error("Sync is disabled")
+    suspend fun writeFullWifiBackup(file: File, onMeasurement: WifiMeasurementListener? = null): Unit = error("Sync is disabled")
 
-    suspend fun importWifiBackupFile(file: File, requireEnvelope: Boolean = false): Result<Unit> =
+    suspend fun importWifiBackupFile(file: File, requireEnvelope: Boolean = false, onMeasurement: WifiMeasurementListener? = null): Result<Unit> =
         Result.failure(IllegalStateException("Sync is disabled"))
 
     suspend fun applyServerChanges(changes: SnapshotBundle): Result<Unit> =

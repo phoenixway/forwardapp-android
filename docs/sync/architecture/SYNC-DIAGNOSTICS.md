@@ -27,6 +27,17 @@ stack/cause chain: up to four exception classes with 20 frames each, maximum
 because they can contain keys, SQL bindings or snapshot content. Old records
 remain readable without traces/timings; no history is reconstructed.
 
+Full peer exchanges measure three local phases: full snapshot preparation,
+file decoding, and application merge. The technical journal and shared
+report show the elapsed milliseconds, highest sampled process Java heap in
+bytes, and sample count for each phase that returned control. Sampling runs
+at phase entry, approximately every 100 ms during the phase, and at exit.
+It uses the process-wide Java heap, so concurrent app work may contribute and
+brief peaks can fall between samples. Sampling excludes peer and network
+waits. Each result is persisted when the corresponding phase ends so results
+from earlier phases remain available if the process later dies. Older
+reports omit the optional measurements.
+
 Diagnostics are device-local metadata (`SEMANTIC_NOT_HIERARCHY`), outside
 SnapshotBundle, backup and all domain/hierarchy migration lanes. They never
 include pairing configuration, raw logcat, raw debug dumps or the database.

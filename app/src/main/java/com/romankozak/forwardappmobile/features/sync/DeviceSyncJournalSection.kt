@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.romankozak.forwardappmobile.sync.WifiSnapshotPhase
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -126,6 +127,16 @@ private fun formatTechnicalEvent(event: WifiSyncEvent): String = buildString {
     event.detail?.let { append("\nДеталі: ").append(it) }
     event.stages.orEmpty().forEach { mark ->
         append("\n+").append((mark.at - event.startedAt).coerceAtLeast(0) / 1000).append(" с: ").append(mark.stage)
+    }
+    event.measurements.orEmpty().forEach { sample ->
+        val label = when (sample.phase) {
+            WifiSnapshotPhase.EXPORT -> "Підготовка знімка"
+            WifiSnapshotPhase.DECODE -> "Декодування"
+            WifiSnapshotPhase.MERGE -> "Злиття"
+        }
+        val peakMiB = String.format(Locale.getDefault(), "%.1f", sample.peakJavaHeapBytes / 1_048_576.0)
+        append("\n").append(label).append(" · ").append(sample.durationMs).append(" мс")
+        append(" · Java heap ").append(peakMiB).append(" МіБ · замірів ").append(sample.sampleCount)
     }
     event.trace?.let { append("\n\n").append(it) }
 }

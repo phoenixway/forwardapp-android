@@ -51,7 +51,13 @@ class SyncFileServiceSnapshotTest {
         val file = temporary.newFile("peer.json").apply { writeText(gson.toJson(backup)) }
         coEvery { mockMergeRepository.applyServerChanges(any<SnapshotBundle>()) } returns Result.success(Unit)
 
-        syncFileService.importWifiBackupFile(file, requireEnvelope = true).getOrThrow()
+        val measurements = mutableListOf<WifiSnapshotMeasurement>()
+        syncFileService.importWifiBackupFile(file, requireEnvelope = true) { measurements.add(it) }.getOrThrow()
+        assertThat(measurements.map { it.phase }).containsExactly(WifiSnapshotPhase.DECODE, WifiSnapshotPhase.MERGE).inOrder()
+        measurements.forEach { measurement ->
+            assertThat(measurement.sampleCount).isAtLeast(2)
+            assertThat(measurement.peakJavaHeapBytes).isGreaterThan(0L)
+        }
         syncFileService.importWifiBackupFile(file, requireEnvelope = false).getOrThrow()
 
         coVerify(exactly = 2) { mockMergeRepository.applyServerChanges(any<SnapshotBundle>()) }

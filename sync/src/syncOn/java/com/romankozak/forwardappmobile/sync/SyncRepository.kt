@@ -66,10 +66,14 @@ class SyncRepository @Inject constructor(
     suspend fun pushFullBackupToPeer(address: String, key: String, file: File): Result<Unit> =
         wifiSyncService.pushFullBackupToWifi(address, key, file)
 
-    suspend fun writeFullWifiBackup(file: File) = fileService.writeFullWifiBackup(file)
+    suspend fun writeFullWifiBackup(file: File, onMeasurement: WifiMeasurementListener? = null) =
+        fileService.writeFullWifiBackup(file, onMeasurement)
 
-    suspend fun importWifiBackupFile(file: File, requireEnvelope: Boolean = false): Result<Unit> =
-        fileService.importWifiBackupFile(file, requireEnvelope)
+    suspend fun importWifiBackupFile(
+        file: File,
+        requireEnvelope: Boolean = false,
+        onMeasurement: WifiMeasurementListener? = null,
+    ): Result<Unit> = fileService.importWifiBackupFile(file, requireEnvelope, onMeasurement)
 
     // Виправлено: SyncApi очікує Result<Unit>
     override suspend fun pushUnsyncedToWifi(address: String): Result<Unit> =

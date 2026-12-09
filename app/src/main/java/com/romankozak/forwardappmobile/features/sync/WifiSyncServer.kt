@@ -155,7 +155,9 @@ class WifiSyncServer(
                                     call.respondText(json, ContentType.Application.Json)
                                 } else {
                                     withWifiSnapshotSpool(syncRepository.wifiSnapshotDirectory) { file ->
-                                        wifiLocalSnapshotWork.withLock { syncRepository.writeFullWifiBackup(file) }
+                                        wifiLocalSnapshotWork.withLock {
+                                            syncRepository.writeFullWifiBackup(file) { eventJournal.recordMeasurement(eventId, it) }
+                                        }
                                         Log.d(DEBUG_TAG, "[WifiSyncServer] /export ready bytes=${file.length()}")
                                         call.response.header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                                         call.respondFile(file)
@@ -185,7 +187,9 @@ class WifiSyncServer(
                                     val received = call.receiveChannel().receiveWifiSnapshot(file, length)
                                     Log.d(DEBUG_TAG, "[WifiSyncServer] /import received bytes=$received")
                                     wifiLocalSnapshotWork.withLock {
-                                        syncRepository.importWifiBackupFile(file, requireEnvelope = true).getOrThrow()
+                                        syncRepository.importWifiBackupFile(file, requireEnvelope = true) {
+                                            eventJournal.recordMeasurement(eventId, it)
+                                        }.getOrThrow()
                                     }
                                 }
                                 Log.i("ForwardSync", "wifi canonical snapshot import applied")

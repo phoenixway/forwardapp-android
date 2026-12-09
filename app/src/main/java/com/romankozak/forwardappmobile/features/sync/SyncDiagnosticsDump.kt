@@ -3,6 +3,8 @@ package com.romankozak.forwardappmobile.features.sync
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.romankozak.forwardappmobile.sync.WifiSnapshotMeasurement
+import com.romankozak.forwardappmobile.sync.WifiSnapshotPhase
 
 internal const val MAX_SYNC_DIAGNOSTICS_BYTES = 1_048_576L
 internal const val SYNC_DIAGNOSTICS_PATH = "/diagnostics/sync"
@@ -46,10 +48,25 @@ internal fun decodeSyncDiagnostics(json: String): SyncDiagnosticsDump {
                 stages = event.getAsJsonArray("stages")?.take(16)?.map { mark ->
                     WifiSyncStageMark(mark.asJsonObject.text("stage"), mark.asJsonObject.get("at").asLong)
                 },
+                measurements = event.readMeasurements(),
             )
         },
     )
 }
+
+private fun JsonObject.readMeasurements(): List<WifiSnapshotMeasurement>? =
+    get("measurements")?.takeIf { it.isJsonArray }?.asJsonArray?.take(3)?.mapNotNull { element ->
+        runCatching {
+            val entry = element.asJsonObject
+            val phase = WifiSnapshotPhase.entries.first { it.code == entry.text("phase") }
+            WifiSnapshotMeasurement(
+                phase = phase,
+                durationMs = entry.get("durationMs").asLong.also { require(it >= 0) },
+                peakJavaHeapBytes = entry.get("peakJavaHeapBytes").asLong.also { require(it >= 0) },
+                sampleCount = entry.get("sampleCount").asInt.also { require(it >= 2) },
+            )
+        }.getOrNull()
+    }?.distinctBy { it.phase }
 
 private fun JsonObject.text(name: String): String = get(name).asString.also {
     require(it.length <= 8_192) { "Некоректне поле діагностики" }

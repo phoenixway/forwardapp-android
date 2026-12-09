@@ -15,6 +15,8 @@ import com.romankozak.forwardappmobile.core.data.models.sync.SubjectConversionSn
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toSnapshot
 import com.romankozak.forwardappmobile.data.planning.PlanningSourceRoomFixture
 import com.romankozak.forwardappmobile.sync.SyncFileService
+import com.romankozak.forwardappmobile.sync.WifiSnapshotMeasurement
+import com.romankozak.forwardappmobile.sync.WifiSnapshotPhase
 import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
 import com.romankozak.forwardappmobile.sync.datasource.WifiDaySnapshotRows
 import io.mockk.coEvery
@@ -77,7 +79,9 @@ class WifiDaySnapshotExportRoomTest {
             val service = SyncFileService(mockk(), dataSource, mockk(), mockk(), mockk(), mockk())
 
             val file = temporary.newFile()
-            service.writeFullWifiBackup(file)
+            val measurements = mutableListOf<WifiSnapshotMeasurement>()
+            service.writeFullWifiBackup(file) { measurements.add(it) }
+            assertEquals(WifiSnapshotPhase.EXPORT, measurements.single().phase)
             coVerify(exactly = 0) { dataSource.loadFullSnapshotBundle() }
 
             val raw = file.readText()

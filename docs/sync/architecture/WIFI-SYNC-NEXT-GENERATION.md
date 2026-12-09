@@ -111,7 +111,14 @@ The three Day arrays no longer need to be materialized in an export DTO.
 Other full-export collections still use the existing in-memory builder.
 The paged export's parity with the previous envelope, backup readers and
 the HTTP transfer passed in [48130632978](https://github.com/phoenixway/forwardapp-android/actions/runs/48130632978).
-The full exchange memory bound and the heap measurement on A1 remain open.
+The full exchange memory bound remains open. On 2026-12-09, A1 completed a
+manual exchange using version 4.0.1.61111934-exp. The external
+`dumpsys meminfo` samples showed a highest Dalvik Heap Alloc of 78.1 MiB at
+14:35:50, just before the logged start of the return export. The sampled
+peak has no precise phase attribution and is not directly comparable to the
+new in-app sampler. Repeat the exchange in both directions with the same data
+and compare the per-phase durations and samples before selecting the next
+optimization.
 
 ## 3. Make routine sync incremental per peer
 

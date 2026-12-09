@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.features.sync
 
 import com.romankozak.forwardappmobile.data.repository.WifiAutoSyncPeer
 import com.romankozak.forwardappmobile.sync.SyncRepository
+import com.romankozak.forwardappmobile.sync.WifiMeasurementListener
 import com.romankozak.forwardappmobile.sync.withWifiSnapshotSpool
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
@@ -14,6 +15,7 @@ private const val STAGE_TIMEOUT_MILLIS = 90_000L
 internal suspend fun exchangeFullSnapshotWithPeer(
     repository: SyncRepository,
     peer: WifiAutoSyncPeer,
+    onMeasurement: WifiMeasurementListener? = null,
     onStage: suspend (String) -> Unit = {},
 ) = wifiPeerExchanges.exchange(peer.address, onQueued = { onStage("У черзі") }) {
     withWifiSnapshotSpool(repository.wifiSnapshotDirectory) { incoming ->
@@ -23,13 +25,13 @@ internal suspend fun exchangeFullSnapshotWithPeer(
         }
         onStage("Злиття даних")
         wifiLocalSnapshotWork.withLock {
-            repository.importWifiBackupFile(incoming).getOrThrow()
+            repository.importWifiBackupFile(incoming, onMeasurement = onMeasurement).getOrThrow()
         }
     }
 
     withWifiSnapshotSpool(repository.wifiSnapshotDirectory) { outgoing ->
         onStage("Підготовка даних")
-        wifiLocalSnapshotWork.withLock { repository.writeFullWifiBackup(outgoing) }
+        wifiLocalSnapshotWork.withLock { repository.writeFullWifiBackup(outgoing, onMeasurement) }
         onStage("Надсилання даних")
         repository.pushFullBackupToPeer(peer.address, peer.key, outgoing).getOrThrow()
     }
@@ -45,7 +47,9 @@ internal suspend fun exchangeFullSnapshotWithJournal(
 ) {
     var eventId: String? = null
     try {
-        exchangeFullSnapshotWithPeer(repository, peer) { stage ->
+        exchangeFullSnapshotWithPeer(repository, peer, onMeasurement = { measurement ->
+            eventId?.let { journal.recordMeasurement(it, measurement) }
+        }) { stage ->
             val id = eventId
             if (id == null) eventId = journal.begin(peer, mode, queued = true)
             else journal.stage(id, stage)

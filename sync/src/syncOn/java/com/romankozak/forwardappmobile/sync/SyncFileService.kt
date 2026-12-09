@@ -122,13 +122,14 @@ class SyncFileService @Inject constructor(
         )
     }
 
-    suspend fun writeFullWifiBackup(file: File) = withContext(Dispatchers.IO) {
-        writeFullWifiBackupJson(file)
-        requireWifiSnapshotSize(file.length())
-        file.bufferedReader(Charsets.UTF_8).use { reader ->
-            verifyWifiSnapshotWire(reader)
+    suspend fun writeFullWifiBackup(file: File, onMeasurement: WifiMeasurementListener? = null) =
+        withContext(Dispatchers.IO) {
+            measureWifiSnapshotPhase(WifiSnapshotPhase.EXPORT, onMeasurement) {
+                writeFullWifiBackupJson(file)
+                requireWifiSnapshotSize(file.length())
+                file.bufferedReader(Charsets.UTF_8).use(::verifyWifiSnapshotWire)
+            }
         }
-    }
 
     private suspend fun writeFullWifiBackupJson(file: File) {
         val settings = SettingsContent(localDataSource.getSettingsSnapshot())
@@ -365,14 +366,24 @@ class SyncFileService @Inject constructor(
         }
     }
 
-    suspend fun importWifiBackupFile(file: File, requireEnvelope: Boolean): Result<Unit> =
+    suspend fun importWifiBackupFile(
+        file: File,
+        requireEnvelope: Boolean,
+        onMeasurement: WifiMeasurementListener? = null,
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             try {
-                val snapshot = decodeWifiBackupFile(file, requireEnvelope)
-                if (requireEnvelope) {
-                    withContext(NonCancellable) { mergeRepository.applyServerChanges(snapshot).getOrThrow() }
-                } else if (!isEffectivelyEmpty(snapshot)) {
-                    mergeRepository.applyServerChanges(snapshot).getOrThrow()
+                val snapshot = measureWifiSnapshotPhase(WifiSnapshotPhase.DECODE, onMeasurement) {
+                    decodeWifiBackupFile(file, requireEnvelope)
+                }
+                if (requireEnvelope || !isEffectivelyEmpty(snapshot)) {
+                    measureWifiSnapshotPhase(WifiSnapshotPhase.MERGE, onMeasurement) {
+                        if (requireEnvelope) {
+                            withContext(NonCancellable) { mergeRepository.applyServerChanges(snapshot).getOrThrow() }
+                        } else {
+                            mergeRepository.applyServerChanges(snapshot).getOrThrow()
+                        }
+                    }
                 }
                 Result.success(Unit)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {

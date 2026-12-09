@@ -1,6 +1,8 @@
 package com.romankozak.forwardappmobile.features.sync
 
 import com.google.common.truth.Truth.assertThat
+import com.romankozak.forwardappmobile.sync.WifiSnapshotMeasurement
+import com.romankozak.forwardappmobile.sync.WifiSnapshotPhase
 import org.junit.Test
 
 class SyncDiagnosticsDumpTest {
@@ -8,7 +10,8 @@ class SyncDiagnosticsDumpTest {
         val failure = IllegalStateException("secret-key private-task", IllegalArgumentException("private-json"))
         val trace = safeSyncStackTrace(failure)
         val event = WifiSyncEvent("id", 100, 300, "Phone B", "192.168.1.2:8080", "Вручну", "Злиття даних",
-            "error", "Помилка", trace, listOf(WifiSyncStageMark("Злиття даних", 200)))
+            "error", "Помилка", trace, listOf(WifiSyncStageMark("Злиття даних", 200)),
+            listOf(WifiSnapshotMeasurement(WifiSnapshotPhase.MERGE, 100, 1024, 2)))
         val dump = SyncDiagnosticsDump(400, "1.0", "15", "Phone A", listOf(event))
 
         val json = encodeSyncDiagnostics(dump)
@@ -34,6 +37,7 @@ class SyncDiagnosticsDumpTest {
         val restored = decodeSyncDiagnostics(encodeSyncDiagnostics(dump))
         assertThat(restored.events.single().trace).isNull()
         assertThat(restored.events.single().stages).isNull()
+        assertThat(restored.events.single().measurements).isNull()
     }
 
     @Test fun `unknown fields are not propagated into a shared report`() {
