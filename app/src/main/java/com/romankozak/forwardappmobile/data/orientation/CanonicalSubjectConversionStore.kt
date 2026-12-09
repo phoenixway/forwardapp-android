@@ -56,7 +56,7 @@ class CanonicalSubjectConversionStore @Inject constructor(private val db: AppDat
         val dao = db.orientationDao()
         validateCanonicalPayloadReferences(com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle(
             managedSubjects = dao.getAllManagedSubjects(), orientations = dao.getAllOrientations(), aspects = dao.getAllAspects(),
-            orientationAssessments = localAssessmentList(dao.currentAssessmentKeys(), dao::currentAssessmentRow),
+            orientationAssessments = LocalAssessmentList(dao.currentAssessmentCount(), dao::currentAssessmentAt, dao::currentAssessmentAfter) { it.orientationId },
             orientationAssessmentRevisions = LocalAssessmentRevisions(dao),
             orientationScoringOverrides = dao.getAllScoringOverrides(), legacySubjectMappings = dao.getAllLegacyMappings(),
             orientationRelations = dao.getAllOrientationRelations(), aspectOrientationRefs = dao.getAllAspectOrientationRefs(),

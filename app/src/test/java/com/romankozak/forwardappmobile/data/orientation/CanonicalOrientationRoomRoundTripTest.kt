@@ -159,7 +159,13 @@ class CanonicalOrientationRoomRoundTripTest {
             assertEquals("late fixture conflict", service.importWifiBackupFile(file, true).exceptionOrNull()?.message)
             assertEquals(listOf(revision), second.orientationDao().getAllAssessmentRevisions())
             assertEquals(listOf(current), second.orientationDao().getAllAssessments())
-            service.importWifiBackupFile(file, true).getOrThrow()
+            // A locally present revision cannot repair missing closure in the incoming envelope.
+            val missing = incoming.copy(orientationAssessmentRevisions = emptyList())
+            file.writeText(gson.toJson(com.romankozak.forwardappmobile.core.data.models.sync.FullAppBackup(snapshotBundle = missing)))
+            assertTrue(service.importWifiBackupFile(file, false).isFailure)
+            assertEquals(listOf(current), second.orientationDao().getAllAssessments())
+            file.writeText(gson.toJson(com.romankozak.forwardappmobile.core.data.models.sync.FullAppBackup(snapshotBundle = incoming)))
+            service.importWifiBackupFile(file, false).getOrThrow()
             assertEquals(first.orientationDao().getAllAssessments(), second.orientationDao().getAllAssessments())
             assertEquals(first.orientationDao().getAllAssessmentRevisions(), second.orientationDao().getAllAssessmentRevisions())
         } finally {

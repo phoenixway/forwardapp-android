@@ -374,9 +374,10 @@ class SyncFileService @Inject constructor(
         withContext(Dispatchers.IO) {
             try {
                 if (hasWifiAssessmentArray(file)) {
-                    withWifiStagedIndex(file, wifiSnapshotDirectory, onMeasurement = onMeasurement) { index ->
-                        java.io.RandomAccessFile(file, "r").use { input ->
-                            val snapshot = decodeIndexedAssessmentEnvelope(file, input, index, wifiSnapshotGson)
+                    java.io.RandomAccessFile(file, "r").use { input ->
+                        withPreparedWifiIndex(file, wifiSnapshotDirectory, onMeasurement = onMeasurement, prepare = { index ->
+                            decodeIndexedAssessmentEnvelope(file, input, index, wifiSnapshotGson)
+                        }) { snapshot ->
                             applyWifiSnapshot(snapshot, requireEnvelope, onMeasurement, mergeRepository::applyIndexedSnapshot)
                         }
                     }
@@ -401,7 +402,8 @@ class SyncFileService @Inject constructor(
         onMeasurement: WifiMeasurementListener?,
         apply: suspend (SnapshotBundle) -> Unit,
     ) {
-        if (requireEnvelope || !isEffectivelyEmpty(snapshot)) {
+        if (requireEnvelope || !snapshot.orientationAssessments.isNullOrEmpty() ||
+            !snapshot.orientationAssessmentRevisions.isNullOrEmpty() || !isEffectivelyEmpty(snapshot)) {
             measureWifiSnapshotPhase(WifiSnapshotPhase.MERGE, onMeasurement) {
                 if (requireEnvelope) withContext(NonCancellable) { apply(snapshot) } else apply(snapshot)
             }

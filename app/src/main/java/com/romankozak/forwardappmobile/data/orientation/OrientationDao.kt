@@ -65,11 +65,23 @@ interface OrientationDao {
     @Query("SELECT * FROM orientation_assessment_revisions WHERE id = :id")
     fun assessmentRevisionRow(id: String): OrientationAssessmentRevisionEntity?
 
-    @Query("SELECT orientationId FROM orientation_assessments ORDER BY orientationId")
-    fun currentAssessmentKeys(): List<String>
+    @Query("SELECT count(*) FROM orientation_assessments")
+    fun currentAssessmentCount(): Int
 
-    @Query("SELECT id FROM orientation_assessment_revisions ORDER BY id")
-    fun assessmentRevisionKeys(): List<String>
+    @Query("SELECT * FROM orientation_assessments ORDER BY orientationId LIMIT 1 OFFSET :offset")
+    fun currentAssessmentAt(offset: Int): OrientationAssessmentEntity?
+
+    @Query("SELECT * FROM orientation_assessments WHERE orientationId > :after ORDER BY orientationId LIMIT 1")
+    fun currentAssessmentAfter(after: String): OrientationAssessmentEntity?
+
+    @Query("SELECT count(*) FROM orientation_assessment_revisions")
+    fun assessmentRevisionCount(): Int
+
+    @Query("SELECT * FROM orientation_assessment_revisions ORDER BY id LIMIT 1 OFFSET :offset")
+    fun assessmentRevisionAt(offset: Int): OrientationAssessmentRevisionEntity?
+
+    @Query("SELECT * FROM orientation_assessment_revisions WHERE id > :after ORDER BY id LIMIT 1")
+    fun assessmentRevisionAfter(after: String): OrientationAssessmentRevisionEntity?
 
     @Query("SELECT * FROM orientation_assessments")
     suspend fun getAllAssessments(): List<OrientationAssessmentEntity>

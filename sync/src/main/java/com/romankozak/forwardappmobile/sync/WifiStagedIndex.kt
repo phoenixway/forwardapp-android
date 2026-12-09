@@ -51,44 +51,64 @@ suspend fun <T> withWifiStagedIndex(
     spool: File,
     privateCache: File,
     maxIndexBytes: Long = DEFAULT_INDEX_BYTES,
-    onMeasurement: WifiMeasurementListener? = null,
     block: suspend (WifiStagedIndex) -> T,
+): T = withPreparedWifiIndex(spool, privateCache, maxIndexBytes, null, { it }, block)
+
+internal suspend fun <I, T> withPreparedWifiIndex(
+    spool: File,
+    privateCache: File,
+    maxIndexBytes: Long = DEFAULT_INDEX_BYTES,
+    onMeasurement: WifiMeasurementListener?,
+    prepare: (WifiStagedIndex) -> I,
+    block: suspend (I) -> T,
 ): T = withContext(Dispatchers.IO) {
     val context = currentCoroutineContext()
     withWifiIndexDirectory(privateCache, maxIndexBytes) { directory ->
         val file = File(directory, "index.db")
-        var baseVersion: Int? = null
-        val params = SQLiteDatabase.OpenParams.Builder()
-            .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
-            .setJournalMode("OFF")
-            .build()
-        measureWifiSnapshotPhase(WifiSnapshotPhase.DECODE, onMeasurement) {
-        SQLiteDatabase.openDatabase(file, params).use { db ->
-            // There is no previously committed content to recover in this disposable database.
-            check(db.rawQuery("PRAGMA journal_mode", null).use { it.moveToFirst() && it.getString(0).equals("off", true) })
-            val pageSize = db.pageSize
-            val cap = (maxIndexBytes / pageSize) * pageSize
-            require(cap >= pageSize && db.setMaximumSize(cap) <= cap) { "SQLite staging quota unavailable" }
-            db.beginTransaction()
-            // SQLITE_FULL can roll back the native transaction before Android ends it.
-            // use preserves the original failure if endTransaction then reports a second one.
-            java.io.Closeable { db.endTransaction() }.use {
-                db.execSQL("""CREATE TABLE fields (
-                    id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, token TEXT NOT NULL,
-                    first_byte INTEGER NOT NULL, end_byte INTEGER NOT NULL, row_count INTEGER NOT NULL)""")
-                db.execSQL("""CREATE TABLE records (
-                    field_id INTEGER NOT NULL, ordinal INTEGER NOT NULL, first_byte INTEGER NOT NULL,
-                    end_byte INTEGER NOT NULL, record_key TEXT, PRIMARY KEY(field_id, ordinal)) WITHOUT ROWID""")
-                db.execSQL("CREATE INDEX record_keys ON records(field_id, record_key, ordinal) WHERE record_key IS NOT NULL")
-                baseVersion = buildIndex(db, spool) { context.ensureActive() }
+        var reader: SQLiteDatabase? = null
+        try {
+            val input = measureWifiSnapshotPhase(WifiSnapshotPhase.DECODE, onMeasurement) {
+                val base = writeWifiIndex(file, spool, maxIndexBytes) { context.ensureActive() }
                 context.ensureActive()
-                db.setTransactionSuccessful()
+                val flags = SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+                val db = SQLiteDatabase.openDatabase(file.path, null, flags)
+                reader = db
+                prepare(WifiStagedIndex(db, base))
             }
+            block(input)
+        } finally {
+            reader?.close()
         }
+    }
+}
+
+private fun writeWifiIndex(file: File, spool: File, maxIndexBytes: Long, checkActive: () -> Unit): Int? {
+    val params = SQLiteDatabase.OpenParams.Builder()
+        .addOpenFlags(SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
+        .setJournalMode("OFF")
+        .build()
+    SQLiteDatabase.openDatabase(file, params).use { db ->
+        // There is no previously committed content to recover in this disposable database.
+        check(db.rawQuery("PRAGMA journal_mode", null).use { it.moveToFirst() && it.getString(0).equals("off", true) })
+        val pageSize = db.pageSize
+        val cap = (maxIndexBytes / pageSize) * pageSize
+        require(cap >= pageSize && db.setMaximumSize(cap) <= cap) { "SQLite staging quota unavailable" }
+        db.beginTransaction()
+        // SQLITE_FULL can roll back the native transaction before Android ends it.
+        // use preserves the original failure if endTransaction then reports a second one.
+        java.io.Closeable { db.endTransaction() }.use {
+            db.execSQL("""CREATE TABLE fields (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, token TEXT NOT NULL,
+                first_byte INTEGER NOT NULL, end_byte INTEGER NOT NULL, row_count INTEGER NOT NULL)""")
+            db.execSQL("""CREATE TABLE records (
+                field_id INTEGER NOT NULL, ordinal INTEGER NOT NULL, first_byte INTEGER NOT NULL,
+                end_byte INTEGER NOT NULL, record_key TEXT, PRIMARY KEY(field_id, ordinal)) WITHOUT ROWID""")
+            db.execSQL("CREATE INDEX record_keys ON records(field_id, record_key, ordinal) WHERE record_key IS NOT NULL")
+            val baseVersion = buildIndex(db, spool, checkActive)
+            checkActive()
+            db.setTransactionSuccessful()
+            return baseVersion
         }
-        context.ensureActive()
-        val flags = SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
-        SQLiteDatabase.openDatabase(file.path, null, flags).use { db -> block(WifiStagedIndex(db, baseVersion)) }
     }
 }
 
