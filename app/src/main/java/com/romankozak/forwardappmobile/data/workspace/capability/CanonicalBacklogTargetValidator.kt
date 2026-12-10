@@ -66,7 +66,7 @@ class CanonicalBacklogTargetValidator
             require(subject.subjectType == ManagedSubjectType.ORIENTATION.name) {
                 "Backlog ORIENTATION target must reference an Orientation subject"
             }
-            require(database.orientationDao().getAllOrientations().any { it.subjectId == id }) {
+            require(database.orientationDao().getOrientation(id) != null) {
                 "Backlog target Orientation node does not exist"
             }
         }

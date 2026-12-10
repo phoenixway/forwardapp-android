@@ -154,3 +154,17 @@ time. The broad merge step durations remain available. Counts describe
 incoming rows, completed freshness lookup batches and winning wire rows,
 including repeated IDs. Winner counts describe the merge plan even if the
 transaction later rolls back.
+
+### Operation measurements on build 61219167
+
+Both exchanges succeeded on 2026-12-10. A1 initiated in 146.46 s, and A2 in
+144.26 s. Backlog merge occupied 28.61–28.81 s on A1 and 50.72–50.89 s on A2,
+or 74–81% of the write substage. Orientation payload processing took
+4.49–7.21 s. Each import had 4,654–4,655 current assessments and 4,827–4,828
+revision rows. It ran 149 freshness lookup batches. Three imports selected
+no assessment or revision rows to write. The remaining import selected one
+row from each collection and took 0.71 s for their combined replay.
+
+The BACKLOG target validator was reading the entire Orientation table for
+each live Orientation placement. Use the existing primary-key lookup for
+this presence check. Repeat the two directions to measure the effect.
