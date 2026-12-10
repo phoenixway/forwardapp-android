@@ -23,6 +23,8 @@ data class WifiSnapshotMeasurement(
     @SerializedName("peakJavaHeapBytes") val peakJavaHeapBytes: Long,
     @SerializedName("sampleCount") val sampleCount: Int,
     @SerializedName("mergeStepMillis") val mergeStepMillis: Map<String, Long>? = null,
+    @SerializedName("mergeOperationMillis") val mergeOperationMillis: Map<String, Long>? = null,
+    @SerializedName("mergeCounts") val mergeCounts: Map<String, Long>? = null,
 )
 
 typealias WifiMeasurementListener = suspend (WifiSnapshotMeasurement) -> Unit
@@ -54,7 +56,13 @@ internal suspend fun <T> measureWifiSnapshotPhase(
             val finalHeap = sampleHeap()
             withContext(NonCancellable) {
                 sampler.cancelAndJoin()
-                listener(WifiSnapshotMeasurement(phase, duration, maxOf(peak, finalHeap), samples + 1, steps))
+                listener(
+                    WifiSnapshotMeasurement(
+                        phase, duration, maxOf(peak, finalHeap), samples + 1, steps,
+                        mergeTimings?.operationMillis()?.takeUnless { it.isEmpty() },
+                        mergeTimings?.operationCounts()?.takeUnless { it.isEmpty() },
+                    ),
+                )
             }
         }
     }

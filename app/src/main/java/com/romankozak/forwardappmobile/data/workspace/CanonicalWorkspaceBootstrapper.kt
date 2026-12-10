@@ -1,5 +1,7 @@
 package com.romankozak.forwardappmobile.data.workspace
 
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeOperation
+import com.romankozak.forwardappmobile.sync.datasource.measureSnapshotMergeOperation
 import androidx.room.withTransaction
 import com.romankozak.forwardappmobile.core.context.ContextCapabilitiesResolver
 import com.romankozak.forwardappmobile.core.context.ContextId
@@ -197,7 +199,9 @@ class CanonicalWorkspaceBootstrapper
         ): T {
             if (coroutineContext[WorkspaceMutationContext] != null) {
                 val result = mutation()
-                refreshInCurrentTransaction(now)
+                measureSnapshotMergeOperation(SnapshotMergeOperation.WORKSPACE_REFRESH) {
+                    refreshInCurrentTransaction(now)
+                }
                 afterRefresh(result)
                 return result
             }
@@ -205,7 +209,9 @@ class CanonicalWorkspaceBootstrapper
                 withContext(WorkspaceMutationContext()) {
                     database.withTransaction {
                         val result = mutation()
-                        refreshInCurrentTransaction(now)
+                        measureSnapshotMergeOperation(SnapshotMergeOperation.WORKSPACE_REFRESH) {
+                            refreshInCurrentTransaction(now)
+                        }
                         afterRefresh(result)
                         result
                     }

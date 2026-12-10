@@ -1,5 +1,7 @@
 package com.romankozak.forwardappmobile.data.orientation
 
+import com.romankozak.forwardappmobile.sync.WifiSnapshotMeasurement
+import com.romankozak.forwardappmobile.sync.WifiSnapshotPhase
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -165,7 +167,22 @@ class CanonicalOrientationRoomRoundTripTest {
             assertTrue(service.importWifiBackupFile(file, false).isFailure)
             assertEquals(listOf(current), second.orientationDao().getAllAssessments())
             file.writeText(gson.toJson(com.romankozak.forwardappmobile.core.data.models.sync.FullAppBackup(snapshotBundle = incoming)))
-            service.importWifiBackupFile(file, false).getOrThrow()
+            val measurements = mutableListOf<WifiSnapshotMeasurement>()
+            service.importWifiBackupFile(file, false) { measurements.add(it) }.getOrThrow()
+            val merge = measurements.single { it.phase == WifiSnapshotPhase.MERGE }
+            assertEquals(
+                mapOf(
+                    "assessmentRows" to 70L, "revisionRows" to 102L,
+                    "assessmentLookupBatches" to 2L, "revisionLookupBatches" to 2L,
+                    "assessmentWinners" to 2L, "revisionWinners" to 2L,
+                ),
+                merge.mergeCounts,
+            )
+            val operations = requireNotNull(merge.mergeOperationMillis)
+            assertTrue(requireNotNull(operations["orientationPayload"]) >= requireNotNull(operations["orientationValidation"]))
+            assertTrue("assessmentFreshness" in operations)
+            assertTrue("assessmentRevisionReplay" in operations)
+            assertTrue("currentAssessmentReplay" in operations)
             assertEquals(first.orientationDao().getAllAssessments(), second.orientationDao().getAllAssessments())
             assertEquals(first.orientationDao().getAllAssessmentRevisions(), second.orientationDao().getAllAssessmentRevisions())
         } finally {

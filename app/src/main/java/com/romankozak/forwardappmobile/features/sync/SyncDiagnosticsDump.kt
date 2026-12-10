@@ -1,5 +1,7 @@
 package com.romankozak.forwardappmobile.features.sync
 
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeCount
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeOperation
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
@@ -101,16 +103,20 @@ private fun JsonObject.readMeasurements(): List<WifiSnapshotMeasurement>? =
                 durationMs = entry.get("durationMs").asLong.also { require(it >= 0) },
                 peakJavaHeapBytes = entry.get("peakJavaHeapBytes").asLong.also { require(it >= 0) },
                 sampleCount = entry.get("sampleCount").asInt.also { require(it >= 2) },
-                mergeStepMillis = if (phase == WifiSnapshotPhase.MERGE) entry.readMergeStepMillis() else null,
+                mergeStepMillis = if (phase == WifiSnapshotPhase.MERGE) entry.readMetrics("mergeStepMillis", SnapshotMergeStep.entries.map { it.code }) else null,
+                mergeOperationMillis = if (phase == WifiSnapshotPhase.MERGE)
+                    entry.readMetrics("mergeOperationMillis", SnapshotMergeOperation.entries.map { it.code }) else null,
+                mergeCounts = if (phase == WifiSnapshotPhase.MERGE)
+                    entry.readMetrics("mergeCounts", SnapshotMergeCount.entries.map { it.code }) else null,
             )
         }.getOrNull()
     }?.distinctBy { it.phase }
 
-private fun JsonObject.readMergeStepMillis(): Map<String, Long>? {
-    val durations = get("mergeStepMillis")?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
-    return SnapshotMergeStep.entries.mapNotNull { step ->
-        val value = runCatching { durations.get(step.code)?.asLong }.getOrNull() ?: return@mapNotNull null
-        (step.code to value).takeIf { value >= 0 }
+private fun JsonObject.readMetrics(field: String, allowed: List<String>): Map<String, Long>? {
+    val metrics = get(field)?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+    return allowed.mapNotNull { code ->
+        val value = runCatching { metrics.get(code)?.asLong }.getOrNull() ?: return@mapNotNull null
+        (code to value).takeIf { value >= 0 }
     }.toMap().takeUnless { it.isEmpty() }
 }
 

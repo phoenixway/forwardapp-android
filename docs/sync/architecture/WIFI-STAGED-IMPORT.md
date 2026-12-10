@@ -144,3 +144,13 @@ timings to locate the cost before optimizing the two assessment families or
 staging another collection. These are process heap samples from actual sync
 reports. The reports do not establish whether bootstrap ran or whether the
 datasets were identical.
+
+The diagnostics report now includes `mergeOperationMillis` and `mergeCounts`.
+Operation timers distinguish orientation validation, freshness, revision
+and current assessment replay, Day tasks, Planning, hierarchy admission,
+Workspace refresh, scoring and conversion closure. Timers can nest.
+For example, orientation validation also contributes to orientation payload
+time. The broad merge step durations remain available. Counts describe
+incoming rows, completed freshness lookup batches and winning wire rows,
+including repeated IDs. Winner counts describe the merge plan even if the
+transaction later rolls back.

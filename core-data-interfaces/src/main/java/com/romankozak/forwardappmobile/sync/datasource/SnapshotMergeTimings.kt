@@ -13,6 +13,31 @@ enum class SnapshotMergeStep(val code: String) {
     FINALIZE("finalize"),
 }
 
+enum class SnapshotMergeOperation(val code: String) {
+    ORIENTATION_PAYLOAD("orientationPayload"),
+    ORIENTATION_VALIDATION("orientationValidation"),
+    ASSESSMENT_FRESHNESS("assessmentFreshness"),
+    ASSESSMENT_REVISION_REPLAY("assessmentRevisionReplay"),
+    CURRENT_ASSESSMENT_REPLAY("currentAssessmentReplay"),
+    SUBJECT_CONVERSIONS("subjectConversions"),
+    PLANNING_PAYLOAD("planningPayload"),
+    DAY_TASKS("dayTasks"),
+    WORKSPACE_BACKLOG("workspaceBacklog"),
+    HIERARCHY_ADMISSION("hierarchyAdmission"),
+    WORKSPACE_REFRESH("workspaceRefresh"),
+    SCORING_ADMISSION("scoringAdmission"),
+    CONVERSION_CLOSURE("conversionClosure"),
+}
+
+enum class SnapshotMergeCount(val code: String) {
+    ASSESSMENT_ROWS("assessmentRows"),
+    REVISION_ROWS("revisionRows"),
+    ASSESSMENT_LOOKUP_BATCHES("assessmentLookupBatches"),
+    REVISION_LOOKUP_BATCHES("revisionLookupBatches"),
+    ASSESSMENT_WINNERS("assessmentWinners"),
+    REVISION_WINNERS("revisionWinners"),
+}
+
 /** Records serial boundaries of one merge across suspensions and nested Room transactions. */
 class SnapshotMergeTimings : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<SnapshotMergeTimings>
@@ -20,6 +45,23 @@ class SnapshotMergeTimings : AbstractCoroutineContextElement(Key) {
     private val elapsed = linkedMapOf<SnapshotMergeStep, Long>()
     private var current: SnapshotMergeStep? = null
     private var started = 0L
+
+    private val operations = linkedMapOf<SnapshotMergeOperation, Long>()
+    private val counts = linkedMapOf<SnapshotMergeCount, Long>()
+
+    internal fun record(operation: SnapshotMergeOperation, nanos: Long) {
+        operations[operation] = (operations[operation] ?: 0L) + nanos
+    }
+
+    internal fun count(metric: SnapshotMergeCount, value: Int) {
+        counts[metric] = (counts[metric] ?: 0L) + value
+    }
+
+    fun operationMillis(): Map<String, Long> =
+        operations.entries.associate { (operation, nanos) -> operation.code to nanos / 1_000_000 }
+
+    fun operationCounts(): Map<String, Long> =
+        counts.entries.associate { (metric, value) -> metric.code to value }
 
     internal fun advance(next: SnapshotMergeStep?) {
         val now = System.nanoTime()
@@ -36,4 +78,19 @@ class SnapshotMergeTimings : AbstractCoroutineContextElement(Key) {
 
 suspend fun markSnapshotMergeStep(step: SnapshotMergeStep) {
     currentCoroutineContext()[SnapshotMergeTimings]?.advance(step)
+}
+
+/** Operation durations can be nested. They overlap their enclosing operation and merge step. */
+suspend fun <T> measureSnapshotMergeOperation(operation: SnapshotMergeOperation, block: suspend () -> T): T {
+    val timings = currentCoroutineContext()[SnapshotMergeTimings] ?: return block()
+    val started = System.nanoTime()
+    try {
+        return block()
+    } finally {
+        timings.record(operation, System.nanoTime() - started)
+    }
+}
+
+suspend fun countSnapshotMerge(metric: SnapshotMergeCount, value: Int) {
+    currentCoroutineContext()[SnapshotMergeTimings]?.count(metric, value)
 }

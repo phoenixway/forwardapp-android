@@ -2,6 +2,8 @@
 
 package com.romankozak.forwardappmobile.core.sync
 
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeOperation
+import com.romankozak.forwardappmobile.sync.datasource.measureSnapshotMergeOperation
 import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeStep
 import com.romankozak.forwardappmobile.sync.datasource.markSnapshotMergeStep
 import androidx.room.withTransaction
@@ -514,33 +516,38 @@ class MergeLocalDataSourceImpl
                                 it.withoutEmbeddedWorkspaceTopology()
                             },
                     )
-                db.orientationDao().storeCanonicalPayload(
-                    canonicalOrientationBundle,
-                    merge = true,
-                    workspaceDao = db.workspaceDao(),
-                    validateEmbeddedWorkspaceTopology = false,
-                )
-                com.romankozak.forwardappmobile.data.orientation.CanonicalSubjectConversionStore(db)
-                    .merge(bundle.managedSubjectConversions)
+                measureSnapshotMergeOperation(SnapshotMergeOperation.ORIENTATION_PAYLOAD) {
+                    db.orientationDao().storeCanonicalPayload(
+                        canonicalOrientationBundle,
+                        merge = true,
+                        workspaceDao = db.workspaceDao(),
+                        validateEmbeddedWorkspaceTopology = false,
+                    )
+                }
+                measureSnapshotMergeOperation(SnapshotMergeOperation.SUBJECT_CONVERSIONS) {
+                    com.romankozak.forwardappmobile.data.orientation.CanonicalSubjectConversionStore(db)
+                        .merge(bundle.managedSubjectConversions)
+                }
                 com.romankozak.forwardappmobile.data.orientation.CanonicalSemanticTagSyncStore(db)
                     .merge(bundle.managedSubjectTagRefs)
 
-                canonicalPlanningSyncStore.mergeIncoming(
-                    scopes = bundle.planningScopes,
-                    commitments = bundle.planningCommitments,
-                    relations = bundle.planningCommitmentRelations,
-                    equivalentDayThemes = equivalentCarryThemeCommitments(bundle.dayThemes.orEmpty(), localCanonicalDayThemes),
-                )
-                canonicalDayPlanningScopeExtensionSyncStore.mergeIncoming(
-                    bundle.dayPlanningScopeExtensions,
-                )
-                canonicalTacticalPlanningScopeExtensionSyncStore.mergeIncoming(
-                    bundle.tacticalPlanningScopeExtensions,
-                )
-                canonicalStrategicPlanningScopeExtensionSyncStore.mergeIncoming(
-                    bundle.strategicPlanningScopeExtensions,
-                )
-
+                measureSnapshotMergeOperation(SnapshotMergeOperation.PLANNING_PAYLOAD) {
+                    canonicalPlanningSyncStore.mergeIncoming(
+                        scopes = bundle.planningScopes,
+                        commitments = bundle.planningCommitments,
+                        relations = bundle.planningCommitmentRelations,
+                        equivalentDayThemes = equivalentCarryThemeCommitments(bundle.dayThemes.orEmpty(), localCanonicalDayThemes),
+                    )
+                    canonicalDayPlanningScopeExtensionSyncStore.mergeIncoming(
+                        bundle.dayPlanningScopeExtensions,
+                    )
+                    canonicalTacticalPlanningScopeExtensionSyncStore.mergeIncoming(
+                        bundle.tacticalPlanningScopeExtensions,
+                    )
+                    canonicalStrategicPlanningScopeExtensionSyncStore.mergeIncoming(
+                        bundle.strategicPlanningScopeExtensions,
+                    )
+                }
                 val contextsById = contextDao.getAllRaw().associateBy { it.id }
                 val workspacesById = db.workspaceDao().getAll().associateBy { it.id }
 
@@ -558,7 +565,9 @@ class MergeLocalDataSourceImpl
                     }
                 }
 
-                dayTaskDao.applySnapshotBatches(dayTasksToInsert)
+                measureSnapshotMergeOperation(SnapshotMergeOperation.DAY_TASKS) {
+                    dayTaskDao.applySnapshotBatches(dayTasksToInsert)
+                }
 
                 // TacticalMission's wire projectId is an ingress identity,
                 // never authority to persist a Context-backed project owner.
@@ -629,9 +638,13 @@ class MergeLocalDataSourceImpl
                 canonicalExecutionLogSyncStore.mergeIncoming(bundle.canonicalExecutionLogs)
                 canonicalWorkspaceInboxSyncStore.mergeIncoming(bundle.workspaceInboxRecords)
                 canonicalWorkspaceConnectionSyncStore.mergeIncoming(bundle.workspaceConnections)
-                canonicalWorkspaceBacklogSyncStore.mergeIncoming(bundle.workspaceBacklogEntries)
+                measureSnapshotMergeOperation(SnapshotMergeOperation.WORKSPACE_BACKLOG) {
+                    canonicalWorkspaceBacklogSyncStore.mergeIncoming(bundle.workspaceBacklogEntries)
+                }
                 requireCanonicalNotePlacementClosure(db)
-                admitCanonicalHierarchyStreams(db, bundle, selectiveHierarchyDelta)
+                measureSnapshotMergeOperation(SnapshotMergeOperation.HIERARCHY_ADMISSION) {
+                    admitCanonicalHierarchyStreams(db, bundle, selectiveHierarchyDelta)
+                }
                 },
                 afterRefresh = {
                     // Exact reserved System Contexts are never projected as
@@ -647,7 +660,9 @@ class MergeLocalDataSourceImpl
                         // Establish mappings before checking the merged scoring graph.
                         // Both steps belong to the enclosing Room transaction.
                         canonicalOrientationBootstrapper.ensureBootstrapped()
-                        canonicalScoringAuthorityActivator.admitMergedState()
+                        measureSnapshotMergeOperation(SnapshotMergeOperation.SCORING_ADMISSION) {
+                            canonicalScoringAuthorityActivator.admitMergedState()
+                        }
                     }
                 },
             )
@@ -711,7 +726,9 @@ class MergeLocalDataSourceImpl
 
             com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceSyncStore(db)
                 .merge(bundle.planningReferences)
-            com.romankozak.forwardappmobile.data.orientation.CanonicalSubjectConversionStore(db).validateCurrentClosure()
+            measureSnapshotMergeOperation(SnapshotMergeOperation.CONVERSION_CLOSURE) {
+                com.romankozak.forwardappmobile.data.orientation.CanonicalSubjectConversionStore(db).validateCurrentClosure()
+            }
 
             bundle.dayManagementRuntimeState?.let { runtimeState ->
                 Log.i(

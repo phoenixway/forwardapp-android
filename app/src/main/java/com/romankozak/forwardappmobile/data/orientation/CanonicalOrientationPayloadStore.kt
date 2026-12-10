@@ -1,5 +1,9 @@
 package com.romankozak.forwardappmobile.data.orientation
 
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeOperation
+import com.romankozak.forwardappmobile.sync.datasource.measureSnapshotMergeOperation
+import com.romankozak.forwardappmobile.sync.datasource.SnapshotMergeCount
+import com.romankozak.forwardappmobile.sync.datasource.countSnapshotMerge
 import com.romankozak.forwardappmobile.core.context.ContextId
 import com.romankozak.forwardappmobile.core.context.SystemContexts
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
@@ -19,10 +23,12 @@ internal suspend fun OrientationDao.storeCanonicalPayload(
 ) {
     requireValidCanonicalOrientationPayload(bundle)
     if (!bundle.hasCanonicalOrientationPayload()) return
-    validateCanonicalPayloadReferences(
-        bundle = bundle,
-        validateEmbeddedWorkspaceTopology = validateEmbeddedWorkspaceTopology,
-    )
+    measureSnapshotMergeOperation(SnapshotMergeOperation.ORIENTATION_VALIDATION) {
+        validateCanonicalPayloadReferences(
+            bundle = bundle,
+            validateEmbeddedWorkspaceTopology = validateEmbeddedWorkspaceTopology,
+        )
+    }
 
     val incomingSubjects = requireNotNull(bundle.managedSubjects)
     val subjectsToWrite =
@@ -91,7 +97,14 @@ internal suspend fun OrientationDao.storeCanonicalPayload(
     val assessmentRows = requireNotNull(bundle.orientationAssessments)
     val revisionRows = requireNotNull(bundle.orientationAssessmentRevisions)
     val winners = if (merge && revisionRows is com.romankozak.forwardappmobile.sync.datasource.IndexedAssessmentRevisions) {
-        planAssessmentWinners(assessmentRows, revisionRows)
+        countSnapshotMerge(SnapshotMergeCount.ASSESSMENT_ROWS, assessmentRows.size)
+        countSnapshotMerge(SnapshotMergeCount.REVISION_ROWS, revisionRows.size)
+        measureSnapshotMergeOperation(SnapshotMergeOperation.ASSESSMENT_FRESHNESS) {
+            planAssessmentWinners(assessmentRows, revisionRows).also { (assessments, revisions) ->
+                countSnapshotMerge(SnapshotMergeCount.ASSESSMENT_WINNERS, assessments.cardinality())
+                countSnapshotMerge(SnapshotMergeCount.REVISION_WINNERS, revisions.cardinality())
+            }
+        }
     } else null
     val assessments = if (winners != null) emptyList() else mergeByFreshnessIfNeeded(
         merge, getAllAssessments(), assessmentRows, { it.orientationId }, { it.version }, { it.updatedAt }, { it.isDeleted },
@@ -169,10 +182,18 @@ internal suspend fun OrientationDao.storeCanonicalPayload(
             { it.updatedAt },
         )
 
-    winners?.second?.writeSelected(revisionRows, ::upsertAssessmentRevisions)
+    winners?.second?.let { selected ->
+        measureSnapshotMergeOperation(SnapshotMergeOperation.ASSESSMENT_REVISION_REPLAY) {
+            selected.writeSelected(revisionRows, ::upsertAssessmentRevisions)
+        }
+    }
     if (revisions.isNotEmpty()) upsertAssessmentRevisions(revisions)
     if (scoringOverrides.isNotEmpty()) upsertScoringOverrides(scoringOverrides)
-    winners?.first?.writeSelected(assessmentRows, ::upsertAssessments)
+    winners?.first?.let { selected ->
+        measureSnapshotMergeOperation(SnapshotMergeOperation.CURRENT_ASSESSMENT_REPLAY) {
+            selected.writeSelected(assessmentRows, ::upsertAssessments)
+        }
+    }
     if (assessments.isNotEmpty()) upsertAssessments(assessments)
     if (mappings.isNotEmpty()) upsertLegacyMappings(mappings)
     if (relations.isNotEmpty()) upsertOrientationRelations(relations)

@@ -3,9 +3,9 @@
 ## Bounded Wi-Fi import
 
 Both phone directions passed on build 61174150. The paired measurement found
-mixed heap changes and similar A1 round-trip time. Split the write substage
-into timed operations and capture batch and row counts before choosing the
-next memory or latency optimization.
+mixed heap changes and similar A1 round-trip time. With the new diagnostics build, repeat both directions and compare
+operation durations and assessment row, lookup batch and winner counts.
+Use those results to select the next optimization.
 [Staged import contract](../sync/architecture/WIFI-STAGED-IMPORT.md)
 
 ## Sync lifecycle acceptance

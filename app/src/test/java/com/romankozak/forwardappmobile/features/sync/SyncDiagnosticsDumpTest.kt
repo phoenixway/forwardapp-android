@@ -6,6 +6,20 @@ import com.romankozak.forwardappmobile.sync.WifiSnapshotPhase
 import org.junit.Test
 
 class SyncDiagnosticsDumpTest {
+    @Test fun `merge metrics retain only known nonnegative counters and durations`() {
+        val report = """
+            {"kind":"forwardapp-sync-diagnostics","formatVersion":1,"createdAt":1,
+             "appVersion":"test","androidVersion":"test","device":"test","events":[
+                {"id":"event","startedAt":1,"peerName":"test","address":"test","mode":"Manual","stage":"Merge","outcome":"success",
+                 "measurements":[{"phase":"merge","durationMs":100,"peakJavaHeapBytes":1024,"sampleCount":2,
+                    "mergeOperationMillis":{"orientationPayload":32,"unknown":100,"dayTasks":-1},
+                    "mergeCounts":{"revisionRows":0,"assessmentWinners":3,"unknown":3}}]}]}
+        """.trimIndent()
+        val measurement = decodeSyncDiagnostics(report).events.single().measurements!!.single()
+        assertThat(measurement.mergeOperationMillis).isEqualTo(mapOf("orientationPayload" to 32L))
+        assertThat(measurement.mergeCounts).isEqualTo(mapOf("revisionRows" to 0L, "assessmentWinners" to 3L))
+    }
+
     @Test fun `round trip preserves stage timing and safe stack without exception messages`() {
         val failure = IllegalStateException("secret-key private-task", IllegalArgumentException("private-json"))
         val trace = safeSyncStackTrace(failure)
