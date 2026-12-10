@@ -188,3 +188,23 @@ took 9.2–9.3 s on A1 and 14.4–15.4 s on A2. Each merge also spent 3.5–5.4 
 validating incoming Orientation data. The maximum measured Java heap across
 the four imports' decode and merge phases fell from 144.2 to 142.0 MiB.
 These are sampled process peaks for two manual exchanges per build.
+
+### Projection measurements on build 61232566
+
+Both manual exchanges initiated by A1 on 2026-12-10 succeeded. The second
+exchange followed the planned single Orientation rename. Diagnostics record
+the exchange outcome and timings. Verify the name separately on A2.
+
+| Measurement | Before the rename | After the rename |
+| --- | ---: | ---: |
+| A1 round trip | 66.72 s | 62.84 s |
+| A1 tag association repair | 6.77 s | 6.68 s |
+| A2 tag association repair | 11.74 s | 11.43 s |
+
+Tag association repair took 75–78% of projection and validation and ran for
+nearly the same time in both exchanges. `TagAssociationHandler.repairAllAssociations`
+deletes all Goal association links, recomputes links for each visible Goal,
+and rebuilds the Inbox association cache. Profile or compare these two
+operations separately before deciding how much to optimize. Preserve
+recovery of stale links and validate edits to Goal/Inbox hashtags and changes
+to the effective tag owners, including reserved System Workspaces.

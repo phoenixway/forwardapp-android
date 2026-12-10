@@ -2,11 +2,9 @@
 
 ## Bounded Wi-Fi import
 
-On build 61225239, both directions passed. Round trips dropped to 64.6 s
-and 67.6 s, and Workspace backlog merge took less than 0.5 s on both phones.
-The next APK reports individual projection and validation timings. Initiate
-two exchanges from A1, first with no edits and then after renaming one existing
-Orientation. Confirm the rename on A2 and compare both diagnostic reports.
+Build 61232566 isolated tag association repair at 6.7 s on A1 and
+11.4–11.7 s on A2. Examine the Goal link and Inbox cache rebuilds separately
+and preserve repair semantics when optimizing this path.
 [Staged import contract](../sync/architecture/WIFI-STAGED-IMPORT.md)
 
 ## Sync lifecycle acceptance
