@@ -5,6 +5,7 @@ import com.romankozak.forwardappmobile.core.context.SystemContexts
 import com.romankozak.forwardappmobile.core.data.models.entities.BacklogGoalAssociationLink
 import com.romankozak.forwardappmobile.core.data.models.entities.Goal
 import com.romankozak.forwardappmobile.core.data.models.entities.InboxRecord
+import com.romankozak.forwardappmobile.core.data.models.entities.InboxRecordLink
 import com.romankozak.forwardappmobile.data.repository.BacklogPlacementCommands
 import com.romankozak.forwardappmobile.data.workspace.SystemWorkspaceTagAuthority
 import com.romankozak.forwardappmobile.features.contexts.data.dao.BacklogGoalAssociationLinkDao
@@ -19,6 +20,43 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class SystemTagRuntimeRoutingTest {
+    @Test
+    fun `full repair shares owner reads and keeps Goal and Inbox tag precedence`() = runTest {
+        val placements = mockk<BacklogPlacementCommands>()
+        val goalLinks = mockk<BacklogGoalAssociationLinkDao>(relaxed = true)
+        val inboxLinks = mockk<InboxRecordLinkDao>(relaxed = true)
+        val goals = mockk<GoalDao>()
+        val inbox = mockk<InboxRecordDao>()
+        val authority = mockk<SystemWorkspaceTagAuthority>()
+        val system = SystemContexts.INBOX.raw
+        val goal = Goal(id = "goal", text = "#zulu #alpha", completed = false, createdAt = 1, updatedAt = 2)
+        val record = InboxRecord(id = "record", contextId = "source", text = "#zulu #alpha", createdAt = 1, order = 0)
+        coEvery { goals.getAllVisible() } returns listOf(goal, goal.copy(id = "untagged", text = "ordinary"))
+        coEvery { placements.findLiveGoalWorkspaceIdsIfCutOver(goal.id) } returns listOf("unknown", "source")
+        coEvery { inbox.getAll() } returns listOf(record, record.copy(id = "removed", isDeleted = true))
+        coEvery { authority.effectiveOwners() } returns listOf(
+            SystemWorkspaceTagAuthority.TagOwner("source", listOf("alpha")),
+            SystemWorkspaceTagAuthority.TagOwner(system, listOf("#Zulu", "alpha", "zulu")),
+        )
+        val writtenGoals = slot<List<BacklogGoalAssociationLink>>()
+        val writtenInbox = slot<List<InboxRecordLink>>()
+        coEvery { goalLinks.insertAll(capture(writtenGoals)) } returns Unit
+        coEvery { inboxLinks.insertAll(capture(writtenInbox)) } returns Unit
+
+        TagAssociationHandler(placements, goalLinks, InboxAssociationCache(inbox, inboxLinks, authority), goals, inbox, authority)
+            .repairAllAssociations()
+
+        assertThat(writtenGoals.captured.single().contextId).isEqualTo(system)
+        assertThat(writtenGoals.captured.single().ownerContextId).isEqualTo("source")
+        assertThat(writtenGoals.captured.single().associationTag).isEqualTo("alpha")
+        assertThat(writtenInbox.captured.single().contextId).isEqualTo(system)
+        assertThat(writtenInbox.captured.single().recordId).isEqualTo("record")
+        assertThat(writtenInbox.captured.single().associationTag).isEqualTo("zulu")
+        coVerify(exactly = 1) { authority.effectiveOwners() }
+        coVerify(exactly = 1) { goalLinks.deleteAll() }
+        coVerify(exactly = 1) { inboxLinks.deleteAll() }
+    }
+
     @Test
     fun `Goal hashtag routing uses canonical System owner without tag lookup through Context rows`() =
         runTest {

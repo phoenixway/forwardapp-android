@@ -132,13 +132,37 @@ class TagAssociationHandler
 
         @Transaction
         suspend fun repairAllAssociations() {
+            val index = AssociationRepairIndex(systemWorkspaceTagAuthority.effectiveOwners())
             backlogGoalAssociationLinkDao.deleteAll()
 
-            goalDao.getAllVisible().forEach { goal ->
-                syncGoalAssociations(goal, sourceContextId = null)
+            val links = ArrayList<BacklogGoalAssociationLink>(128)
+            for (goal in goalDao.getAllVisible()) {
+                val tags = extractHashtags(goal.text)
+                if (tags.isEmpty()) continue
+                val directOwners = backlogPlacementCommands.findLiveGoalWorkspaceIdsIfCutOver(goal.id)
+                    .filter(index::isLiveOwner).toSet()
+                val sourceOwner = directOwners.minOrNull() ?: continue
+                val now = System.currentTimeMillis()
+                for ((owner, tag) in index.forGoal(tags, directOwners)) {
+                    links.add(
+                        BacklogGoalAssociationLink(
+                            projectionId = stableGoalAssociationProjectionId(goal.id, owner),
+                            goalId = goal.id,
+                            contextId = owner,
+                            ownerContextId = sourceOwner,
+                            associationTag = tag,
+                            order = -(goal.updatedAt ?: goal.createdAt),
+                            linkedAt = now,
+                        ),
+                    )
+                    if (links.size == 128) {
+                        backlogGoalAssociationLinkDao.insertAll(links)
+                        links.clear()
+                    }
+                }
             }
-
-            inboxAssociationCache.rebuild()
+            if (links.isNotEmpty()) backlogGoalAssociationLinkDao.insertAll(links)
+            inboxAssociationCache.rebuild(index)
         }
 
         private suspend fun resolveDesiredContexts(text: String): Map<String, String> {

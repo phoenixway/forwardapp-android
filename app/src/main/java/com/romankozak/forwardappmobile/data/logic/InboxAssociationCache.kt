@@ -81,10 +81,29 @@ class InboxAssociationCache
         }
 
         @Transaction
-        suspend fun rebuild() {
+        suspend fun rebuild() = rebuild(AssociationRepairIndex(systemWorkspaceTagAuthority.effectiveOwners()))
+
+        internal suspend fun rebuild(index: AssociationRepairIndex) {
             inboxRecordLinkDao.deleteAll()
-            inboxRecordDao.getAll()
-                .filterNot { it.isDeleted }
-                .forEach { record -> refresh(record) }
+            val links = ArrayList<InboxRecordLink>(128)
+            for (record in inboxRecordDao.getAll()) {
+                if (record.isDeleted) continue
+                for ((owner, tag) in index.forInbox(record.text, record.contextId)) {
+                    links.add(
+                        InboxRecordLink(
+                            recordId = record.id,
+                            contextId = owner,
+                            ownerContextId = record.contextId,
+                            associationTag = tag,
+                            linkedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                    if (links.size == 128) {
+                        inboxRecordLinkDao.insertAll(links)
+                        links.clear()
+                    }
+                }
+            }
+            if (links.isNotEmpty()) inboxRecordLinkDao.insertAll(links)
         }
     }

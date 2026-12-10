@@ -2,9 +2,10 @@
 
 ## Bounded Wi-Fi import
 
-Build 61232566 isolated tag association repair at 6.7 s on A1 and
-11.4–11.7 s on A2. Examine the Goal link and Inbox cache rebuilds separately
-and preserve repair semantics when optimizing this path.
+Tag association repair shares one index of effective Workspace owners and
+writes rebuilt Goal and Inbox links in batches. Repeat the unchanged and
+rename exchanges on both updated phones. Compare tagAssociationRepair with
+the 6.7 s (A1) and 11.4–11.7 s (A2) baseline, and confirm hashtag routing.
 [Staged import contract](../sync/architecture/WIFI-STAGED-IMPORT.md)
 
 ## Sync lifecycle acceptance
