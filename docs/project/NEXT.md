@@ -2,10 +2,10 @@
 
 ## Bounded Wi-Fi import
 
-Measure staged assessment import on A1 and A2 after both phones install a build
-containing the promotion change. Run a round trip initiated by each phone with
-the same data, export both diagnostic reports and compare decode/merge heap
-and duration with the 61131383 baseline. Record whether a cold bootstrap ran.
+Both phone directions passed on build 61174150. The paired measurement found
+mixed heap changes and similar A1 round-trip time. Split the write substage
+into timed operations and capture batch and row counts before choosing the
+next memory or latency optimization.
 [Staged import contract](../sync/architecture/WIFI-STAGED-IMPORT.md)
 
 ## Sync lifecycle acceptance

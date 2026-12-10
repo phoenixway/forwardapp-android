@@ -119,3 +119,28 @@ Verification on c239187a7 passed all 38 focused app-prod tests. The Room
 comparison covers duplicates across pages, late rollback after observing
 writes, missing incoming revision closure, retry, and both HTTP import roles
 at the file-service boundary. [CI run](https://github.com/phoenixway/forwardapp-android/actions/runs/48432727859)
+
+### Physical measurements on 2026-12-10
+
+Both manual round trips succeeded on build 61174150. A1 (Xiaomi) initiated
+one exchange in 138.7 s. A2 (OSCAL) initiated the other in 148.0 s.
+
+| Receiver and role | Decode seconds / MiB | Merge seconds / MiB |
+| --- | ---: | ---: |
+| A1 initiator | 3.03 / 135.8 | 45.10 / 138.8 |
+| A2 responding to A1 | 3.57 / 125.8 | 78.32 / 131.8 |
+| A2 initiator | 3.80 / 141.7 | 81.34 / 150.4 |
+| A1 responding to A2 | 3.56 / 130.1 | 47.36 / 140.3 |
+
+The prior build 61131383 has a comparable A1-initiated run only. It took
+139.7 s total. A1 decode and merge peaks were 119.4 and 149.2 MiB, and A2
+peaks were 140.2 and 131.5 MiB. A1 merge took 48.19 s and A2 merge 74.95 s.
+The new run reduced A1 merge and A2 decode peaks. A1 decode peaked higher,
+A2 merge peaked slightly higher, and round-trip time was similar.
+
+The write substage used 36–66 s per import and projection/validation used
+9–15 s. The write timing includes more than database insertion. Use finer
+timings to locate the cost before optimizing the two assessment families or
+staging another collection. These are process heap samples from actual sync
+reports. The reports do not establish whether bootstrap ran or whether the
+datasets were identical.
