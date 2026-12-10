@@ -168,3 +168,23 @@ row from each collection and took 0.71 s for their combined replay.
 The BACKLOG target validator was reading the entire Orientation table for
 each live Orientation placement. Use the existing primary-key lookup for
 this presence check. Repeat the two directions to measure the effect.
+
+### Backlog lookup verification on build 61225239
+
+Both directions completed successfully. Current and historical assessment row
+counts were 4,655 and 4,828 in all four imports, with no assessment winners.
+
+| Measurement | Build 61219167 | Build 61225239 |
+| --- | ---: | ---: |
+| A1-initiated round trip | 146.46 s | 64.60 s |
+| A2-initiated round trip | 144.26 s | 67.57 s |
+| A1 Workspace backlog merge | 28.61–28.81 s | 0.31–0.37 s |
+| A2 Workspace backlog merge | 50.72–50.89 s | 0.38–0.48 s |
+| A1 merge | 47.91–48.25 s | 18.52–18.97 s |
+| A2 merge | 77.74–79.92 s | 27.59–30.50 s |
+
+The longest remaining merge substage was projection and validation. It
+took 9.2–9.3 s on A1 and 14.4–15.4 s on A2. Each merge also spent 3.5–5.4 s
+validating incoming Orientation data. The maximum measured Java heap across
+the four imports' decode and merge phases fell from 144.2 to 142.0 MiB.
+These are sampled process peaks for two manual exchanges per build.
