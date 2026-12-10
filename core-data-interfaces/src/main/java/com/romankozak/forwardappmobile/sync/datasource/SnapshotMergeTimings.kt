@@ -26,6 +26,16 @@ enum class SnapshotMergeOperation(val code: String) {
     HIERARCHY_ADMISSION("hierarchyAdmission"),
     WORKSPACE_REFRESH("workspaceRefresh"),
     SCORING_ADMISSION("scoringAdmission"),
+    SYSTEM_TAG_PROJECTION("systemTagProjection"),
+    LEGACY_CAPABILITY_PROJECTION("legacyCapabilityProjection"),
+    TAG_ASSOCIATION_REPAIR("tagAssociationRepair"),
+    LEGACY_ORIENTATION_BOOTSTRAP("legacyOrientationBootstrap"),
+    SCORING_ACTIVATION("scoringActivation"),
+    DAY_PLANNING_PROJECTION("dayPlanningProjection"),
+    TACTICAL_PLANNING_PROJECTION("tacticalPlanningProjection"),
+    STRATEGIC_PLANNING_PROJECTION("strategicPlanningProjection"),
+    PLANNING_REFERENCE_MERGE("planningReferenceMerge"),
+    DAY_RUNTIME_MERGE("dayRuntimeMerge"),
     CONVERSION_CLOSURE("conversionClosure"),
 }
 

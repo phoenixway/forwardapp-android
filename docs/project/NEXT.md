@@ -4,8 +4,9 @@
 
 On build 61225239, both directions passed. Round trips dropped to 64.6 s
 and 67.6 s, and Workspace backlog merge took less than 0.5 s on both phones.
-Split projection and validation (9–15 s per merge) into operation timings
-before choosing the next latency optimization. Track memory separately.
+The next APK reports individual projection and validation timings. Initiate
+two exchanges from A1, first with no edits and then after renaming one existing
+Orientation. Confirm the rename on A2 and compare both diagnostic reports.
 [Staged import contract](../sync/architecture/WIFI-STAGED-IMPORT.md)
 
 ## Sync lifecycle acceptance

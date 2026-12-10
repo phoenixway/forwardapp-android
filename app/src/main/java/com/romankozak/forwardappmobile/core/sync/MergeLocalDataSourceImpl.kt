@@ -28,7 +28,6 @@ import com.romankozak.forwardappmobile.core.data.models.entities.ContextConfigur
 import com.romankozak.forwardappmobile.core.data.models.entities.Goal
 import com.romankozak.forwardappmobile.core.data.models.sync.ChangeType
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
-import com.romankozak.forwardappmobile.core.data.models.sync.CURRENT_PLANNING_FORMAT_VERSION
 import com.romankozak.forwardappmobile.core.data.models.sync.SyncChange
 import com.romankozak.forwardappmobile.core.data.models.sync.requireValidCanonicalDayThemePayload
 import com.romankozak.forwardappmobile.core.data.models.sync.requireValidCanonicalOrientationPayload
@@ -667,31 +666,37 @@ class MergeLocalDataSourceImpl
                 },
             )
             markSnapshotMergeStep(SnapshotMergeStep.PROJECT_AND_VALIDATE)
-            if (bundle.workspaceTagRefs != null) {
-                systemWorkspaceTagSeed.markImportedCanonicalCollections(
-                    workspaceIds =
-                        bundle.workspaces.orEmpty().map { it.id } +
-                            bundle.workspaceTagRefs.orEmpty().map { it.workspaceId },
-                )
-            } else {
-                systemWorkspaceTagSeed.ingestLegacySystemTagProjection(
-                    legacyTagsByWorkspaceId =
-                        bundle.contexts.associate { context ->
-                            context.id to context.tags.orEmpty()
-                        },
-                )
+            measureSnapshotMergeOperation(SnapshotMergeOperation.SYSTEM_TAG_PROJECTION) {
+                if (bundle.workspaceTagRefs != null) {
+                    systemWorkspaceTagSeed.markImportedCanonicalCollections(
+                        workspaceIds =
+                            bundle.workspaces.orEmpty().map { it.id } +
+                                bundle.workspaceTagRefs.orEmpty().map { it.workspaceId },
+                    )
+                } else {
+                    systemWorkspaceTagSeed.ingestLegacySystemTagProjection(
+                        legacyTagsByWorkspaceId =
+                            bundle.contexts.associate { context ->
+                                context.id to context.tags.orEmpty()
+                            },
+                    )
+                }
             }
             if (bundle.workspaceCapabilityInstances == null) {
                 // Explicit import-only compatibility boundary. Normal bootstrap
                 // intentionally ignores promoted-System legacy capability drift.
-                contextWorkspaceWriteThrough.ingestLegacySystemCapabilityProjection(
-                    legacyContextEvidence = contextIngress.systemEvidence,
-                    legacyConfigurationEvidence = legacySystemConfigurationEvidence,
-                )
+                measureSnapshotMergeOperation(SnapshotMergeOperation.LEGACY_CAPABILITY_PROJECTION) {
+                    contextWorkspaceWriteThrough.ingestLegacySystemCapabilityProjection(
+                        legacyContextEvidence = contextIngress.systemEvidence,
+                        legacyConfigurationEvidence = legacySystemConfigurationEvidence,
+                    )
+                }
             }
             // InboxRecordLink is a local materialized cache only.
             // Rebuild Goal/Inbox hashtag associations from effective ordinary-Context + canonical-System tag ownership.
-            tagAssociationHandler.repairAllAssociations()
+            measureSnapshotMergeOperation(SnapshotMergeOperation.TAG_ASSOCIATION_REPAIR) {
+                tagAssociationHandler.repairAllAssociations()
+            }
             // A pre-canonical backup carries Main Beacon group membership only
             // in the legacy full-set collection. If the destination has already
             // CUT_OVER, ordinary bootstrap intentionally ignores legacy drift.
@@ -699,33 +704,27 @@ class MergeLocalDataSourceImpl
             // migration input and must be materialized into canonical PART_OF
             // relations before compatibility projection runs.
             if (!bundle.hasCanonicalOrientationPayload()) {
-                canonicalOrientationBootstrapper.ensureBootstrapped(
-                    ingestLegacyMainBeaconMemberships = true,
-                )
+                measureSnapshotMergeOperation(SnapshotMergeOperation.LEGACY_ORIENTATION_BOOTSTRAP) {
+                    canonicalOrientationBootstrapper.ensureBootstrapped(
+                        ingestLegacyMainBeaconMemberships = true,
+                    )
+                }
             }
-            canonicalScoringAuthorityActivator.ensureActivated()
-            dayPlanningAuthorityActivator.ensureActivated()
-            if (bundle.planningFormatVersion == null) {
-                dayPlanningAuthorityActivator.ingestLegacyCompatibilityProjection()
+            measureSnapshotMergeOperation(SnapshotMergeOperation.SCORING_ACTIVATION) {
+                canonicalScoringAuthorityActivator.ensureActivated()
             }
-            dayPlanningAuthorityActivator.projectCompatibilityRows()
+            projectMergedPlanning(
+                bundle.planningFormatVersion,
+                dayPlanningAuthorityActivator,
+                tacticalPlanningAuthorityActivator,
+                strategicPlanningAuthorityActivator,
+                strategicPlanningAdapter,
+            )
 
-            if (bundle.planningFormatVersion == null) {
-                tacticalPlanningAuthorityActivator.ensureActivated()
-            } else {
-                tacticalPlanningAuthorityActivator.admitCanonicalIngress()
+            measureSnapshotMergeOperation(SnapshotMergeOperation.PLANNING_REFERENCE_MERGE) {
+                com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceSyncStore(db)
+                    .merge(bundle.planningReferences)
             }
-            tacticalPlanningAuthorityActivator.projectCompatibilityRows()
-            if (bundle.planningFormatVersion in setOf(CURRENT_PLANNING_FORMAT_VERSION,
-                    com.romankozak.forwardappmobile.core.data.models.sync.COMPOSITION_PLANNING_FORMAT_VERSION)) {
-                strategicPlanningAuthorityActivator.admitCanonicalIngress()
-            } else {
-                strategicPlanningAuthorityActivator.ensureActivated()
-            }
-            strategicPlanningAdapter?.projectCompatibilityRows()
-
-            com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceSyncStore(db)
-                .merge(bundle.planningReferences)
             measureSnapshotMergeOperation(SnapshotMergeOperation.CONVERSION_CLOSURE) {
                 com.romankozak.forwardappmobile.data.orientation.CanonicalSubjectConversionStore(db).validateCurrentClosure()
             }
@@ -736,7 +735,9 @@ class MergeLocalDataSourceImpl
                     "merge runtime import phase=${runtimeState.currentPhase} sleepAt=${runtimeState.sleepAt} " +
                         "wokeAt=${runtimeState.wokeAt} updatedAt=${runtimeState.updatedAt}",
                 )
-                dayManagementRuntimeRepository.mergeSnapshot(runtimeState)
+                measureSnapshotMergeOperation(SnapshotMergeOperation.DAY_RUNTIME_MERGE) {
+                    dayManagementRuntimeRepository.mergeSnapshot(runtimeState)
+                }
             }
             markSnapshotMergeStep(SnapshotMergeStep.RECONCILE)
             if (contextPersistenceMode == ContextPersistenceMode.NORMAL_MERGE) {
