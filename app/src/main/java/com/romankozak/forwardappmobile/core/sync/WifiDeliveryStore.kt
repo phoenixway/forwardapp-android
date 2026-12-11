@@ -1,0 +1,183 @@
+package com.romankozak.forwardappmobile.core.sync
+
+import android.database.Cursor
+import androidx.room.withTransaction
+import com.romankozak.forwardappmobile.database.AppDatabase
+import com.romankozak.forwardappmobile.sync.*
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.io.File
+import java.security.MessageDigest
+
+/** Negotiated delivery prototype. Tables and test pairings are installed explicitly. */
+internal class WifiDeliveryStore(private val db: AppDatabase) {
+    enum class Role { SEND, RECEIVE }
+
+    private val sql get() = db.openHelper.writableDatabase
+
+    suspend fun install() = db.withTransaction {
+        sql.execSQL(
+            """CREATE TABLE IF NOT EXISTS wifi_delivery (
+                binding TEXT NOT NULL, role TEXT NOT NULL, senderGen TEXT NOT NULL, receiverGen TEXT NOT NULL,
+                coverage INTEGER NOT NULL, epoch TEXT NOT NULL, acknowledged INTEGER,
+                transferId TEXT, fromSeq INTEGER, throughSeq INTEGER, digest TEXT,
+                PRIMARY KEY(binding, role))""",
+        )
+        sql.execSQL(
+            """CREATE TABLE IF NOT EXISTS wifi_delivery_body (
+                binding TEXT NOT NULL, ordinal INTEGER NOT NULL, bytes BLOB NOT NULL,
+                PRIMARY KEY(binding, ordinal))""",
+        )
+    }
+
+    /** An incoming transfer cannot create or replace a binding. */
+    suspend fun register(direction: WifiDeliveryDirection, role: Role) = db.withTransaction {
+        sql.execSQL(
+            """INSERT OR IGNORE INTO wifi_delivery(binding,role,senderGen,receiverGen,coverage,epoch)
+               VALUES (?,?,?,?,?,?)""",
+            arrayOf(direction.bindingId, role.name, direction.senderGeneration, direction.receiverGeneration,
+                direction.coverageVersion, direction.epoch),
+        )
+        state(direction, role)
+        Unit
+    }
+
+    private data class Stored(val acknowledged: Long?, val manifest: WifiDeliveryManifest?)
+
+    private fun state(direction: WifiDeliveryDirection, role: Role): Stored =
+        sql.query(
+            """SELECT senderGen,receiverGen,coverage,epoch,acknowledged,transferId,fromSeq,throughSeq,digest
+               FROM wifi_delivery WHERE binding=? AND role=?""",
+            arrayOf(direction.bindingId, role.name),
+        ).use { row ->
+            require(row.moveToFirst()) { "Unknown delivery direction" }
+            require(row.getString(0) == direction.senderGeneration && row.getString(1) == direction.receiverGeneration &&
+                row.getInt(2) == direction.coverageVersion && row.getString(3) == direction.epoch) { "Obsolete delivery direction" }
+            val manifest = if (row.isNull(5)) null else WifiDeliveryManifest(
+                direction, row.getString(5), row.nullableLong(6), row.getLong(7), row.getString(8),
+            )
+            Stored(row.nullableLong(4), manifest)
+        }
+
+    private fun Cursor.nullableLong(index: Int): Long? = if (isNull(index)) null else getLong(index)
+
+    private fun readSender(direction: WifiDeliveryDirection): WifiDeliverySender {
+        val stored = state(direction, Role.SEND)
+        return WifiDeliverySender(direction, stored.acknowledged, stored.manifest)
+    }
+
+    private fun readReceiver(direction: WifiDeliveryDirection): WifiDeliveryReceiver =
+        WifiDeliveryReceiver(direction, state(direction, Role.RECEIVE).manifest?.let(::WifiDeliveryReceipt))
+
+    suspend fun sender(direction: WifiDeliveryDirection) = db.withTransaction { readSender(direction) }
+    suspend fun receiver(direction: WifiDeliveryDirection) = db.withTransaction { readReceiver(direction) }
+
+    private fun saveManifest(m: WifiDeliveryManifest, role: Role) {
+        sql.execSQL(
+            """UPDATE wifi_delivery SET transferId=?, fromSeq=?, throughSeq=?, digest=? WHERE binding=? AND role=?""",
+            arrayOf(m.transferId, m.fromExclusive, m.throughInclusive, m.sha256, m.direction.bindingId, role.name),
+        )
+    }
+
+    /** The input is a local spool produced at the manifest's consistent snapshot cut. */
+    suspend fun freeze(manifest: WifiDeliveryManifest, history: WifiJournalWindow, file: File) = db.withTransaction {
+        val sender = readSender(manifest.direction)
+        sender.freeze(manifest, history)
+        if (sender.pending == manifest) return@withTransaction
+        var ordinal = 0
+        val actual = streamFile(file) { bytes, size ->
+            sql.execSQL(
+                "INSERT INTO wifi_delivery_body(binding,ordinal,bytes) VALUES (?,?,?)",
+                arrayOf(manifest.direction.bindingId, ordinal++, if (size == bytes.size) bytes else bytes.copyOf(size)),
+            )
+        }
+        require(actual == manifest.sha256) { "Frozen body digest mismatch" }
+        saveManifest(manifest, Role.SEND)
+    }
+
+    /** Reconstruct into an owned spool before network I/O. A concurrent ACK cannot remove half the body. */
+    suspend fun <T> withFrozenBody(manifest: WifiDeliveryManifest, directory: File, send: suspend (File) -> T): T =
+        withWifiSnapshotSpool(directory) { spool ->
+            db.withTransaction {
+                require(readSender(manifest.direction).pending == manifest) { "No matching frozen transfer" }
+                val hash = MessageDigest.getInstance("SHA-256")
+                var total = 0L
+                spool.outputStream().buffered().use { output ->
+                    sql.query(
+                        "SELECT bytes FROM wifi_delivery_body WHERE binding=? ORDER BY ordinal",
+                        arrayOf(manifest.direction.bindingId),
+                    ).use { rows ->
+                        while (rows.moveToNext()) {
+                            currentCoroutineContext().ensureActive()
+                            val bytes = rows.getBlob(0)
+                            total += bytes.size
+                            requireWifiSnapshotSize(total)
+                            hash.update(bytes)
+                            output.write(bytes)
+                        }
+                    }
+                }
+                requireWifiSnapshotSize(total)
+                check(hash.hex() == manifest.sha256) { "Stored body digest mismatch" }
+            }
+            send(spool)
+        }
+
+    /** Only verified, private bytes reach the domain writer. Return a receipt after the Room commit. */
+    suspend fun receive(
+        manifest: WifiDeliveryManifest,
+        incoming: File,
+        directory: File,
+        apply: suspend (File) -> Unit,
+    ): WifiDeliveryReceipt = withWifiSnapshotSpool(directory) { verified ->
+        val digest = verified.outputStream().buffered().use { output ->
+            streamFile(incoming) { bytes, size -> output.write(bytes, 0, size) }
+        }
+        require(digest == manifest.sha256) { "Received body digest mismatch" }
+        db.withTransaction {
+            when (val admission = readReceiver(manifest.direction).admit(manifest)) {
+                is WifiDeliveryAdmission.Apply -> {
+                    apply(verified)
+                    saveManifest(manifest, Role.RECEIVE)
+                    requireNotNull(admission.next.lastReceipt)
+                }
+                is WifiDeliveryAdmission.Replay -> admission.receipt
+                is WifiDeliveryAdmission.Reject -> throw IllegalArgumentException("Rejected transfer: ${admission.reason}")
+            }
+        }
+    }
+
+    suspend fun acknowledge(receipt: WifiDeliveryReceipt): Boolean = db.withTransaction {
+        val direction = receipt.manifest.direction
+        val next = readSender(direction).acknowledge(receipt) ?: return@withTransaction false
+        sql.execSQL(
+            """UPDATE wifi_delivery SET acknowledged=?, transferId=NULL, fromSeq=NULL, throughSeq=NULL, digest=NULL
+               WHERE binding=? AND role=?""",
+            arrayOf(next.acknowledgedThrough, direction.bindingId, Role.SEND.name),
+        )
+        sql.execSQL("DELETE FROM wifi_delivery_body WHERE binding=?", arrayOf(direction.bindingId))
+        true
+    }
+
+    private suspend fun streamFile(file: File, consume: (ByteArray, Int) -> Unit): String {
+        requireWifiSnapshotSize(file.length())
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+                requireWifiSnapshotSize(total)
+                hash.update(buffer, 0, n)
+                consume(buffer, n)
+            }
+            requireWifiSnapshotSize(total)
+        }
+        return hash.hex()
+    }
+
+    private fun MessageDigest.hex() = digest().joinToString("") { "%02x".format(it) }
+}
