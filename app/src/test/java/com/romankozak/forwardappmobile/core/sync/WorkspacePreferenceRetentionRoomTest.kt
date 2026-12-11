@@ -15,12 +15,15 @@ import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class WorkspacePreferenceRetentionRoomTest {
+    @get:Rule val tmp = TemporaryFolder()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val names = mutableListOf<String>()
     private val opened = mutableListOf<AppDatabase>()
@@ -94,6 +97,45 @@ class WorkspacePreferenceRetentionRoomTest {
 
     private fun confirm(peer: Peer) {
         peer.sender = requireNotNull(peer.sender.acknowledge(requireNotNull(peer.receiver.lastReceipt)))
+    }
+
+    @Test fun preparationRollsBackStagedBytesAndRespectsRetentionAndDeletionBoundaries() = runBlocking {
+        val db = source()
+        val capture = journal(db)
+        val store = WifiDeliveryStore(db, capture::generation)
+        store.install()
+        store.register(direction, WifiDeliveryStore.Role.SEND)
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL(
+            """CREATE TRIGGER reject_manifest BEFORE UPDATE OF transferId ON wifi_delivery
+               BEGIN SELECT RAISE(ABORT, 'freeze interrupted'); END""",
+        )
+        val interrupted = runCatching { store.preparePreferences(direction, tmp.root) }
+        assertTrue(interrupted.exceptionOrNull().toString(),
+            interrupted.exceptionOrNull()?.message.orEmpty().contains("freeze interrupted"))
+        assertNull(store.sender(direction).pending)
+        assertEquals(0, sql.query("SELECT COUNT(*) FROM wifi_delivery_body").use { it.moveToFirst(); it.getInt(0) })
+        sql.execSQL("DROP TRIGGER reject_manifest")
+
+        val baseline = (store.preparePreferences(direction, tmp.root) as WifiPreferencePreparation.Ready).manifest
+        assertEquals(0L, baseline.throughInclusive)
+        store.withFrozenBody(baseline, tmp.root) { file -> assertEquals("[]", file.readText()) }
+        for (i in 1..3) write(db, "v$i", i.toLong())
+        assertEquals(baseline, (store.preparePreferences(direction, tmp.root) as WifiPreferencePreparation.Ready).manifest)
+        assertTrue(store.acknowledge(WifiDeliveryReceipt(baseline)))
+        assertEquals(WifiPreferencePreparation.RebaselineRequired, store.preparePreferences(direction, tmp.root))
+        assertNull(store.sender(direction).pending)
+
+        val fresh = direction.copy(epoch = "rebased")
+        store.register(fresh, WifiDeliveryStore.Role.SEND, previous = direction)
+        val replacement = (store.preparePreferences(fresh, tmp.root) as WifiPreferencePreparation.Ready).manifest
+        assertNull(replacement.fromExclusive)
+        assertEquals(3L, replacement.throughInclusive)
+        assertTrue(store.acknowledge(WifiDeliveryReceipt(replacement)))
+        db.withTransaction { sql.execSQL("DELETE FROM workspace_presentation_preferences") }
+        assertEquals(WifiPreferencePreparation.DeletionEvidenceRequired, store.preparePreferences(fresh, tmp.root))
+        assertNull(store.sender(fresh).pending)
+        assertEquals(3L, store.sender(fresh).acknowledgedThrough)
     }
 
     @Test fun offlinePeerRebaselinesAndOtherPeerKeepsItsEpoch() = runBlocking {

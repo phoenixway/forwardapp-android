@@ -10,6 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.security.MessageDigest
+import java.util.UUID
 
 /** Negotiated delivery prototype. Tables and test pairings are installed explicitly. */
 internal class WifiDeliveryStore(
@@ -114,15 +115,44 @@ internal class WifiDeliveryStore(
         val sender = readSender(manifest.direction)
         sender.freeze(manifest, history)
         if (sender.pending == manifest) return@withTransaction
+        require(persistBody(manifest.direction, file) == manifest.sha256) { "Frozen body digest mismatch" }
+        saveManifest(manifest, Role.SEND)
+    }
+
+    /** For the opt-in preference prototype. The writer owns the cut, row images and pending bytes together. */
+    suspend fun preparePreferences(direction: WifiDeliveryDirection, directory: File): WifiPreferencePreparation =
+        db.withTransaction {
+            require(direction.coverageVersion == 1) { "Unsupported preference coverage" }
+            val sender = readSender(direction)
+            val capture = WorkspacePreferenceJournal(sql)
+            val history = capture.window()
+            require(history.generation == direction.senderGeneration) { "Obsolete capture generation" }
+            sender.pending?.let { return@withTransaction WifiPreferencePreparation.Ready(it) }
+            when (sender.nextFreezeAction(history)) {
+                WifiDeliveryAction.CAUGHT_UP -> WifiPreferencePreparation.NoChanges
+                WifiDeliveryAction.REQUIRE_DELETION_EVIDENCE -> WifiPreferencePreparation.DeletionEvidenceRequired
+                WifiDeliveryAction.NEGOTIATE_NEW_EPOCH -> WifiPreferencePreparation.RebaselineRequired
+                WifiDeliveryAction.FREEZE_BASELINE, WifiDeliveryAction.FREEZE_DELTA -> withWifiSnapshotSpool(directory) { file ->
+                    val from = sender.acknowledgedThrough
+                    file.wifiSnapshotWriter().use { capture.writeImages(history, from, it) }
+                    val manifest = WifiDeliveryManifest(direction, UUID.randomUUID().toString(), from,
+                        history.head, persistBody(direction, file))
+                    sender.freeze(manifest, history)
+                    saveManifest(manifest, Role.SEND)
+                    WifiPreferencePreparation.Ready(manifest)
+                }
+                else -> error("Unexpected pending-transfer action during capture")
+            }
+        }
+
+    private suspend fun persistBody(direction: WifiDeliveryDirection, file: File): String {
         var ordinal = 0
-        val actual = streamFile(file) { bytes, size ->
+        return streamFile(file) { bytes, size ->
             sql.execSQL(
                 "INSERT INTO wifi_delivery_body(binding,ordinal,bytes) VALUES (?,?,?)",
-                arrayOf<Any?>(manifest.direction.bindingId, ordinal++, if (size == bytes.size) bytes else bytes.copyOf(size)),
+                arrayOf<Any?>(direction.bindingId, ordinal++, if (size == bytes.size) bytes else bytes.copyOf(size)),
             )
         }
-        require(actual == manifest.sha256) { "Frozen body digest mismatch" }
-        saveManifest(manifest, Role.SEND)
     }
 
     /** Reconstruct into an owned spool before network I/O. A concurrent ACK cannot remove half the body. */
@@ -238,4 +268,13 @@ internal class WifiDeliveryStore(
     }
 
     private fun MessageDigest.hex() = digest().joinToString("") { "%02x".format(it) }
+}
+
+
+/** NoChanges describes this sender's local preference cut, not the remote database. */
+internal sealed interface WifiPreferencePreparation {
+    data class Ready(val manifest: WifiDeliveryManifest) : WifiPreferencePreparation
+    object NoChanges : WifiPreferencePreparation
+    object RebaselineRequired : WifiPreferencePreparation
+    object DeletionEvidenceRequired : WifiPreferencePreparation
 }

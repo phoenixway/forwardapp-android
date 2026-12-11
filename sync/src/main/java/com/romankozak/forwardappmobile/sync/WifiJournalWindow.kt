@@ -44,6 +44,13 @@ fun WifiDeliverySender.nextAction(
     if (pending != null) {
         return if (frozenFileAvailable) WifiDeliveryAction.RESEND_FROZEN else WifiDeliveryAction.NEGOTIATE_NEW_EPOCH
     }
+    return nextFreezeAction(history)
+}
+
+/** Local capture decision once any pending transfer has been reconciled. */
+fun WifiDeliverySender.nextFreezeAction(history: WifiJournalWindow): WifiDeliveryAction {
+    require(pending == null)
+    if (history.generation != direction.senderGeneration) return WifiDeliveryAction.NEGOTIATE_NEW_EPOCH
     val cursor = acknowledgedThrough
     return when {
         (cursor ?: 0L) < history.lastUnprovenRemoval -> WifiDeliveryAction.REQUIRE_DELETION_EVIDENCE

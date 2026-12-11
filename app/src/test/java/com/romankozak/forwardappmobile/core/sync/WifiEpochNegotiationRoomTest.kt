@@ -2,7 +2,8 @@ package com.romankozak.forwardappmobile.core.sync
 
 import android.content.Context
 import androidx.room.Room
-import androidx.room.withTransaction
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.google.gson.Gson
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
@@ -12,7 +13,6 @@ import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.sync.WifiDeliveryDirection
 import com.romankozak.forwardappmobile.sync.WifiDeliveryManifest
 import com.romankozak.forwardappmobile.sync.WifiDeliveryReceipt
-import com.romankozak.forwardappmobile.sync.WifiJournalWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -56,14 +56,17 @@ class WifiEpochNegotiationRoomTest {
         return WifiPairIdentity(ks.getCertificate(name) as X509Certificate, ks.getKey(name, "fixture-only".toCharArray()) as PrivateKey)
     }
 
-    private class Node(val db: AppDatabase, val generation: String) {
-        val store = WifiDeliveryStore(db) { generation }
+    private class Node(val db: AppDatabase) {
         val sql get() = db.openHelper.writableDatabase
+        val store = WifiDeliveryStore(db) { WorkspacePreferenceCapture(sql).generation() }
     }
 
     private suspend fun nodes(block: suspend (Node, Node) -> Unit) {
         fun open(i: Int) = Node(Room.databaseBuilder(context, AppDatabase::class.java, names[i])
-            .allowMainThreadQueries().build(), "gen-$i")
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onCreate(db: SupportSQLiteDatabase) =
+                    WorkspacePreferenceCapture(db).install(UUID.randomUUID().toString())
+            }).allowMainThreadQueries().build())
         val left = open(0)
         try {
             val right = open(1)
@@ -143,27 +146,19 @@ class WifiEpochNegotiationRoomTest {
     private val owner = WorkspaceEntity("workspace", "W", null, null, 1, 1, null, false, 1, "STANDALONE", null)
     private val gson = Gson()
 
-    private suspend fun Node.edit(value: String, time: Long) {
+    private suspend fun Node.edit(value: String, time: Long, workspaceId: String = owner.id) {
         WorkspacePresentationPreferencesRepository(db, db.workspaceDao(), db.workspacePresentationPreferencesDao())
-            .setDefaultViewMode(owner.id, value, time)
+            .setDefaultViewMode(workspaceId, value, time)
     }
 
-    private suspend fun Node.freeze(direction: WifiDeliveryDirection, from: Long?, through: Long) = db.withTransaction {
-        val image = db.workspacePresentationPreferencesDao().getAll().single().toTransportSnapshot()
-        val file = tmp.newFile()
-        try {
-            // Multiple I/O buffers and durable chunks, including insignificant bytes at the end.
-            file.writeText(gson.toJson(image) + " ".repeat(135_001))
-            val manifest = WifiDeliveryManifest(direction, UUID.randomUUID().toString(), from, through, sha256Hex(file.readBytes()))
-            store.freeze(manifest, WifiJournalWindow(generation, 0, through), file)
-            manifest
-        } finally { check(file.delete()) }
+    private suspend fun Node.prepare(direction: WifiDeliveryDirection): WifiDeliveryManifest =
+        (store.preparePreferences(direction, tmp.root) as WifiPreferencePreparation.Ready).manifest
+
+    private fun preferenceRows(file: File) = file.bufferedReader().use {
+        gson.fromJson(it, Array<WorkspacePresentationPreferencesSnapshot>::class.java).toList()
     }
 
-    private suspend fun Node.applyPreference(file: File) {
-        val pref = file.reader().use { gson.fromJson(it, WorkspacePresentationPreferencesSnapshot::class.java) }
-        db.mergeWorkspacePresentationPreferences(listOf(pref))
-    }
+    private suspend fun Node.applyPreferences(file: File) = db.mergeWorkspacePresentationPreferences(preferenceRows(file))
 
     @Test fun lostDeliveryReplyReplaysCommittedPreferenceAfterReopen() = runBlocking {
         val clientPair = a.confirm(b.certificate)
@@ -175,22 +170,39 @@ class WifiEpochNegotiationRoomTest {
             val handshake = exchange(sender, receiver)
             val direction = handshake.first.getOrThrow()
             assertEquals(direction, handshake.second.getOrThrow())
-            listOf(left, right).forEach { it.db.workspaceDao().upsert(listOf(owner)) }
+            val unchanged = owner.copy(id = "another-workspace")
+            listOf(left, right).forEach { it.db.workspaceDao().upsert(listOf(owner, unchanged)) }
+            // The baseline spans multiple transport buffers and persisted body chunks.
+            left.edit("x".repeat(135_001), 1, unchanged.id)
             left.edit("baseline", 1)
-            val baseline = left.freeze(direction, null, 1)
+            val baseline = left.prepare(direction)
+            assertNull(baseline.fromExclusive)
+            assertEquals(2L, baseline.throughInclusive)
+            left.store.withFrozenBody(baseline, tmp.root) { body ->
+                assertEquals(listOf(unchanged.id, owner.id), preferenceRows(body).map { it.workspaceId })
+            }
             val delivered = connected({ sender.sendPending(it, tmp.root) }, { raw ->
-                receiver.receivePending(raw, tmp.root) { right.applyPreference(it) }
+                receiver.receivePending(raw, tmp.root) { right.applyPreferences(it) }
             })
             assertEquals(WifiDeliveryReceipt(baseline), delivered.second.getOrThrow())
             assertEquals(delivered.second.getOrThrow(), delivered.first.getOrThrow())
 
-            left.edit("оновлено", 2)
-            delta = left.freeze(direction, 1, 2)
-            left.edit("later edit", 3)
+            left.edit("intermediate", 2)
+            left.edit("оновлено", 3)
+            delta = left.prepare(direction)
+            assertEquals(2L, delta.fromExclusive)
+            assertEquals(4L, delta.throughInclusive)
+            left.store.withFrozenBody(delta, tmp.root) { body ->
+                val image = preferenceRows(body).single()
+                assertEquals(owner.id, image.workspaceId)
+                assertEquals("оновлено", image.defaultViewModeName)
+            }
+            left.edit("later edit", 4)
+            assertEquals(delta, left.prepare(direction))
             val lost = connected({ sender.sendPending(it, tmp.root) }, { raw ->
                 receiver.respondForDelivery(raw) { active, input, _ ->
                     // End the authenticated connection after the real Room commit, before writing its receipt.
-                    WifiDeliveryFrames.receive(input, active, right.store, tmp.root) { right.applyPreference(it) }
+                    WifiDeliveryFrames.receive(input, active, right.store, tmp.root) { right.applyPreferences(it) }
                 }
             })
             assertEquals(WifiDeliveryReceipt(delta), lost.second.getOrThrow())
@@ -201,7 +213,8 @@ class WifiEpochNegotiationRoomTest {
             val receiver = WifiEpochNegotiation(right.store, serverPair)
             val pending = left.store.sender(delta.direction)
             assertEquals(delta, pending.pending)
-            assertEquals(1L, pending.acknowledgedThrough)
+            assertEquals(delta, left.prepare(delta.direction))
+            assertEquals(2L, pending.acknowledgedThrough)
             val committed = right.store.receiver(delta.direction).lastReceipt
             assertEquals(WifiDeliveryReceipt(delta), committed)
             assertEquals("оновлено", right.db.workspacePresentationPreferencesDao().getRaw(owner.id)?.defaultViewModeName)
@@ -224,8 +237,20 @@ class WifiEpochNegotiationRoomTest {
             })
             assertEquals(committed, retry.second.getOrThrow())
             assertEquals(committed, retry.first.getOrThrow())
-            assertEquals(2L, left.store.sender(delta.direction).acknowledgedThrough)
+            assertEquals(4L, left.store.sender(delta.direction).acknowledgedThrough)
             assertNull(left.store.sender(delta.direction).pending)
+
+            val next = left.prepare(delta.direction)
+            assertEquals(4L, next.fromExclusive)
+            assertEquals(5L, next.throughInclusive)
+            assertNotEquals(delta.transferId, next.transferId)
+            val latest = connected({ sender.sendPending(it, tmp.root) }, { raw ->
+                receiver.receivePending(raw, tmp.root) { right.applyPreferences(it) }
+            })
+            assertEquals(WifiDeliveryReceipt(next), latest.first.getOrThrow())
+            assertEquals(latest.first.getOrThrow(), latest.second.getOrThrow())
+            assertEquals("later edit", right.db.workspacePresentationPreferencesDao().getRaw(owner.id)?.defaultViewModeName)
+            assertEquals(WifiPreferencePreparation.NoChanges, left.store.preparePreferences(delta.direction, tmp.root))
         }
     }
 

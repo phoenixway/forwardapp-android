@@ -83,7 +83,7 @@ internal class WifiSnapshotFileContent(private val file: File) : OutgoingContent
 }
 
 
-internal fun File.wifiSnapshotWriter() = object : FilterOutputStream(outputStream()) {
+fun File.wifiSnapshotWriter() = object : FilterOutputStream(outputStream()) {
     private var total = 0L
 
     private fun reserve(count: Int) {

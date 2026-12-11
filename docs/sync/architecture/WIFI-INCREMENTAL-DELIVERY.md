@@ -316,6 +316,29 @@ sender able to retry after reopening. The receiver checks the bytes again
 and returns its durable receipt on replay. One socket carries exactly one
 exchange. Closing either end releases the socket and local spools.
 
-The harness supplies the preference snapshot at a consistent cut and the
-domain merge callback. Automatic capture-to-freeze selection, provisioning
-on phones and full domain coverage are subsequent integration work.
+## Preparing a preference transfer from capture
+
+For an explicitly installed preference journal and a negotiated sending
+direction, `WifiDeliveryStore.preparePreferences` reads the sender's acknowledged
+sequence and the journal head in a single Room writer transaction. A pending
+manifest takes precedence over new edits and journal eviction. Its ID, bytes
+and upper sequence stay available for retry until acknowledged.
+
+For the first transfer the sender streams all preference rows into a JSON
+array, including an empty array for an empty baseline. Subsequent transfers
+include the last captured image of each changed Workspace between the
+acknowledged sequence (exclusive) and head (inclusive), in Workspace ID order.
+The transaction persists the exact UTF-8 bytes in chunks together with their
+SHA-256 and manifest. Writes committed after this cut are eligible for the
+following transfer. Failure during preparation rolls back the pending state
+and chunks. Network I/O starts after the transaction commits.
+
+With no newer local change the sender can skip preparing a body. A gap in
+retained history requires epoch negotiation. An uncovered physical deletion
+requires versioned deletion evidence. Only a received matching receipt can
+advance the sender's acknowledged sequence. End-to-end idle confirmation still
+requires exchanging the actual remote checkpoint.
+
+The journal installer and authenticated socket harness remain opt-in test
+fixtures. Production provisioning and complete change coverage are still
+required for rollout.

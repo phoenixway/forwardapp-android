@@ -8,10 +8,8 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace
 internal class WorkspacePreferenceCapture(private val sql: SupportSQLiteDatabase) {
     data class Entry(val sequence: Long, val removed: Boolean, val image: WorkspacePresentationPreferencesSnapshot)
 
-    private val fields = listOf(
-        "workspaceId", "defaultViewModeName", "isAttachmentsExpanded", "showCheckboxes",
-        "createdAt", "updatedAt", "version",
-    )
+    private val fields = WorkspacePreferenceJournal.fields
+    private val journal = WorkspacePreferenceJournal(sql)
 
     fun install(generation: String, maxEntries: Int = 256, maxTextBytes: Int = 4096) {
         check(sql.inTransaction())
@@ -66,11 +64,7 @@ internal class WorkspacePreferenceCapture(private val sql: SupportSQLiteDatabase
         sql.execSQL("INSERT INTO capture_generation(singleton,value) VALUES (1, ?)", arrayOf(value))
     }
 
-    fun window(): WifiJournalWindow =
-        sql.query("SELECT value, floor, head, lastRemoval FROM capture_generation").use {
-            check(it.moveToFirst())
-            WifiJournalWindow(it.getString(0), it.getLong(1), it.getLong(2), it.getLong(3))
-        }
+    fun window(): WifiJournalWindow = journal.window()
 
     fun generation(): String = window().generation
 
@@ -88,16 +82,7 @@ internal class WorkspacePreferenceCapture(private val sql: SupportSQLiteDatabase
         sql.query("SELECT sequence, removed, ${fields.joinToString()} FROM preference_changes WHERE sequence > ? AND sequence <= ? ORDER BY sequence", arrayOf(after, through)).use { rows ->
             buildList {
                 while (rows.moveToNext()) {
-                    val image = WorkspacePresentationPreferencesSnapshot(
-                        workspaceId = rows.getString(2),
-                        defaultViewModeName = if (rows.isNull(3)) null else rows.getString(3),
-                        isAttachmentsExpanded = rows.getInt(4) != 0,
-                        showCheckboxes = rows.getInt(5) != 0,
-                        createdAt = rows.getLong(6),
-                        updatedAt = rows.getLong(7),
-                        version = rows.getLong(8),
-                    )
-                    add(Entry(rows.getLong(0), rows.getInt(1) != 0, image))
+                    add(Entry(rows.getLong(0), rows.getInt(1) != 0, rows.preferenceImage(offset = 2)))
                 }
             }
         }

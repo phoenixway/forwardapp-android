@@ -24,8 +24,9 @@ three loopback/Room tests on `23b49695d` (run `48756815562`). The authenticated
 exchange now transports one frozen preference body and its committed receipt.
 All seven negotiation, delivery and restart tests passed on `b159d08b1`
 (run `48790791663`), including lost and mismatched replies.
-Next, connect preference capture to the sender's freeze decision in a single
-Room snapshot and exercise a later edit while an earlier transfer is pending.
+Preference preparation now freezes the journal cut and body in a single Room
+transaction. Next, exchange the receiver's durable checkpoint during authenticated
+rounds so the sender can reconcile a lost receipt or confirm an idle round.
 Phone deployment still needs
 confirmed certificate provisioning, listener integration and complete change
 coverage.
