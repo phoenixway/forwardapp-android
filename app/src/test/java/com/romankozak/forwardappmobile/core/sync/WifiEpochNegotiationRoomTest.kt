@@ -1,23 +1,15 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import android.content.Context
-import androidx.room.Room
-import androidx.room.RoomDatabase
-import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.google.gson.Gson
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePresentationPreferencesRepository
-import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.sync.WifiDeliveryDirection
 import com.romankozak.forwardappmobile.sync.WifiDeliveryManifest
 import com.romankozak.forwardappmobile.sync.WifiDeliveryReceipt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -26,12 +18,6 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
-import java.security.KeyStore
-import java.security.PrivateKey
-import java.security.cert.X509Certificate
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -39,43 +25,13 @@ class WifiEpochNegotiationRoomTest {
     @get:Rule val tmp = TemporaryFolder()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val names = List(2) { "epoch-${UUID.randomUUID()}" }
-    private val a by lazy { identity("a") }
-    private val b by lazy { identity("b") }
+    private val a by lazy { wifiTestIdentity(tmp.root, "a") }
+    private val b by lazy { wifiTestIdentity(tmp.root, "b") }
 
-    // Ephemeral X.509 identities for real JSSE handshakes. No committed key material.
-    private fun identity(name: String): WifiPairIdentity {
-        val path = File(tmp.root, "$name.p12")
-        val keytool = File(System.getProperty("java.home"), "bin/keytool")
-        val process = ProcessBuilder(keytool.path, "-genkeypair", "-alias", name, "-keyalg", "EC",
-            "-groupname", "secp256r1", "-dname", "CN=$name", "-storetype", "PKCS12", "-keystore",
-            path.path, "-storepass", "fixture-only", "-validity", "30").redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        check(process.waitFor() == 0) { output }
-        val ks = KeyStore.getInstance("PKCS12")
-        path.inputStream().use { ks.load(it, "fixture-only".toCharArray()) }
-        return WifiPairIdentity(ks.getCertificate(name) as X509Certificate, ks.getKey(name, "fixture-only".toCharArray()) as PrivateKey)
-    }
-
-    private class Node(val db: AppDatabase) {
-        val sql get() = db.openHelper.writableDatabase
-        val store = WifiDeliveryStore(db) { WorkspacePreferenceCapture(sql).generation() }
-    }
-
-    private suspend fun nodes(block: suspend (Node, Node) -> Unit) {
-        fun open(i: Int) = Node(Room.databaseBuilder(context, AppDatabase::class.java, names[i])
-            .addCallback(object : RoomDatabase.Callback() {
-                override fun onCreate(db: SupportSQLiteDatabase) =
-                    WorkspacePreferenceCapture(db).install(UUID.randomUUID().toString())
-            }).allowMainThreadQueries().build())
-        val left = open(0)
-        try {
-            val right = open(1)
-            try {
-                left.store.install()
-                right.store.install()
-                block(left, right)
-            } finally { right.db.close() }
-        } finally { left.db.close() }
+    private suspend fun nodes(block: suspend (WifiTestNode, WifiTestNode) -> Unit) {
+        WifiTestNode.open(context, names[0]).use { left ->
+            WifiTestNode.open(context, names[1]).use { right -> block(left, right) }
+        }
     }
 
     @After fun clean() { names.forEach { context.deleteDatabase(it) } }
@@ -83,22 +39,7 @@ class WifiEpochNegotiationRoomTest {
     private suspend fun exchange(
         sender: WifiEpochNegotiation, receiver: WifiEpochNegotiation, reset: String? = null,
     ): Pair<Result<WifiDeliveryDirection>, Result<WifiDeliveryDirection>> =
-        connected({ sender.initiate(it, reset) }, receiver::respond)
-
-    private suspend fun <T> connected(
-        initiate: suspend (Socket) -> T,
-        respond: suspend (Socket) -> T,
-    ): Pair<Result<T>, Result<T>> = withContext(Dispatchers.IO) {
-        val loopback = InetAddress.getLoopbackAddress()
-        ServerSocket(0, 1, loopback).use { listener ->
-            listener.soTimeout = 15000
-            coroutineScope {
-                val accepted = async(Dispatchers.IO) { runCatching { respond(listener.accept()) } }
-                val offered = runCatching { initiate(Socket(loopback, listener.localPort)) }
-                offered to accepted.await()
-            }
-        }
-    }
+        wifiLoopback({ sender.initiate(it, reset) }, receiver::respond)
 
     @Test fun partialEpochInstallationRecoversAfterReopenAndKeepsReceiverProgress() = runBlocking {
         val clientPair = a.confirm(b.certificate)
@@ -132,13 +73,13 @@ class WifiEpochNegotiationRoomTest {
     @Test fun unconfirmedPeerAndIncompatibleCapabilitiesCannotInstallAnEpoch() = runBlocking {
         val client = a.confirm(b.certificate)
         val server = b.confirm(a.certificate)
-        val rogue = identity("c").confirm(b.certificate)
+        val rogue = wifiTestIdentity(tmp.root, "c").confirm(b.certificate)
         nodes { left, right ->
             val wrong = exchange(WifiEpochNegotiation(left.store, rogue), WifiEpochNegotiation(right.store, server))
             assertTrue(wrong.first.isFailure && wrong.second.isFailure)
             val missing = exchange(WifiEpochNegotiation(left.store, client, capabilities = 2), WifiEpochNegotiation(right.store, server))
             assertTrue(missing.first.isFailure && missing.second.isFailure)
-            val mixed = connected({ raw ->
+            val mixed = wifiLoopback({ raw ->
                 WifiEpochNegotiation(left.store, client).exchangePreferences(raw, tmp.root)
                 Unit
             }, { raw ->
@@ -154,19 +95,19 @@ class WifiEpochNegotiationRoomTest {
     private val owner = WorkspaceEntity("workspace", "W", null, null, 1, 1, null, false, 1, "STANDALONE", null)
     private val gson = Gson()
 
-    private suspend fun Node.edit(value: String, time: Long, workspaceId: String = owner.id) {
+    private suspend fun WifiTestNode.edit(value: String, time: Long, workspaceId: String = owner.id) {
         WorkspacePresentationPreferencesRepository(db, db.workspaceDao(), db.workspacePresentationPreferencesDao())
             .setDefaultViewMode(workspaceId, value, time)
     }
 
-    private suspend fun Node.prepare(direction: WifiDeliveryDirection): WifiDeliveryManifest =
+    private suspend fun WifiTestNode.prepare(direction: WifiDeliveryDirection): WifiDeliveryManifest =
         (store.preparePreferences(direction, tmp.root) as WifiPreferencePreparation.Ready).manifest
 
     private fun preferenceRows(file: File) = file.bufferedReader().use {
         gson.fromJson(it, Array<WorkspacePresentationPreferencesSnapshot>::class.java).toList()
     }
 
-    private suspend fun Node.applyPreferences(file: File) = db.mergeWorkspacePresentationPreferences(preferenceRows(file))
+    private suspend fun WifiTestNode.applyPreferences(file: File) = db.mergeWorkspacePresentationPreferences(preferenceRows(file))
 
     @Test fun lostDeliveryReplyReplaysCommittedPreferenceAfterReopen() = runBlocking {
         val clientPair = a.confirm(b.certificate)
@@ -189,7 +130,7 @@ class WifiEpochNegotiationRoomTest {
             left.store.withFrozenBody(baseline, tmp.root) { body ->
                 assertEquals(listOf(unchanged.id, owner.id), preferenceRows(body).map { it.workspaceId })
             }
-            val delivered = connected({ sender.sendPending(it, tmp.root) }, { raw ->
+            val delivered = wifiLoopback({ sender.sendPending(it, tmp.root) }, { raw ->
                 receiver.receivePending(raw, tmp.root) { right.applyPreferences(it) }
             })
             assertEquals(WifiDeliveryReceipt(baseline), delivered.second.getOrThrow())
@@ -207,7 +148,7 @@ class WifiEpochNegotiationRoomTest {
             }
             left.edit("later edit", 4)
             assertEquals(delta, left.prepare(direction))
-            val lost = connected({ sender.sendPending(it, tmp.root) }, { raw ->
+            val lost = wifiLoopback({ sender.sendPending(it, tmp.root) }, { raw ->
                 receiver.respondForDelivery(raw) { active, input, _ ->
                     // End the authenticated connection after the real Room commit, before writing its receipt.
                     WifiDeliveryFrames.receive(input, active, right.store, tmp.root) { right.applyPreferences(it) }
@@ -229,7 +170,7 @@ class WifiEpochNegotiationRoomTest {
             assertEquals("later edit", left.db.workspacePresentationPreferencesDao().getRaw(owner.id)?.defaultViewModeName)
 
             // Even a confirmed peer cannot clear pending bytes by acknowledging a different transfer.
-            val wrongReply = connected({ sender.sendPending(it, tmp.root) }, { raw ->
+            val wrongReply = wifiLoopback({ sender.sendPending(it, tmp.root) }, { raw ->
                 receiver.respondForDelivery(raw) { active, input, output ->
                     val receipt = WifiDeliveryFrames.receive(input, active, right.store, tmp.root) { error("Duplicate promotion") }
                     WifiDeliveryFrames.writeReceipt(output, WifiDeliveryReceipt(receipt.manifest.copy(transferId = "another")))
@@ -240,7 +181,7 @@ class WifiEpochNegotiationRoomTest {
             assertTrue(wrongReply.first.isFailure)
             assertEquals(pending, left.store.sender(delta.direction))
 
-            val retry = connected({ sender.sendPending(it, tmp.root) }, { raw ->
+            val retry = wifiLoopback({ sender.sendPending(it, tmp.root) }, { raw ->
                 receiver.receivePending(raw, tmp.root) { error("Duplicate promotion") }
             })
             assertEquals(committed, retry.second.getOrThrow())
@@ -252,7 +193,7 @@ class WifiEpochNegotiationRoomTest {
             assertEquals(4L, next.fromExclusive)
             assertEquals(5L, next.throughInclusive)
             assertNotEquals(delta.transferId, next.transferId)
-            val latest = connected({ sender.sendPending(it, tmp.root) }, { raw ->
+            val latest = wifiLoopback({ sender.sendPending(it, tmp.root) }, { raw ->
                 receiver.receivePending(raw, tmp.root) { right.applyPreferences(it) }
             })
             assertEquals(WifiDeliveryReceipt(next), latest.first.getOrThrow())
@@ -273,7 +214,7 @@ class WifiEpochNegotiationRoomTest {
             left.edit("first", 1)
             val direction = exchange(sender, receiver).first.getOrThrow()
             val pending = left.prepare(direction)
-            val lost = connected({ sender.sendPending(it, tmp.root) }, { raw ->
+            val lost = wifiLoopback({ sender.sendPending(it, tmp.root) }, { raw ->
                 receiver.respondForDelivery(raw) { active, input, _ ->
                     WifiDeliveryFrames.receive(input, active, right.store, tmp.root) { right.applyPreferences(it) }
                 }
@@ -290,7 +231,7 @@ class WifiEpochNegotiationRoomTest {
             val pending = left.store.sender(manifest.direction)
             assertEquals(manifest, pending.pending)
             val noSpool = tmp.newFile()
-            suspend fun round(directory: File, apply: suspend (File) -> Unit) = connected(
+            suspend fun round(directory: File, apply: suspend (File) -> Unit) = wifiLoopback(
                 { sender.exchangePreferences(it, directory) },
                 { receiver.acceptPreferences(it, directory, apply) },
             )
@@ -304,7 +245,7 @@ class WifiEpochNegotiationRoomTest {
 
             // Both the persisted body and the spool directory are unavailable.
             left.sql.execSQL("DELETE FROM wifi_delivery_body")
-            val unconfirmed = connected({ raw ->
+            val unconfirmed = wifiLoopback({ raw ->
                 sender.exchangePreferences(raw, noSpool)
                 Unit
             }, { raw ->

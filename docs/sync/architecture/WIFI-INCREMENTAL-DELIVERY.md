@@ -372,3 +372,28 @@ sender's body chunks are gone. Later local edits remain eligible for the
 next round. Before reporting idle, the sender rechecks its generation,
 journal head, pending slot and acknowledged cursor. Idle covers only the
 negotiated direction and preference family.
+
+## Relay and reverse delivery of Workspace preferences
+
+`WifiPreferenceRelayRoomTest` exercises three file-backed Room databases
+over TLS loopback. Each database has its own generation, journal and spool
+directory. B has separate pairings with A and C. All three already contain
+the same Workspace owner.
+
+After the four directed baselines, A edits the preference. B commits the
+incoming delta and the connection closes before A receives its receipt.
+With A's database closed, B reopens and sends the winning row from its own
+journal to C. A's range (1, 2] and B's range (2, 3] are deliberately
+different. The return transfer C→B carries the same winner once and leaves
+B's journal head unchanged. The following rounds in both directions are idle.
+
+C then edits the same preference. B accepts the newer revision and retains
+its receipt for A's earlier transfer. When A rejoins, it recovers that
+receipt and receives C's edit via B. The test compares the full transported
+preference on all three databases, checks that return traffic produces no
+further revisions and confirms idle rounds for all four directions.
+
+This scenario orders the edits. Concurrent edits to the same row with
+identical version and update time are a separate case: today's preference
+merge keeps each local value on an exact tie, so equal cursors alone cannot
+prove domain convergence for divergent tied values.
