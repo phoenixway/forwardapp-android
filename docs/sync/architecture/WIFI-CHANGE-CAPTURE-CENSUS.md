@@ -48,3 +48,39 @@ write, legacy ACK-only write, Workspace cascade, late rollback and a stable
 export cut while a later write commits. Compare the emitted changes with the
 canonical full exporter. For this first family, a sparse export remains
 blocked until Workspace deletion, owner closure and reseeding are covered.
+
+## Room prototype on schema 208
+
+All five cases passed on `3309d7927`. The filtered app-prod JUnit report
+recorded zero skips, errors or failures. [CI run](https://github.com/phoenixway/forwardapp-android/actions/runs/48683677557)
+
+The experiment installs triggers only on the test database. It stores ordered
+copies of exported preference fields, including null values, and the previous
+image on physical deletion. The capture predicate compares exported values
+with SQLite's null-safe `IS NOT`. This covers a same-version merge winner with
+a later timestamp and excludes ACK-only updates. A frozen journal boundary
+can still reproduce an earlier value after the live row changes.
+
+`CanonicalWorkspaceRepository.tombstone` writes a versioned owner tombstone.
+The preference FK continues to reference the owner and the live UI lookup
+hides it. A physical cascade produces a local removal observation. Turning
+that observation into a replayable remote deletion requires owner lifecycle
+evidence.
+
+The replacement experiment suspends capture inside the live Room transaction
+before invoking the actual `TransactionAwareRoomClearer`. This is necessary
+because the clearer enumerates application tables, deletes their contents and
+checks that each table is empty. An active DELETE trigger could repopulate a
+journal already cleared earlier in that loop. Capture stays suspended while
+the restored rows are inserted. A new generation becomes visible on commit.
+On rollback the old generation, captured changes and preference values return
+together. The experiment exercises the clear and reseed boundary. Integration
+of that boundary into the full JSON Restore entry point is still pending.
+
+Before permanent installation, verify a file-backed database across close and
+reopen, both fresh creation via `DatabaseModule.provideAppDatabase` and upgrade
+via `ALL_MIGRATIONS`, plus a full Restore with a late failure. Configure a
+storage bound for shadow images before enabling capture on users' databases.
+The per-row sequence identifies changes within this family. A cut read in a
+Room transaction observes committed work. An arbitrary intermediate sequence
+is insufficient evidence that a multi-row domain transaction is complete.

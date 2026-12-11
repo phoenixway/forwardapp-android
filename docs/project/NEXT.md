@@ -9,10 +9,11 @@ visual hashtag routing can be checked separately.
 
 The directional baseline, receipt replay and sender acknowledgement model
 passed filtered sync CI on `f779ec66a` (run `48682234958`).
-The initial export census selects Workspace presentation preferences for the
-first Room shadow capture test. Verify transaction rollback, ACK-only
-writes, Workspace cascade and replacement Restore before installing
-production capture. Production still uses full exchange.
+The test-only Room capture prototype for Workspace presentation preferences
+passed five cases on `3309d7927` (app-prod run `48683677557`). Next, verify
+file-backed reopen, fresh creation and upgrade, then exercise generation
+rotation at the full replacement Restore entry point. The prototype currently
+tests the clear/reseed transaction. Production still uses full exchange.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)
 [Export census and prototype scope](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
 
