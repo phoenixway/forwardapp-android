@@ -37,7 +37,7 @@ internal class WifiDeliveryStore(private val db: AppDatabase) {
         sql.execSQL(
             """INSERT OR IGNORE INTO wifi_delivery(binding,role,senderGen,receiverGen,coverage,epoch)
                VALUES (?,?,?,?,?,?)""",
-            arrayOf(direction.bindingId, role.name, direction.senderGeneration, direction.receiverGeneration,
+            arrayOf<Any?>(direction.bindingId, role.name, direction.senderGeneration, direction.receiverGeneration,
                 direction.coverageVersion, direction.epoch),
         )
         state(direction, role)
@@ -77,7 +77,7 @@ internal class WifiDeliveryStore(private val db: AppDatabase) {
     private fun saveManifest(m: WifiDeliveryManifest, role: Role) {
         sql.execSQL(
             """UPDATE wifi_delivery SET transferId=?, fromSeq=?, throughSeq=?, digest=? WHERE binding=? AND role=?""",
-            arrayOf(m.transferId, m.fromExclusive, m.throughInclusive, m.sha256, m.direction.bindingId, role.name),
+            arrayOf<Any?>(m.transferId, m.fromExclusive, m.throughInclusive, m.sha256, m.direction.bindingId, role.name),
         )
     }
 
@@ -90,7 +90,7 @@ internal class WifiDeliveryStore(private val db: AppDatabase) {
         val actual = streamFile(file) { bytes, size ->
             sql.execSQL(
                 "INSERT INTO wifi_delivery_body(binding,ordinal,bytes) VALUES (?,?,?)",
-                arrayOf(manifest.direction.bindingId, ordinal++, if (size == bytes.size) bytes else bytes.copyOf(size)),
+                arrayOf<Any?>(manifest.direction.bindingId, ordinal++, if (size == bytes.size) bytes else bytes.copyOf(size)),
             )
         }
         require(actual == manifest.sha256) { "Frozen body digest mismatch" }
@@ -159,7 +159,7 @@ internal class WifiDeliveryStore(private val db: AppDatabase) {
         sql.execSQL(
             """UPDATE wifi_delivery SET acknowledged=?, transferId=NULL, fromSeq=NULL, throughSeq=NULL, digest=NULL
                WHERE binding=? AND role=?""",
-            arrayOf(next.acknowledgedThrough, direction.bindingId, Role.SEND.name),
+            arrayOf<Any?>(next.acknowledgedThrough, direction.bindingId, Role.SEND.name),
         )
         sql.execSQL("DELETE FROM wifi_delivery_body WHERE binding=?", arrayOf(direction.bindingId))
         true
