@@ -1,7 +1,7 @@
 package com.romankozak.forwardappmobile.sync
 
 /** The binding identifies the authenticated pair. The ordered generations identify its direction. */
-internal data class WifiDeliveryDirection(
+data class WifiDeliveryDirection(
     val bindingId: String,
     val senderGeneration: String,
     val receiverGeneration: String,
@@ -17,7 +17,7 @@ internal data class WifiDeliveryDirection(
 }
 
 /** A missing start sequence denotes a baseline. Sequence zero is a valid baseline. */
-internal data class WifiDeliveryManifest(
+data class WifiDeliveryManifest(
     val direction: WifiDeliveryDirection,
     val transferId: String,
     val fromExclusive: Long?,
@@ -32,9 +32,9 @@ internal data class WifiDeliveryManifest(
     }
 }
 
-internal data class WifiDeliveryReceipt(val manifest: WifiDeliveryManifest)
+data class WifiDeliveryReceipt(val manifest: WifiDeliveryManifest)
 
-internal data class WifiDeliverySender(
+data class WifiDeliverySender(
     val direction: WifiDeliveryDirection,
     val acknowledgedThrough: Long? = null,
     val pending: WifiDeliveryManifest? = null,
@@ -45,10 +45,14 @@ internal data class WifiDeliverySender(
     }
 
     /** Persist the new state with the frozen file reference before starting transmission. */
-    fun freeze(manifest: WifiDeliveryManifest, snapshotHighWater: Long): WifiDeliverySender {
-        require(pending == null || pending == manifest)
-        require(manifest.throughInclusive <= snapshotHighWater)
-        if (manifest.fromExclusive == null) require(manifest.throughInclusive == snapshotHighWater)
+    fun freeze(manifest: WifiDeliveryManifest, history: WifiJournalWindow): WifiDeliverySender {
+        require(direction.senderGeneration == history.generation)
+        if (pending == manifest) return this
+        require(pending == null)
+        val from = manifest.fromExclusive
+        require((from ?: 0L) >= history.lastUnprovenRemoval)
+        require(manifest.throughInclusive <= history.head)
+        if (from == null) require(manifest.throughInclusive == history.head) else require(from >= history.floor)
         return copy(pending = manifest)
     }
 
@@ -70,7 +74,7 @@ internal data class WifiDeliverySender(
             acknowledgedThrough == snapshotHighWater
 }
 
-internal enum class WifiDeliveryRejection {
+enum class WifiDeliveryRejection {
     WRONG_DIRECTION,
     TRANSFER_ID_CONFLICT,
     BASELINE_REQUIRED,
@@ -79,7 +83,7 @@ internal enum class WifiDeliveryRejection {
     OVERLAP,
 }
 
-internal sealed interface WifiDeliveryAdmission {
+sealed interface WifiDeliveryAdmission {
     /** Persist this state with the domain writes. Publish its receipt only after commit. */
     data class Apply(val next: WifiDeliveryReceiver) : WifiDeliveryAdmission
 
@@ -88,7 +92,7 @@ internal sealed interface WifiDeliveryAdmission {
     data class Reject(val reason: WifiDeliveryRejection) : WifiDeliveryAdmission
 }
 
-internal data class WifiDeliveryReceiver(
+data class WifiDeliveryReceiver(
     val direction: WifiDeliveryDirection,
     val lastReceipt: WifiDeliveryReceipt? = null,
 ) {

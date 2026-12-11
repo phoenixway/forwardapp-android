@@ -106,6 +106,24 @@ class WifiDeliveryCheckpointTest {
         assertThrows(IllegalArgumentException::class.java) { delta.copy(throughInclusive = 0) }
     }
 
+    @Test
+    fun evictionBoundaryAndConflictingReceipt() {
+        val history = WifiJournalWindow(direction.senderGeneration, floor = 3, head = 5)
+        val prior = WifiDeliveryReceipt(baseline.copy(throughInclusive = 3))
+        val receiver = WifiDeliveryReceiver(direction, prior)
+        val sender = WifiDeliverySender(direction, acknowledgedThrough = 3)
+        assertEquals(WifiDeliveryAction.FREEZE_DELTA, sender.nextAction(history, receiver, false))
+        val delta = baseline.copy(transferId = "delta", fromExclusive = 3, throughInclusive = 5)
+        val pending = sender.freeze(delta, history)
+        val altered = WifiDeliveryReceipt(delta.copy(sha256 = "2".repeat(64)))
+        assertEquals(WifiDeliveryAction.RECEIPT_CONFLICT, pending.nextAction(history, receiver.copy(lastReceipt = altered), true))
+        assertThrows(IllegalArgumentException::class.java) { sender.freeze(delta, history.copy(floor = 4)) }
+        assertThrows(IllegalArgumentException::class.java) { sender.freeze(delta, history.copy(generation = "restored")) }
+    }
+
+    private fun WifiDeliverySender.freeze(manifest: WifiDeliveryManifest, snapshotHighWater: Long) =
+        freeze(manifest, WifiJournalWindow(direction.senderGeneration, 0, snapshotHighWater))
+
     private fun apply(receiver: WifiDeliveryReceiver, manifest: WifiDeliveryManifest): WifiDeliveryReceiver =
         (receiver.admit(manifest) as WifiDeliveryAdmission.Apply).next
 }
