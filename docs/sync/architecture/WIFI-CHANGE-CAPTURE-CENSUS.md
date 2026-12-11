@@ -107,3 +107,6 @@ to restore settings. Unrelated activation services are test doubles.
 
 The import item count includes Workspace and preference rows. Previously
 a backup containing only this pair could be rejected as empty.
+
+The app-prod JUnit report for `d68fbbf70` records three passing tests and
+zero skipped tests. [File-backed Room test run](https://github.com/phoenixway/forwardapp-android/actions/runs/48686468451)
