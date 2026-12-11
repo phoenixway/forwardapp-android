@@ -14,10 +14,12 @@ passed five cases on `3309d7927` (app-prod run `48683677557`). Three further
 file-backed cases passed on `d68fbbf70` (run `48686468451`), covering fresh
 creation, upgrade, reopen and JSON replacement with late rollback.
 Bounded retention and offline rebaseline passed the protocol and Room suites
-on `99641b310`. Next, persist pending manifests and committed receipts for a
-test pairing and exercise process restart across promotion and ACK. Keep
-the new protocol behind capability negotiation until pairing and change
-coverage are established.
+on `99641b310`. Durable delivery for an explicitly registered test pair
+passed three file-backed restart tests on `001cfc3bb` (run `48748845697`).
+Next, verify invalidation of pending bodies, receipts and stale requests
+on replacement Restore and negotiated epoch change. Live rollout also
+requires authenticated pairing, protocol negotiation and complete change
+coverage.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)
 [Export census and prototype scope](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
 

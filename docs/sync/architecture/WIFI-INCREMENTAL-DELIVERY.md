@@ -199,3 +199,9 @@ the transaction after the domain writer has run. A durable promotion counter
 detects repeated application even when domain freshness would mask the
 duplicate. Recovery sends the pending bytes twice and checks both receipts,
 the final cursor and body cleanup across a further reopen.
+
+All three file-backed Room cases passed on `001cfc3bb`, including corrupt
+replay, freeze rollback and rejection of nested receipt publication. These
+tests reopen both databases within the JVM. Physical Android process death
+and network exchange remain separate acceptance scenarios.
+[CI run](https://github.com/phoenixway/forwardapp-android/actions/runs/48748845697)
