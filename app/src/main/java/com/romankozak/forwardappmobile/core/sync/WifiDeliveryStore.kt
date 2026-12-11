@@ -12,7 +12,11 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Negotiated delivery prototype. Tables and test pairings are installed explicitly. */
-internal class WifiDeliveryStore(private val db: AppDatabase) {
+internal class WifiDeliveryStore(
+    private val db: AppDatabase,
+    /** Read the database's current generation inside the caller's Room transaction. */
+    private val localGeneration: () -> String,
+) {
     enum class Role { SEND, RECEIVE }
 
     private val sql get() = db.openHelper.writableDatabase
@@ -32,34 +36,54 @@ internal class WifiDeliveryStore(private val db: AppDatabase) {
         )
     }
 
-    /** An incoming transfer cannot create or replace a binding. */
-    suspend fun register(direction: WifiDeliveryDirection, role: Role) = db.withTransaction {
+    /** Called after negotiation. Compare-and-replace makes a delayed handshake harmless. */
+    suspend fun register(direction: WifiDeliveryDirection, role: Role, previous: WifiDeliveryDirection? = null) = db.withTransaction {
+        require(isLocalGeneration(direction, role)) { "Obsolete local database generation" }
+        val current = stored(direction.bindingId, role)?.direction
+        if (current == direction) return@withTransaction
+        require(current == previous) { "Delivery direction changed during negotiation" }
+        if (previous != null) {
+            require(previous.epoch != direction.epoch) { "Rebaseline requires a fresh epoch" }
+            if (role == Role.SEND) clearBody(direction.bindingId)
+        }
         sql.execSQL(
-            """INSERT OR IGNORE INTO wifi_delivery(binding,role,senderGen,receiverGen,coverage,epoch)
+            """INSERT OR REPLACE INTO wifi_delivery(binding,role,senderGen,receiverGen,coverage,epoch)
                VALUES (?,?,?,?,?,?)""",
             arrayOf<Any?>(direction.bindingId, role.name, direction.senderGeneration, direction.receiverGeneration,
                 direction.coverageVersion, direction.epoch),
         )
-        state(direction, role)
-        Unit
     }
 
-    private data class Stored(val acknowledged: Long?, val manifest: WifiDeliveryManifest?)
+    private fun clearBody(binding: String) =
+        sql.execSQL("DELETE FROM wifi_delivery_body WHERE binding=?", arrayOf(binding))
 
-    private fun state(direction: WifiDeliveryDirection, role: Role): Stored =
+    private fun isLocalGeneration(direction: WifiDeliveryDirection, role: Role): Boolean {
+        val expected = if (role == Role.SEND) direction.senderGeneration else direction.receiverGeneration
+        return localGeneration() == expected
+    }
+
+    private data class Stored(val direction: WifiDeliveryDirection, val acknowledged: Long?, val manifest: WifiDeliveryManifest?)
+
+    private fun stored(binding: String, role: Role): Stored? =
         sql.query(
             """SELECT senderGen,receiverGen,coverage,epoch,acknowledged,transferId,fromSeq,throughSeq,digest
                FROM wifi_delivery WHERE binding=? AND role=?""",
-            arrayOf(direction.bindingId, role.name),
+            arrayOf(binding, role.name),
         ).use { row ->
-            require(row.moveToFirst()) { "Unknown delivery direction" }
-            require(row.getString(0) == direction.senderGeneration && row.getString(1) == direction.receiverGeneration &&
-                row.getInt(2) == direction.coverageVersion && row.getString(3) == direction.epoch) { "Obsolete delivery direction" }
+            if (!row.moveToFirst()) return@use null
+            val direction = WifiDeliveryDirection(binding, row.getString(0), row.getString(1), row.getInt(2), row.getString(3))
             val manifest = if (row.isNull(5)) null else WifiDeliveryManifest(
                 direction, row.getString(5), row.nullableLong(6), row.getLong(7), row.getString(8),
             )
-            Stored(row.nullableLong(4), manifest)
+            Stored(direction, row.nullableLong(4), manifest)
         }
+
+    private fun active(direction: WifiDeliveryDirection, role: Role): Stored? =
+        if (isLocalGeneration(direction, role)) stored(direction.bindingId, role)?.takeIf { it.direction == direction }
+        else null
+
+    private fun state(direction: WifiDeliveryDirection, role: Role) =
+        requireNotNull(active(direction, role)) { "Unknown or obsolete delivery direction" }
 
     private fun Cursor.nullableLong(index: Int): Long? = if (isNull(index)) null else getLong(index)
 
@@ -155,13 +179,15 @@ internal class WifiDeliveryStore(private val db: AppDatabase) {
 
     suspend fun acknowledge(receipt: WifiDeliveryReceipt): Boolean = db.withTransaction {
         val direction = receipt.manifest.direction
-        val next = readSender(direction).acknowledge(receipt) ?: return@withTransaction false
+        val current = active(direction, Role.SEND) ?: return@withTransaction false
+        val sender = WifiDeliverySender(direction, current.acknowledged, current.manifest)
+        val next = sender.acknowledge(receipt) ?: return@withTransaction false
         sql.execSQL(
             """UPDATE wifi_delivery SET acknowledged=?, transferId=NULL, fromSeq=NULL, throughSeq=NULL, digest=NULL
                WHERE binding=? AND role=?""",
             arrayOf<Any?>(next.acknowledgedThrough, direction.bindingId, Role.SEND.name),
         )
-        sql.execSQL("DELETE FROM wifi_delivery_body WHERE binding=?", arrayOf(direction.bindingId))
+        clearBody(direction.bindingId)
         true
     }
 

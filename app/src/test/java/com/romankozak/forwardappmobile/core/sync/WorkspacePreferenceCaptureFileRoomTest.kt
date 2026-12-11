@@ -1,13 +1,11 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import android.content.Context
-import android.net.Uri
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
-import com.google.gson.GsonBuilder
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.*
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
@@ -16,8 +14,6 @@ import com.romankozak.forwardappmobile.data.database.MIGRATION_207_208
 import com.romankozak.forwardappmobile.data.hierarchy.CanonicalHierarchyMigrationFixtureHarness
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePresentationPreferencesRepository
 import com.romankozak.forwardappmobile.database.AppDatabase
-import com.romankozak.forwardappmobile.sync.SnapshotRestoreRepository
-import com.romankozak.forwardappmobile.sync.SyncFileService
 import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -82,27 +78,13 @@ class WorkspacePreferenceCaptureFileRoomTest {
 
     @Test fun jsonRestoreRollsBackLateFailureAndRotatesGenerationOnlyOnSuccess() = runBlocking {
         val file = temp.newFile("workspace.json")
-        val bundle = SnapshotBundle(
-            version = 2,
-            workspaces = listOf(restored.toWorkspaceSnapshot().withoutEmbeddedWorkspaceTopology()),
-            workspacePresentationPreferences = listOf(restoredPreference),
-            managedSubjects = emptyList(), orientations = emptyList(), aspects = emptyList(),
-            orientationAssessments = emptyList(), orientationAssessmentRevisions = emptyList(),
-            legacySubjectMappings = emptyList(), orientationRelations = emptyList(), aspectOrientationRefs = emptyList(),
-            workspaceBindings = emptyList(), workspaceCapabilityInstances = emptyList(), savedOrientationViews = emptyList(),
-            workspaceInboxRecords = emptyList(), workspaceBacklogEntries = emptyList(),
-            hierarchyPlacements = emptyList(), hierarchyPlacementGroupScopes = emptyList(),
-            hierarchyPlacementLinkedAppearances = emptyList(),
-        )
-        val gson = GsonBuilder().registerTypeAdapterFactory(SubjectConversionSnapshotAdapter()).create()
-        file.writeText(gson.toJson(FullAppBackup(snapshotBundle = bundle, settings = SettingsContent(settings))))
-        val uri = Uri.fromFile(file).toString()
+        val uri = writePreferenceBackup(file, listOf(restored), listOf(restoredPreference), settings)
         val local = mockk<FullBackupLocalDataSource>(relaxed = true)
         val (oldGeneration, oldEntries) = withOpenDatabase { db ->
             seedOriginal(db)
             val generation = capture(db).generation()
             val entries = capture(db).entries()
-            val failure = fileService(db, local, failLate = true).importFullBackupFromFile(uri).exceptionOrNull()
+            val failure = preferenceRestoreService(context, db, local, failLate = true).importFullBackupFromFile(uri).exceptionOrNull()
             assertEquals("injected failure after generation rotation", failure?.message)
             coVerify(exactly = 0) { local.restoreSettings(any()) }
             generation to entries
@@ -112,7 +94,7 @@ class WorkspacePreferenceCaptureFileRoomTest {
             assertEquals(oldEntries, capture(db).entries())
             assertEquals(oldEntries.single().image, db.workspacePresentationPreferencesDao().getAll().single().toTransportSnapshot())
             assertNull(db.workspaceDao().getById(restored.id))
-            fileService(db, local, failLate = false).importFullBackupFromFile(uri).getOrThrow()
+            preferenceRestoreService(context, db, local, failLate = false).importFullBackupFromFile(uri).getOrThrow()
             coVerify(exactly = 1) { local.restoreSettings(settings) }
         }
         withOpenDatabase { db ->
@@ -164,29 +146,4 @@ class WorkspacePreferenceCaptureFileRoomTest {
         repository(db).setDefaultViewMode(original.id, "OLD", 10)
     }
 
-    private fun fileService(db: AppDatabase, local: FullBackupLocalDataSource, failLate: Boolean): SyncFileService {
-        val journal = capture(db)
-        val writer = object : CanonicalSnapshotTransactionWriter {
-            override fun beforeClear() = journal.suspendForReplacement()
-
-            override suspend fun apply(bundle: SnapshotBundle) {
-                db.workspaceDao().upsert(requireNotNull(bundle.workspaces).map { it.toWorkspaceEntity() })
-                db.mergeWorkspacePresentationPreferences(bundle.workspacePresentationPreferences)
-            }
-
-            override fun afterValidation() {
-                journal.beginGeneration(UUID.randomUUID().toString())
-                if (failLate) error("injected failure after generation rotation")
-            }
-        }
-        val restore = SnapshotRestoreLocalDataSourceImpl(
-            database = db, writer = writer, dayManagementRuntimeRepository = mockk(relaxed = true),
-            dayPlanningAuthorityActivator = mockk(relaxed = true), tacticalPlanningAuthorityActivator = mockk(relaxed = true),
-            strategicPlanningAuthorityActivator = mockk(relaxed = true), canonicalScoringAuthorityActivator = mockk(relaxed = true),
-        )
-        return SyncFileService(
-            AndroidContentProvider(context), local, mockk(), SnapshotRestoreCanonicalizerImpl(),
-            SnapshotRestoreRepository(restore), context,
-        )
-    }
 }

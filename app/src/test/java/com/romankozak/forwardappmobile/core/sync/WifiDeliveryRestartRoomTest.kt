@@ -33,8 +33,8 @@ class WifiDeliveryRestartRoomTest {
     private val owner = WorkspaceEntity("workspace", "W", null, null, 1, 1, null, false, 1, "STANDALONE", null)
     private val gson = Gson()
 
-    private class Phone(val db: AppDatabase) {
-        val store = WifiDeliveryStore(db)
+    private class Phone(val db: AppDatabase, generation: String) {
+        val store = WifiDeliveryStore(db) { generation }
         val sql get() = db.openHelper.writableDatabase
     }
 
@@ -44,7 +44,7 @@ class WifiDeliveryRestartRoomTest {
         val a = open(names.first())
         try {
             val b = open(names.last())
-            try { block(Phone(a), Phone(b)) } finally { b.close() }
+            try { block(Phone(a, direction.senderGeneration), Phone(b, direction.receiverGeneration)) } finally { b.close() }
         } finally { a.close() }
     }
 
