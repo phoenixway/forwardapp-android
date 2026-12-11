@@ -2,11 +2,16 @@
 
 ## Bounded Wi-Fi import
 
-Tag association repair shares one index of effective Workspace owners and
-writes rebuilt Goal and Inbox links in batches. Repeat the unchanged and
-rename exchanges on both updated phones. Compare tagAssociationRepair with
-the 6.7 s (A1) and 11.4–11.7 s (A2) baseline, and confirm hashtag routing.
-[Staged import contract](../sync/architecture/WIFI-STAGED-IMPORT.md)
+A1's two manual round trips on build 61251641 took 43.92–46.33 s.
+Tag association repair fell to 0.56–0.60 s. A2 repeat measurements and
+visual hashtag routing can be checked separately.
+[Measurement details](../sync/architecture/WIFI-STAGED-IMPORT.md)
+
+The pure Kotlin model covers directional baseline, receipt replay and sender
+acknowledgement. The next slice is to inventory exported families and their
+write paths, then verify shadow capture for one complete family. Production
+still uses full exchange.
+[Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)
 
 ## Sync lifecycle acceptance
 

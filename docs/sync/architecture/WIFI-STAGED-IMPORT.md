@@ -208,3 +208,11 @@ and rebuilds the Inbox association cache. Profile or compare these two
 operations separately before deciding how much to optimize. Preserve
 recovery of stale links and validate edits to Goal/Inbox hashtags and changes
 to the effective tag owners, including reserved System Workspaces.
+
+### A1 after the tag association change
+
+On build 61251641, A1 recorded two successful manual round trips of 46.33 s
+and 43.92 s. Its tag association repair took 601 ms and 559 ms respectively,
+compared with 6.77 s and 6.68 s in the preceding A1 report. The current
+exchange still processes a full snapshot in each direction. These measurements
+cover A1 only. A2 timings and visual hashtag routing remain unverified.

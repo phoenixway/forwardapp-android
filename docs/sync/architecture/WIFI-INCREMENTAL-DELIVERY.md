@@ -1,0 +1,163 @@
+# Incremental delivery between Android peers
+
+**Proposed protocol.** This is the design for phase 3 of the
+[next-generation Wi-Fi plan](WIFI-SYNC-NEXT-GENERATION.md). Production still
+uses the full exchange. The goal is to let an unchanged pair exchange only
+control messages, and to deliver later changes, including deletions, to each
+paired device independently.
+
+## Boundaries in the current code
+
+| Boundary | Consequence for implementation |
+| --- | --- |
+| `exchangeFullSnapshotWithPeer` downloads, merges and returns a freshly exported full file. Both roles release local snapshot admission before network I/O. | Preserve that separation for incremental file preparation and promotion. Keep the current exchange for older peers. |
+| `WifiAutoSyncSettingsStore` synthesizes the primary peer ID as `primary`; additional IDs and addresses identify local settings entries. `WifiSyncServer` validates the same server key for callers of its existing routes. | A saved address, slot, display name or claimed device ID cannot identify the owner of a delivery cursor. |
+| The existing `/export?deltaSince=` selects by timestamp. `SyncLocalDataSourceImpl.acknowledge` acknowledges a local selection. | Neither mechanism proves what a particular receiver committed. Preserve their existing callers. |
+| The staged import puts preparation, winners and final checks in one Room transaction. Day runtime settings are applied through DataStore after commit. | A Room receipt can attest only to the effects committed with it. Handle the settings obligation explicitly before reporting the whole operation complete. |
+| `SnapshotRestoreLocalDataSourceImpl` clears application tables inside the replacement transaction. | Create the fresh generation in that transaction after replacement. Failure must restore the old generation and cursors with the old data. |
+
+New delivery metadata is device-local, classified `SEMANTIC_NOT_HIERARCHY`,
+and excluded from SnapshotBundle, backup and peer replication. Neither
+hierarchy migration lane is involved. Each existing domain owner retains its
+identity, conflict, tombstone and reference rules.
+
+## Identity and direction
+
+Use a distinct authenticated pairing for each pair of installations.
+Bind its credentials to both endpoints during explicit pairing. Authenticate
+control messages, manifests and receipts under that binding. Provisioning
+and credential rotation need their own implementation review before enabling
+the capability. Continue using the existing full exchange for existing
+configurations until a verified binding is available. A change of IP can
+reuse the binding after authentication. Replacing a peer or revoking its
+binding invalidates its delivery state.
+
+Each database has a locally generated opaque **generation**, stable across
+restart and app update. A replacement restore, reset, or recreated database
+gets a fresh generation. A direction is identified by binding, sender
+generation, receiver generation and negotiated coverage version. A→B and
+B→A have separate checkpoints even within the same foreground sync. Both
+parties verify these fields at promotion or ACK time too, because restore or
+re-pairing can race a request. An obsolete response cannot advance the new
+direction.
+
+## One transfer in flight per direction
+
+The sender owns its last acknowledged sequence. The receiver owns its last
+contiguous applied sequence and the receipt for the latest committed
+transfer. Allow at most one outstanding transfer per direction across
+manual, automatic, incoming-triggered and restarted exchanges.
+
+1. **Establish a baseline.** For a new direction, freeze a full mergeable
+   baseline and the sender's sequence high-water mark in the same consistent
+   read. Apply with normal merge rules, preserving receiver-only edits. Commit
+   its receipt and initial applied sequence atomically. The reverse direction
+   establishes its own baseline. A legacy full round trip has no such receipt.
+2. **Offer.** Once baselined, read journal entries after the acknowledged
+   sequence, in commit order. Choose the end of a bounded, contiguous range
+   at a whole domain transaction boundary. Freeze the dependency-closed body,
+   the range `(from, through]`, direction, transfer ID and content digest
+   before sending. Generate a fresh transfer ID for every new manifest in
+   the epoch. Persist the outstanding manifest and retain its exact
+   bytes across restart. A write after the read snapshot remains eligible for
+   the following range. When both ends agree on the cursor and the high-water
+   mark equals it, finish that direction without an export, import or repair.
+3. **Apply.** Validate the binding, generations, coverage, body digest, limits
+   and dependency closure. Inside the live Room transaction, recheck the
+   current direction and cursor. For a fresh delta require `from == applied`
+   and `through > from`. Commit domain winners, journal entries for effective
+   changes, the new applied cursor and receipt together. Two racing deliveries
+   serialize at this check. Ignore absent families in a delta; a present empty
+   collection has only its explicitly negotiated meaning.
+4. **Confirm.** An exact replay of the latest committed transfer returns the
+   stored receipt without repeating domain writes. Reusing that latest ID
+   with a different manifest field or digest is a conflict. Older deliveries
+   are rejected by their range or epoch. The sender compares the entire receipt to
+   its outstanding manifest before atomically advancing its cursor and
+   dropping the manifest. Unlink the file after commit. A timeout, error,
+   cancellation or crash leaves the pending transfer eligible for recovery.
+5. **Recover.** On reconnect, first reconcile the outstanding manifest with
+   the authenticated receiver's last receipt. This also recovers an ACK when
+   the sender has lost the file but the receiver already committed it. If the
+   receiver has not applied it, resend the identical file. If that file is
+   gone or the cursor predates retained history, explicitly start a new full
+   baseline under a fresh direction epoch agreed by both endpoints. Check
+   this epoch on every transfer and receipt so delayed pre-baseline traffic
+   cannot overwrite progress. Never reconstruct a new body under an old ID.
+
+A lost ACK from A→B does not consume B→C's changes. B records effective
+incoming winners in its own local sequence so it can relay them with A
+offline. Compare canonical replicated values before journaling. Reapplying
+an identical winner or changing only local ACK/projection fields must create
+no outgoing change. This makes a return echo finite.
+
+## Change capture, closure and deletion
+
+A sequence orders committed changes **within one database generation**.
+Keep existing per-family revisions for winner selection. Journal local
+commands, accepted imports (including legacy/manual ingress) and
+materialization wherever they change an exported canonical value. Capture
+the replicated key, operation and exact revision transactionally. A journal
+key alone cannot reproduce an older payload after another edit. For
+coalescing, read final winners and dependencies at the same frozen snapshot
+as the upper bound. If paging stops below that snapshot's high-water mark,
+use retained revision images/dependency versions as of the selected cut, or
+choose a coherent full baseline. Never send later values under an earlier cut.
+
+Before enablement, inventory every field exported by Android, its owner and
+all write paths, its deletion representation, required parents/relations and
+wire presence semantics. Include changed aggregate membership/removals,
+settings stored outside Room, recurring task/priority realizations,
+assessment history and conversion evidence. Derived projections may be
+rebuilt by their current owner. A family with untracked writes makes a
+global “nothing changed” answer unsafe. During partial rollout run capture
+in shadow mode with full delivery, or negotiate an independently complete
+scope with a separately correct path for everything outside it.
+
+Every delete needs replayable evidence: retain the versioned tombstone or
+the owning aggregate's explicit versioned removal. Absence from a partial
+batch never implies deletion. Journal retention can use the minimum ACK of
+participating directions. A bounded retention policy may move a slow peer
+to baseline-required before pruning journal history. A baseline must still
+carry the deletion evidence necessary to prevent an old offline copy from
+resurrecting the record. Keep domain tombstones until a separate retirement
+contract proves safe rejoin. Oversized indivisible closures use the full path
+within its own limits or fail without advancing the cursor.
+
+For transported Day runtime settings, either persist an idempotent replayable
+settings operation alongside the Room commit and complete it before returning
+the final receipt, or keep that family outside the incremental scope with a
+verified independent exchange. A retry after process death must finish any
+pending operation before returning success. The sender needs reliable change
+capture for those settings as well. Retain full routing until the chosen
+approach passes crash recovery and parity tests.
+
+## Implementation and proof
+
+1. **First slice: executable protocol contract in the sync module.** Model
+   directional identity (including epoch), baseline, frozen manifest, applied
+   receipt and sender ACK as pure Kotlin transitions. Start with synthetic
+   sequences and digests. Test duplicate/lost ACK, same ID with changed
+   bytes, gap/overlap, old-generation ACK, fresh epoch, empty round and
+   independent progress for B and C. No schema migration or live routing is
+   needed to test these rules. The model lives in
+   `WifiDeliveryCheckpoint.kt` and its cases in `WifiDeliveryCheckpointTest`.
+2. **Capture and pairing prerequisites.** Build the family/write-path census.
+   Implement shadow capture for one complete family with real Room tests
+   for local writes, remote winners, no-op replay, deletion, rollback and
+   snapshot cuts during concurrent writes. Verify peer binding, generation
+   rotation on successful restore, and survival of the old generation on
+   failed restore. Compare shadow output against full exchange.
+3. **Durable baseline and retry.** Reuse staged admission and normal merge.
+   Persist one frozen outgoing manifest and the applied receipt per direction.
+   Inject failure before commit, after commit before response, after ACK before
+   file cleanup, and after Room commit before the settings write. Verify
+   restart and simultaneous opposite-direction exchanges. Negotiate support
+   explicitly; an auth failure cannot trigger a silent downgrade.
+4. **Enable incremental exchange after coverage and parity.** Compare full
+   and incremental outcomes on identical starting databases. Verify A→B→C
+   with A offline, offline deletion followed by rejoin, restore mid-flight,
+   both phones editing, mixed-version peers and bounded resource usage. An
+   idle round must send zero domain records and invoke no snapshot merge.
+   A single edit must send only its transaction and required closure.
+   Record control/body bytes, rows, end-to-end time and sampled heap.

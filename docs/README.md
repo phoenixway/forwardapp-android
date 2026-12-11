@@ -71,6 +71,10 @@ Authoritative for ChatGPT web workflow and AI CLI Bridge usage.
 - `PROPOSED` working plan for memory-bounded Android Wi-Fi sync, staged
   full exchange and incremental delivery per peer.
 
+`sync/architecture/WIFI-INCREMENTAL-DELIVERY.md`
+- `PROPOSED` directional checkpoint and replay contract for Android peers,
+  including change capture, restore, retention and rollout gates.
+
 `distribution/GITHUB-APK-RELEASES.md`
 - APK release setup, versioning, and the Obtainium update channel.
 

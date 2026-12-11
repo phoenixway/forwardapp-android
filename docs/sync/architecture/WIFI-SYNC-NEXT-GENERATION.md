@@ -145,6 +145,10 @@ together. Negotiated transfer receipts are a separate rollout.
 
 ## 3. Make routine sync incremental per peer
 
+The [incremental delivery contract](WIFI-INCREMENTAL-DELIVERY.md) specifies
+the directional state, baseline, failure recovery and implementation gates.
+Its first slice is a testable protocol model independent of Room and HTTP.
+
 1. Introduce a monotonic change sequence within each sender database generation. Index both local writes and accepted remote changes for onward relay. Capture tombstones and exact record revisions. Select a frozen upper bound at the start of each outgoing batch so writes during a transfer remain visible to a later exchange.
 2. Keep independent directional checkpoints for each stable paired device identity and database generation. Persist the receiver's applied range with the merge and advance the sender's checkpoint only after a matching committed receipt. Device addresses are connection details; a Wi-Fi IP change does not reset delivery history.
 3. Close every change batch over required dependencies and reuse the staged merge and receipt path. A normal up-to-date exchange sends no domain records. A peer with a new database generation or a checkpoint older than retained changes uses the bounded full exchange. Define retention and resync behavior before enabling pruning.
