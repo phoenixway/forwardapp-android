@@ -18,10 +18,13 @@ on `99641b310`. Durable delivery for an explicitly registered test pair
 passed three file-backed restart tests on `001cfc3bb` (run `48748845697`).
 Sender Restore, receiver Restore with bidirectional rebaseline, and rollback
 of failed replacements passed with the restart and file-backed regression
-suites on `c09a26f9e` (nine tests, run `48754432621`). The next protocol
-boundary is authenticated pairing and capability negotiation, including
-retry of partially installed epochs and compatibility with existing peers.
-Live rollout also requires complete change coverage.
+suites on `c09a26f9e` (nine tests, run `48754432621`). Authenticated
+capability negotiation and recovery of a receiver-only epoch commit passed
+three loopback/Room tests on `23b49695d` (run `48756815562`). Next, exercise
+one preference transfer and its committed receipt over the authenticated
+connection, including a lost reply and replay. Phone deployment still needs
+confirmed certificate provisioning, listener integration and complete change
+coverage.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)
 [Export census and prototype scope](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
 

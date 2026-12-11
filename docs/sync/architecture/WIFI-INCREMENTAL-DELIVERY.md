@@ -240,3 +240,50 @@ rollout gates.
 The three new Restore scenarios and six file-backed regression cases
 passed on `c09a26f9e` with zero skips.
 [Room verification](https://github.com/phoenixway/forwardapp-android/actions/runs/48754432621)
+
+## Authenticated epoch negotiation prototype
+
+The existing Android `/status` returns a text message after checking the
+receiver-wide Wi-Fi key. The existing v1 QR carries its address and that key.
+The prototype gives an explicitly confirmed pair a separate control channel.
+The current UI and foreground sync coordinator still use the existing full
+exchange. They do not advertise incremental delivery.
+
+Each participant generates a per-pair EC signing identity in Android Keystore.
+The provisioning API exports the public X.509 certificate. It requires
+out-of-band confirmation of the other endpoint's certificate before storing
+the pin in device-local preferences. Identity replacement requires a fresh
+pairing. The binding is derived from both certificate fingerprints in sorted
+order, so it survives address changes and JSON database Restore. Keystore
+private keys stay on the device. [Android Keystore](https://developer.android.com/privacy-and-security/keystore)
+
+The control exchange wraps a connected socket in TLS 1.2 or 1.3, requires
+client authentication and checks the peer's leaf certificate against the
+confirmed certificate before processing application messages. Both peers
+must support framing version 1 and the preference delivery capability.
+One direction is negotiated per connection. An unpaired configuration can
+use its existing full exchange. A configured pairing with a missing key,
+failed handshake, unsupported capability or network error stops the
+negotiation. The caller must keep its pairing selection across retries.
+[Android SSLSocket](https://developer.android.com/reference/javax/net/ssl/SSLSocket)
+
+The initiator sends its generation, current sending direction and optional
+epoch requiring rebaseline. The responder returns its generation and current
+receiving direction. Both compute the successor from the binding, ordered
+generations, coverage and the initiator's previous epoch. The receiver
+commits first, verifies its previous state in the Room writer and replies
+with the accepted epoch. The initiator installs only after that confirmation.
+If the receiver committed alone, the next connection derives the same target.
+A retry of an agreed direction preserves its cursor and pending transfer.
+Unexplained divergence within the same generations fails closed.
+
+The harness supplies a connected socket and confirmed peer certificates.
+The Android provisioning UI, listener admission for multiple pairs, key
+revocation, and transfer endpoints are future integration boundaries.
+Incremental admission still requires complete change coverage.
+
+The app-prod JUnit report for `23b49695d` records three passing cases with
+no skips. The tests use real TLS loopback sockets, temporary JVM certificates
+and file-backed Room databases. On-device Android Keystore provisioning is
+pending physical validation.
+[Negotiation tests](https://github.com/phoenixway/forwardapp-android/actions/runs/48756815562)
