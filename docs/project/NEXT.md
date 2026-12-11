@@ -30,8 +30,13 @@ passed on `880fb0619` ([app-prod run 48792644415](https://github.com/phoenixway/
 Authenticated preference rounds now consult the receiver's durable checkpoint
 before sending a body. All ten authenticated exchange and retention tests
 passed on `d2f32b0ac` ([app-prod run 48845081972](https://github.com/phoenixway/forwardapp-android/actions/runs/48845081972)).
-Next, validate relay and convergence of this scope
-on A→B→C with A offline, including idle rounds after the reverse exchanges.
+Three file-backed peers relayed preferences A→B→C with A closed and a lost
+A→B receipt. Reverse delivery of C's later edit converged to idle in all
+four directions. The relay and five negotiation cases passed on `190489cd5`
+([app-prod run 48846985353](https://github.com/phoenixway/forwardapp-android/actions/runs/48846985353)).
+Next, compare full and incremental preference merges for concurrent
+offline edits, including different values with identical version and timestamp.
+An exact-tie conflict policy would need a separate domain decision.
 Phone deployment still needs
 confirmed certificate provisioning, listener integration and complete change
 coverage.
