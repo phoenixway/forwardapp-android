@@ -44,17 +44,17 @@ class WorkspacePreferenceCaptureFileRoomTest {
     @After fun cleanup() { context.deleteDatabase(name) }
 
     @Test fun freshInstallKeepsItsGenerationHistoryAndTriggersAcrossOpens() = runBlocking {
-        val generation = open().use { db ->
+        val generation = withOpenDatabase { db ->
             seedOriginal(db)
             capture(db).generation()
         }
-        open().use { db ->
+        withOpenDatabase { db ->
             val journal = capture(db)
             assertEquals(generation, journal.generation())
             assertEquals("OLD", journal.entries().single().image.defaultViewModeName)
             repository(db).setShowCheckboxes(original.id, true, 18)
         }
-        open().use { db ->
+        withOpenDatabase { db ->
             assertEquals(generation, capture(db).generation())
             assertEquals(listOf(false, true), capture(db).entries().map { it.image.showCheckboxes })
         }
@@ -65,7 +65,7 @@ class WorkspacePreferenceCaptureFileRoomTest {
             sql.execSQL("INSERT INTO workspaces(id, createdAt, updatedAt, isDeleted, version, provenance) VALUES ('original',1,1,0,1,'STANDALONE')")
             sql.execSQL("INSERT INTO workspace_presentation_preferences(workspaceId, createdAt, updatedAt, version, defaultViewModeName) VALUES ('original',2,2,1,'BEFORE')")
         }
-        val generation = open().use { db ->
+        val generation = withOpenDatabase { db ->
             val journal = capture(db)
             assertEquals(208, db.openHelper.readableDatabase.version)
             assertEquals("BEFORE", db.workspacePresentationPreferencesDao().getAll().single().defaultViewModeName)
@@ -73,7 +73,7 @@ class WorkspacePreferenceCaptureFileRoomTest {
             repository(db).setDefaultViewMode(original.id, "AFTER", 20)
             journal.generation()
         }
-        open().use { db ->
+        withOpenDatabase { db ->
             assertEquals(generation, capture(db).generation())
             assertEquals(db.workspacePresentationPreferencesDao().getAll().single().toTransportSnapshot(), capture(db).entries().single().image)
             assertEquals(2L, capture(db).entries().single().image.version)
@@ -98,7 +98,7 @@ class WorkspacePreferenceCaptureFileRoomTest {
         file.writeText(gson.toJson(FullAppBackup(snapshotBundle = bundle, settings = SettingsContent(settings))))
         val uri = Uri.fromFile(file).toString()
         val local = mockk<FullBackupLocalDataSource>(relaxed = true)
-        val (oldGeneration, oldEntries) = open().use { db ->
+        val (oldGeneration, oldEntries) = withOpenDatabase { db ->
             seedOriginal(db)
             val generation = capture(db).generation()
             val entries = capture(db).entries()
@@ -107,7 +107,7 @@ class WorkspacePreferenceCaptureFileRoomTest {
             coVerify(exactly = 0) { local.restoreSettings(any()) }
             generation to entries
         }
-        open().use { db ->
+        withOpenDatabase { db ->
             assertEquals(oldGeneration, capture(db).generation())
             assertEquals(oldEntries, capture(db).entries())
             assertEquals(oldEntries.single().image, db.workspacePresentationPreferencesDao().getAll().single().toTransportSnapshot())
@@ -115,7 +115,7 @@ class WorkspacePreferenceCaptureFileRoomTest {
             fileService(db, local, failLate = false).importFullBackupFromFile(uri).getOrThrow()
             coVerify(exactly = 1) { local.restoreSettings(settings) }
         }
-        open().use { db ->
+        withOpenDatabase { db ->
             val journal = capture(db)
             assertNotEquals(oldGeneration, journal.generation())
             assertTrue(journal.entries().isEmpty())
@@ -123,6 +123,15 @@ class WorkspacePreferenceCaptureFileRoomTest {
             assertEquals(restoredPreference, db.workspacePresentationPreferencesDao().getAll().single().toTransportSnapshot())
             repository(db).setShowCheckboxes(restored.id, true, 25)
             assertEquals(restoredPreference.version + 1, journal.entries().single().image.version)
+        }
+    }
+
+    private inline fun <T> withOpenDatabase(block: (AppDatabase) -> T): T {
+        val db = open()
+        return try {
+            block(db)
+        } finally {
+            db.close()
         }
     }
 

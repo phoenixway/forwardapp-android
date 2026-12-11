@@ -84,3 +84,26 @@ storage bound for shadow images before enabling capture on users' databases.
 The per-row sequence identifies changes within this family. A cut read in a
 Room transaction observes committed work. An arbitrary intermediate sequence
 is insufficient evidence that a multi-row domain transaction is complete.
+
+## File-backed lifecycle and JSON Restore
+
+`WorkspacePreferenceCaptureFileRoomTest` uses named Room databases. The fresh
+database installs the prototype in the creation callback. The upgrade starts
+from exported schema 207 with a stored preference, runs the 207→208 migration
+and installs the prototype in the migration transaction. Existing rows form
+the baseline. Closing and reopening the file must preserve the generation,
+captured changes and ability to record further writes. Prototype installation
+is test-only. A later production rollout needs its own migration from the
+then-current schema.
+
+The JSON fixture contains one Workspace and its preferences. The file goes
+through Android URI reading, wire admission, canonicalization, and the
+production Room replacement transaction. The test writer restores this
+family and implements the transaction writer's before-clear and
+after-validation hooks. The latter rotates the generation and can inject a
+failure just before commit. Assertions after reopening the file distinguish
+rollback from success and verify that only a successful replacement proceeds
+to restore settings. Unrelated activation services are test doubles.
+
+The import item count includes Workspace and preference rows. Previously
+a backup containing only this pair could be rejected as empty.
