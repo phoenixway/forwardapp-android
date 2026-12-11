@@ -12,6 +12,8 @@ import java.io.File
 import java.net.Socket
 import javax.net.ssl.SSLSocket
 
+internal const val PREFERENCE_COVERAGE = 2
+
 internal data class WifiEpochState(val generation: String, val active: WifiDeliveryDirection?)
 /** A saved alias selects the authenticated route even if its credential is missing or rejected. */
 internal suspend fun negotiateWifiOrRunLegacy(
@@ -160,17 +162,17 @@ internal class WifiEpochNegotiation(
         val previous = sender.active
         require(previous == null || previous.senderGeneration == sender.generation)
         require(receiver.active == null || receiver.active.receiverGeneration == receiver.generation)
-        if (previous != null && previous == receiver.active && previous.coverageVersion == PREFERENCE_DELIVERY && reset != previous.epoch) return previous
+        if (previous != null && previous == receiver.active && previous.coverageVersion == PREFERENCE_COVERAGE && reset != previous.epoch) return previous
         // The receiver may already have committed this successor while the sender still owns its predecessor.
         val transcript = ByteArrayOutputStream()
         DataOutputStream(transcript).use {
             listOf("FA-WIFI-EPOCH-1", pair.bindingId, sender.generation, receiver.generation).forEach(it::writeUTF)
-            it.writeInt(PREFERENCE_DELIVERY)
+            it.writeInt(PREFERENCE_COVERAGE)
             it.writeBoolean(previous != null)
             if (previous != null) it.writeUTF(previous.epoch)
         }
         val target = WifiDeliveryDirection(pair.bindingId, sender.generation, receiver.generation,
-            PREFERENCE_DELIVERY, sha256Hex(transcript.toByteArray()))
+            PREFERENCE_COVERAGE, sha256Hex(transcript.toByteArray()))
         val remote = receiver.active
         require(remote == null || remote == previous || remote == target ||
             remote.senderGeneration != sender.generation) { "Divergent delivery epochs" }
@@ -230,7 +232,7 @@ internal class WifiEpochNegotiation(
 
     private companion object {
         const val MAGIC = 0x4641574e // FAWN
-        const val PREFERENCE_DELIVERY = 1
+        const val PREFERENCE_DELIVERY = 8 // Manual conflict resolution and a fresh baseline for old cursors.
         const val MODE_MASK = 6
     }
 }

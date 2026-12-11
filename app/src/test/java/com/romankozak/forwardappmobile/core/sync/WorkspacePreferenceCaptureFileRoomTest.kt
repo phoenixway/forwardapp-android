@@ -10,6 +10,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.orientation.Wor
 import com.romankozak.forwardappmobile.core.data.models.sync.*
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
 import com.romankozak.forwardappmobile.data.database.HIERARCHY_ESTABLISHMENT_FRESH_DATABASE_CALLBACK
+import com.romankozak.forwardappmobile.data.database.MIGRATION_208_209
 import com.romankozak.forwardappmobile.data.database.MIGRATION_207_208
 import com.romankozak.forwardappmobile.data.hierarchy.CanonicalHierarchyMigrationFixtureHarness
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePresentationPreferencesRepository
@@ -63,7 +64,11 @@ class WorkspacePreferenceCaptureFileRoomTest {
         }
         val generation = withOpenDatabase { db ->
             val journal = capture(db)
-            assertEquals(208, db.openHelper.readableDatabase.version)
+            assertEquals(209, db.openHelper.readableDatabase.version)
+            db.openHelper.readableDatabase.query("SELECT count(*) FROM workspace_preference_conflicts").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
             assertEquals("BEFORE", db.workspacePresentationPreferencesDao().getAll().single().defaultViewModeName)
             assertTrue(journal.entries().isEmpty())
             repository(db).setDefaultViewMode(original.id, "AFTER", 20)
@@ -130,7 +135,7 @@ class WorkspacePreferenceCaptureFileRoomTest {
         }
         return Room.databaseBuilder(context, AppDatabase::class.java, name)
             .addCallback(HIERARCHY_ESTABLISHMENT_FRESH_DATABASE_CALLBACK)
-            .addCallback(fresh).addMigrations(upgrade).allowMainThreadQueries().build()
+            .addCallback(fresh).addMigrations(upgrade, MIGRATION_208_209).allowMainThreadQueries().build()
     }
 
     private fun install(sql: SupportSQLiteDatabase) =

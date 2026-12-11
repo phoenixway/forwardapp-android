@@ -1,5 +1,6 @@
 package com.romankozak.forwardappmobile.core.sync
 
+import com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceConflicts
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspacePresentationPreferencesEntity
 
@@ -35,7 +36,10 @@ internal suspend fun AppDatabase.mergeWorkspacePresentationPreferences(
                         candidate.updatedAt > local.updatedAt
                 )
 
-        if (shouldApply) {
+        if (local != null && candidate.version == local.version && candidate.updatedAt == local.updatedAt &&
+            candidate != local.toTransportSnapshot()) {
+            workspacePreferenceConflictDao().remember(WorkspacePreferenceConflicts.candidate(candidate))
+        } else if (shouldApply) {
             workspacePresentationPreferencesDao().upsert(
                 WorkspacePresentationPreferencesEntity(
                     workspaceId = candidate.workspaceId,

@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.data.workspace
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspacePresentationPreferencesEntity
 import kotlinx.coroutines.flow.Flow
@@ -43,7 +44,16 @@ interface WorkspacePresentationPreferencesDao {
     suspend fun getAll(): List<WorkspacePresentationPreferencesEntity>
 
     @Upsert
-    suspend fun upsert(item: WorkspacePresentationPreferencesEntity)
+    suspend fun writeRow(item: WorkspacePresentationPreferencesEntity)
+
+    @Query("DELETE FROM workspace_preference_conflicts WHERE workspaceId=:id AND (version != :version OR updatedAt != :stamp)")
+    suspend fun discardSuperseded(id: String, version: Long, stamp: Long)
+
+    @Transaction
+    suspend fun upsert(item: WorkspacePresentationPreferencesEntity) {
+        writeRow(item)
+        discardSuperseded(item.workspaceId, item.version, item.updatedAt)
+    }
 
     @Query("SELECT * FROM workspace_presentation_preferences WHERE syncedAt IS NULL ORDER BY workspaceId")
     suspend fun getUnsynced(): List<WorkspacePresentationPreferencesEntity>

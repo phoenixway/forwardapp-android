@@ -207,6 +207,7 @@ import com.romankozak.forwardappmobile.data.workspace.WorkspaceBacklogEntryDao
 
         com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity::class,
         com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspacePresentationPreferencesEntity::class,
+        com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceCandidate::class,
 
         com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceTagRefEntity::class,
         com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectTagRefEntity::class,
@@ -238,7 +239,7 @@ import com.romankozak.forwardappmobile.data.workspace.WorkspaceBacklogEntryDao
         ActivityRecordFts::class,
         LegacyNoteFts::class,
     ],
-    version = 208,
+    version = 209,
     exportSchema = true,
 )
 @TypeConverters(Converters::class, DailyPlanConverters::class)
@@ -374,6 +375,8 @@ abstract class AppDatabase : RoomDatabase() {
 
 
     abstract fun workspaceDao(): WorkspaceDao
+
+    abstract fun workspacePreferenceConflictDao(): com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceConflictDao
 
     abstract fun workspacePresentationPreferencesDao():
         com.romankozak.forwardappmobile.data.workspace.WorkspacePresentationPreferencesDao

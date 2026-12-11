@@ -124,7 +124,7 @@ internal class WifiDeliveryStore(
         direction: WifiDeliveryDirection, directory: File, remote: WifiDeliveryReceiver? = null,
     ): WifiPreferencePreparation =
         db.withTransaction {
-            require(direction.coverageVersion == 1) { "Unsupported preference coverage" }
+            require(direction.coverageVersion == PREFERENCE_COVERAGE) { "Unsupported preference coverage" }
             val sender = readSender(direction)
             val capture = WorkspacePreferenceJournal(sql)
             val history = capture.window()

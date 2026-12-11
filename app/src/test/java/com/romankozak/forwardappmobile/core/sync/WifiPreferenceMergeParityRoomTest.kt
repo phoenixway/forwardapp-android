@@ -6,6 +6,9 @@ import com.google.gson.Gson
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePresentationPreferencesRepository
+import com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceConflicts
+import com.romankozak.forwardappmobile.sync.WifiDeliveryDirection
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -126,18 +129,47 @@ class WifiPreferenceMergeParityRoomTest {
                 assertEquals(before.b.getValue("time"), rows.getValue("time"))
                 assertEquals(before.a.getValue("identical"), rows.getValue("identical"))
             }
-            // Characterize the current row winner policy when neither candidate is newer.
             assertEquals(left, after.a.getValue("tie"))
             assertEquals(right, after.b.getValue("tie"))
+            val inbox = WorkspacePreferenceConflicts(a.db)
+            val conflict = inbox.observe().first().single()
+            assertEquals(left, conflict.local)
+            assertEquals(listOf(right), conflict.alternatives)
+            val other = WorkspacePreferenceConflicts(b.db)
+            assertEquals(listOf(left), other.observe().first().single().alternatives)
 
-            // A deliberate newer edit can repair an already acknowledged divergence.
-            a.repository().setDefaultViewMode("tie", "chosen", 31)
-            val chosen = a.rows().getValue("tie")
-            assertTrue(chosen.version > left.version)
+            val chosen = if (aStarts) left else right
+            assertTrue(inbox.resolve(conflict, chosen))
+            assertFalse(inbox.resolve(conflict, chosen))
+            assertTrue(inbox.observe().first().isEmpty())
+            val resolved = a.rows().getValue("tie")
+            assertEquals(chosen.copy(version = chosen.version + 1, updatedAt = resolved.updatedAt), resolved)
             exchange(true)
-            assertEquals(chosen, b.rows().getValue("tie"))
+            assertEquals(resolved, b.rows().getValue("tie"))
+            assertTrue(other.observe().first().isEmpty())
             after
         }
+    }
+
+    @Test fun oldAcknowledgedDirectionChecksDivergentRowsOnUpgrade() = runBlocking {
+        open().use { a -> open().use { b ->
+            a.seed()
+            b.seed()
+            a.repository().setShowCheckboxes("tie", true, 20)
+            b.repository().setDefaultViewMode("tie", "from B", 20)
+            val old = WifiDeliveryDirection(aChannel.bindingId, WorkspacePreferenceCapture(a.sql).generation(),
+                WorkspacePreferenceCapture(b.sql).generation(), 1, "old-coverage")
+            a.store.register(old, WifiDeliveryStore.Role.SEND)
+            b.store.register(old, WifiDeliveryStore.Role.RECEIVE)
+            val head = WorkspacePreferenceCapture(a.sql).highWater()
+            a.sql.execSQL("UPDATE wifi_delivery SET acknowledged=? WHERE role='SEND'", arrayOf(head))
+            b.sql.execSQL("UPDATE wifi_delivery SET transferId='old',throughSeq=?,digest=? WHERE role='RECEIVE'",
+                arrayOf(head, "0".repeat(64)))
+            val delivery = incrementalTransfer(a, b, aChannel, bChannel) as WifiPreferenceRound.Delivered
+            assertNotEquals(old.epoch, delivery.receipt.manifest.direction.epoch)
+            assertNull(delivery.receipt.manifest.fromExclusive)
+            assertEquals("tie", WorkspacePreferenceConflicts(b.db).observe().first().single().workspaceId)
+        } }
     }
 
     @Test fun offlineEditsMatchFullMergeWhenAStarts() = runBlocking {

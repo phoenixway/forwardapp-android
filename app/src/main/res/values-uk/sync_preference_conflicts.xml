@@ -1,0 +1,19 @@
+<resources>
+    <string name="sync_preference_conflict">Вирішити конфлікт налаштувань · %1$s</string>
+    <string name="sync_preference_prompt">Виберіть налаштування робочого простору для своїх пристроїв. Наступний обмін передасть ваш вибір.</string>
+    <string name="sync_preference_local">Цей пристрій</string>
+    <string name="sync_preference_incoming">Отриманий варіант %1$d</string>
+    <string name="sync_preference_view">Режим перегляду · %1$s</string>
+    <string name="sync_preference_default">За замовчуванням</string>
+    <string name="sync_preference_attachments">Вкладення розгорнуті · %1$s</string>
+    <string name="sync_preference_checks">Показувати прапорці · %1$s</string>
+    <string name="sync_preference_created">Час створення (мс) · %1$d</string>
+    <string name="sync_preference_choose">Застосувати вибране</string>
+    <string name="sync_preference_later">Вирішити пізніше</string>
+    <string name="sync_preference_yes">Так</string>
+    <string name="sync_preference_no">Ні</string>
+    <string name="sync_preference_resolved">Вибір збережено для наступної синхронізації.</string>
+    <string name="sync_preference_stale">Доступні варіанти змінилися. Перевірте поточні налаштування.</string>
+    <string name="sync_preference_failed">Не вдалося зберегти вибір. Конфлікт очікує на рішення.</string>
+    <string name="sync_preference_received">Обмін завершено. Є конфлікт налаштувань робочого простору, який потребує вашого рішення.</string>
+</resources>

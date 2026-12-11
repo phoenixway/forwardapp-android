@@ -81,6 +81,9 @@ fun DeviceSyncScreen(onBack: () -> Unit, viewModel: DeviceSyncViewModel = hiltVi
     }) }) { insets ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(insets),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
+            itemsIndexed(state.preferenceConflicts, key = { _, row -> "preference-conflict:${row.workspaceId}" }) { _, row ->
+                DeviceSyncPreferenceConflict(row, viewModel::choosePreference)
+            }
             state.message?.let { message -> item {
                 Text(message, modifier = Modifier.padding(vertical = 8.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

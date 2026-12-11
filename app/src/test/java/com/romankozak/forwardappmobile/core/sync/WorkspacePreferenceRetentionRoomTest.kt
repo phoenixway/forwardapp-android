@@ -29,7 +29,7 @@ class WorkspacePreferenceRetentionRoomTest {
     private val opened = mutableListOf<AppDatabase>()
     private val owner = WorkspaceEntity("w", "Workspace", null, null, 1, 1, null, false, 1, "STANDALONE", null)
     private val sourceName = "preferences-${UUID.randomUUID()}"
-    private val direction = WifiDeliveryDirection("a-b", "source", "b", 1, "first")
+    private val direction = WifiDeliveryDirection("a-b", "source", "b", PREFERENCE_COVERAGE, "first")
 
     private fun open(name: String = "preferences-${UUID.randomUUID()}"): AppDatabase {
         names.add(name)

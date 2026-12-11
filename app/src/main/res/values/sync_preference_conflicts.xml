@@ -1,0 +1,19 @@
+<resources>
+    <string name="sync_preference_conflict">Resolve preference conflict · %1$s</string>
+    <string name="sync_preference_prompt">Choose the workspace settings to use on your devices. The next sync will send your choice.</string>
+    <string name="sync_preference_local">This device</string>
+    <string name="sync_preference_incoming">Received version %1$d</string>
+    <string name="sync_preference_view">View mode · %1$s</string>
+    <string name="sync_preference_default">Default</string>
+    <string name="sync_preference_attachments">Attachments expanded · %1$s</string>
+    <string name="sync_preference_checks">Show checkboxes · %1$s</string>
+    <string name="sync_preference_created">Creation timestamp · %1$d</string>
+    <string name="sync_preference_choose">Use selected version</string>
+    <string name="sync_preference_later">Decide later</string>
+    <string name="sync_preference_yes">Yes</string>
+    <string name="sync_preference_no">No</string>
+    <string name="sync_preference_resolved">Choice saved for the next sync.</string>
+    <string name="sync_preference_stale">The available versions have changed. Review the current settings.</string>
+    <string name="sync_preference_failed">Could not save the choice. The conflict is still pending.</string>
+    <string name="sync_preference_received">Exchange complete. Workspace preferences need your decision.</string>
+</resources>
