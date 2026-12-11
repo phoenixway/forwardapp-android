@@ -120,15 +120,31 @@ internal class WifiDeliveryStore(
     }
 
     /** For the opt-in preference prototype. The writer owns the cut, row images and pending bytes together. */
-    suspend fun preparePreferences(direction: WifiDeliveryDirection, directory: File): WifiPreferencePreparation =
+    suspend fun preparePreferences(
+        direction: WifiDeliveryDirection, directory: File, remote: WifiDeliveryReceiver? = null,
+    ): WifiPreferencePreparation =
         db.withTransaction {
             require(direction.coverageVersion == 1) { "Unsupported preference coverage" }
             val sender = readSender(direction)
             val capture = WorkspacePreferenceJournal(sql)
             val history = capture.window()
             require(history.generation == direction.senderGeneration) { "Obsolete capture generation" }
-            sender.pending?.let { return@withTransaction WifiPreferencePreparation.Ready(it) }
-            when (sender.nextFreezeAction(history)) {
+            val pending = sender.pending
+            val action = if (remote == null) {
+                if (pending != null) return@withTransaction WifiPreferencePreparation.Ready(pending)
+                sender.nextFreezeAction(history)
+            } else {
+                require(remote.direction == direction)
+                val needsBody = pending != null && pending.transferId != remote.lastReceipt?.manifest?.transferId
+                val available = needsBody && sql.query(
+                    "SELECT 1 FROM wifi_delivery_body WHERE binding=? LIMIT 1", arrayOf(direction.bindingId),
+                ).use { it.moveToFirst() }
+                sender.nextAction(history, remote, available)
+            }
+            when (action) {
+                WifiDeliveryAction.CONFIRM_PENDING -> WifiPreferencePreparation.Committed(requireNotNull(remote?.lastReceipt))
+                WifiDeliveryAction.RESEND_FROZEN -> WifiPreferencePreparation.Ready(requireNotNull(pending))
+                WifiDeliveryAction.RECEIPT_CONFLICT -> error("Conflicting committed delivery receipt")
                 WifiDeliveryAction.CAUGHT_UP -> WifiPreferencePreparation.NoChanges
                 WifiDeliveryAction.REQUIRE_DELETION_EVIDENCE -> WifiPreferencePreparation.DeletionEvidenceRequired
                 WifiDeliveryAction.NEGOTIATE_NEW_EPOCH -> WifiPreferencePreparation.RebaselineRequired
@@ -141,9 +157,16 @@ internal class WifiDeliveryStore(
                     saveManifest(manifest, Role.SEND)
                     WifiPreferencePreparation.Ready(manifest)
                 }
-                else -> error("Unexpected pending-transfer action during capture")
             }
         }
+
+    suspend fun confirmIdle(remote: WifiDeliveryReceiver) = db.withTransaction {
+        val history = WorkspacePreferenceJournal(sql).window()
+        check(history.generation == remote.direction.senderGeneration &&
+            readSender(remote.direction).isCaughtUp(remote.direction, remote.appliedThrough, history.head)) {
+            "Local preference checkpoint changed during round"
+        }
+    }
 
     private suspend fun persistBody(direction: WifiDeliveryDirection, file: File): String {
         var ordinal = 0
@@ -273,6 +296,7 @@ internal class WifiDeliveryStore(
 
 /** NoChanges describes this sender's local preference cut, not the remote database. */
 internal sealed interface WifiPreferencePreparation {
+    data class Committed(val receipt: WifiDeliveryReceipt) : WifiPreferencePreparation
     data class Ready(val manifest: WifiDeliveryManifest) : WifiPreferencePreparation
     object NoChanges : WifiPreferencePreparation
     object RebaselineRequired : WifiPreferencePreparation

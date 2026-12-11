@@ -336,9 +336,39 @@ and chunks. Network I/O starts after the transaction commits.
 With no newer local change the sender can skip preparing a body. A gap in
 retained history requires epoch negotiation. An uncovered physical deletion
 requires versioned deletion evidence. Only a received matching receipt can
-advance the sender's acknowledged sequence. End-to-end idle confirmation still
-requires exchanging the actual remote checkpoint.
+advance the sender's acknowledged sequence. The checkpoint round below compares this local cut with the durable receiving cursor.
 
 The journal installer and authenticated socket harness remain opt-in test
 fixtures. Production provisioning and complete change coverage are still
 required for rollout.
+
+## Receiver checkpoint at the start of a preference round
+
+Both endpoints select checkpoint mode (mode bits `6` in addition to the
+preference capability). The prior negotiation-only and body-only modes remain
+available. After both endpoints install the agreed direction, the receiver
+reads its last committed receipt from Room and sends `FAC1`. A one-byte
+flag of zero precedes the epoch for an empty checkpoint. A flag of one
+precedes a full `FAR1` receipt. Both forms must match the negotiated epoch.
+
+In one Room transaction the sender compares the peer's checkpoint, its own
+pending manifest and its journal cut. It replies with `FAD1` and one byte:
+
+| Code | Sender decision |
+| --- | --- |
+| 1 | Send one frozen body and wait for its committed receipt. |
+| 2 | Recover an existing transfer using the peer's exact receipt. |
+| 3 | Confirm idle at the shared sequence after a baseline. |
+| 4 | A fresh negotiated baseline is required. |
+| 5 | Versioned deletion evidence is required. |
+
+For decisions 2–5 the receiver rechecks its offered checkpoint and replies
+with `FAK1`. The sender consumes this confirmation before clearing a matching
+pending manifest or reporting an idle result. A reused transfer ID with
+different manifest contents fails. Conflicting cursors require rebaseline.
+A missing completion reply leaves recovery retryable. Recovery does not
+reconstruct a body or invoke the merge callback and succeeds even when the
+sender's body chunks are gone. Later local edits remain eligible for the
+next round. Before reporting idle, the sender rechecks its generation,
+journal head, pending slot and acknowledged cursor. Idle covers only the
+negotiated direction and preference family.

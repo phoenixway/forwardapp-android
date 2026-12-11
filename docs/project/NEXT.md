@@ -27,8 +27,9 @@ All seven negotiation, delivery and restart tests passed on `b159d08b1`
 Preference preparation now freezes the journal cut and body in a single Room
 transaction. All fourteen capture, retention and authenticated exchange tests
 passed on `880fb0619` ([app-prod run 48792644415](https://github.com/phoenixway/forwardapp-android/actions/runs/48792644415)).
-Next, exchange the receiver's durable checkpoint during authenticated
-rounds so the sender can reconcile a lost receipt or confirm an idle round.
+Authenticated preference rounds now consult the receiver's durable checkpoint
+before sending a body. Next, validate relay and convergence of this scope
+on A→B→C with A offline, including idle rounds after the reverse exchanges.
 Phone deployment still needs
 confirmed certificate provisioning, listener integration and complete change
 coverage.
