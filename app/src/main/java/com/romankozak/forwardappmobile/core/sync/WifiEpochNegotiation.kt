@@ -1,11 +1,13 @@
 package com.romankozak.forwardappmobile.core.sync
 
+import com.romankozak.forwardappmobile.sync.WifiDeliveryReceipt
 import com.romankozak.forwardappmobile.sync.WifiDeliveryDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.File
 import java.net.Socket
 import javax.net.ssl.SSLSocket
 
@@ -33,41 +35,73 @@ internal class WifiEpochNegotiation(
     private val capabilities: Int = PREFERENCE_DELIVERY,
 ) {
     suspend fun initiate(raw: Socket, rebaselineFromEpoch: String? = null): WifiDeliveryDirection =
-        withContext(Dispatchers.IO) {
-            pair.use(raw, true) { socket ->
-                val wire = Wire(socket, pair.bindingId)
-                val sender = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.SEND)
-                wire.header(capabilities)
-                wire.write(sender)
-                wire.writeToken(rebaselineFromEpoch)
-                wire.flush()
-                wire.requireCommon(capabilities)
-                val receiver = wire.read()
-                val target = agree(sender, receiver, rebaselineFromEpoch)
-                wire.writeToken(target.epoch)
-                wire.flush()
-                require(wire.readToken() == target.epoch) { "Receiver did not confirm negotiated epoch" }
-                store.register(target, WifiDeliveryStore.Role.SEND, previous = sender.active)
-                target
+        initiateSession(raw, rebaselineFromEpoch, delivery = false) { direction, _ -> direction }
+
+    suspend fun respond(raw: Socket): WifiDeliveryDirection =
+        respondSession(raw, delivery = false) { direction, _ -> direction }
+
+    /** Sends only a previously frozen transfer for the direction agreed on this socket. */
+    suspend fun sendPending(raw: Socket, directory: File): WifiDeliveryReceipt =
+        initiateSession(raw, null, delivery = true) { direction, wire ->
+            val manifest = requireNotNull(store.sender(direction).pending) { "No frozen transfer" }
+            store.withFrozenBody(manifest, directory) { file ->
+                WifiDeliveryFrames.send(wire.output, manifest, file)
             }
+            val receipt = WifiDeliveryFrames.readReceipt(wire.input, direction)
+            require(receipt.manifest == manifest && store.acknowledge(receipt)) { "Unmatched delivery receipt" }
+            receipt
         }
 
-    suspend fun respond(raw: Socket): WifiDeliveryDirection = withContext(Dispatchers.IO) {
+    suspend fun receivePending(raw: Socket, directory: File, apply: suspend (File) -> Unit): WifiDeliveryReceipt =
+        respondForDelivery(raw) { direction, input, output ->
+            val receipt = WifiDeliveryFrames.receive(input, direction, store, directory, apply)
+            WifiDeliveryFrames.writeReceipt(output, receipt)
+            receipt
+        }
+
+    internal suspend fun <T> respondForDelivery(
+        raw: Socket,
+        exchange: suspend (WifiDeliveryDirection, DataInputStream, DataOutputStream) -> T,
+    ): T = respondSession(raw, delivery = true) { direction, wire -> exchange(direction, wire.input, wire.output) }
+
+    private suspend fun <T> initiateSession(
+        raw: Socket, reset: String?, delivery: Boolean, exchange: suspend (WifiDeliveryDirection, Wire) -> T,
+    ): T = withContext(Dispatchers.IO) {
+        pair.use(raw, true) { socket ->
+            val wire = Wire(socket, pair.bindingId)
+            val sender = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.SEND)
+            wire.header(capabilities, delivery)
+            wire.write(sender)
+            wire.writeToken(reset)
+            wire.flush()
+            wire.requireCommon(capabilities, delivery)
+            val target = agree(sender, wire.read(), reset)
+            wire.writeToken(target.epoch)
+            wire.flush()
+            require(wire.readToken() == target.epoch) { "Receiver did not confirm negotiated epoch" }
+            store.register(target, WifiDeliveryStore.Role.SEND, previous = sender.active)
+            exchange(target, wire)
+        }
+    }
+
+    private suspend fun <T> respondSession(
+        raw: Socket, delivery: Boolean, exchange: suspend (WifiDeliveryDirection, Wire) -> T,
+    ): T = withContext(Dispatchers.IO) {
         pair.use(raw, false) { socket ->
             val wire = Wire(socket, pair.bindingId)
-            wire.requireCommon(capabilities)
+            wire.requireCommon(capabilities, delivery)
             val sender = wire.read()
             val reset = wire.readToken()
             val receiver = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.RECEIVE)
             val target = agree(sender, receiver, reset)
-            wire.header(capabilities)
+            wire.header(capabilities, delivery)
             wire.write(receiver)
             wire.flush()
             require(wire.readToken() == target.epoch) { "Initiator did not confirm negotiated epoch" }
             store.register(target, WifiDeliveryStore.Role.RECEIVE, previous = receiver.active)
             wire.writeToken(target.epoch)
             wire.flush()
-            target
+            exchange(target, wire)
         }
     }
 
@@ -93,18 +127,20 @@ internal class WifiEpochNegotiation(
     }
 
     private class Wire(socket: SSLSocket, private val binding: String) {
-        private val input = DataInputStream(socket.inputStream.buffered())
-        private val output = DataOutputStream(socket.outputStream.buffered())
+        val input = DataInputStream(socket.inputStream.buffered())
+        val output = DataOutputStream(socket.outputStream.buffered())
         fun flush() = output.flush()
-        fun header(bits: Int) {
+        fun header(bits: Int, delivery: Boolean) {
             output.writeInt(MAGIC)
             output.writeInt(1)
-            output.writeInt(bits)
+            output.writeInt(if (delivery) bits or FROZEN_TRANSFER else bits)
         }
 
-        fun requireCommon(local: Int) {
+        fun requireCommon(local: Int, delivery: Boolean) {
             require(input.readInt() == MAGIC && input.readInt() == 1) { "Unsupported negotiation format" }
-            require((input.readInt() and local and PREFERENCE_DELIVERY) != 0) { "No common delivery capability" }
+            val remote = input.readInt()
+            require((remote and FROZEN_TRANSFER != 0) == delivery) { "Incompatible exchange mode" }
+            require((remote and local and PREFERENCE_DELIVERY) != 0) { "No common delivery capability" }
         }
 
         fun writeToken(value: String?) {
@@ -142,5 +178,6 @@ internal class WifiEpochNegotiation(
     private companion object {
         const val MAGIC = 0x4641574e // FAWN
         const val PREFERENCE_DELIVERY = 1
+        const val FROZEN_TRANSFER = 2
     }
 }

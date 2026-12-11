@@ -167,8 +167,30 @@ internal class WifiDeliveryStore(
                 streamFile(incoming) { bytes, size -> output.write(bytes, 0, size) }
             }
         }
+        commitVerified(manifest, verified, digest, apply)
+    }
+
+    /** Own the network spool until commit so verification and promotion read the same file. */
+    suspend fun receiveStream(
+        manifest: WifiDeliveryManifest,
+        directory: File,
+        stage: suspend (File) -> Unit,
+        apply: suspend (File) -> Unit,
+    ): WifiDeliveryReceipt = withWifiSnapshotSpool(directory) { spool ->
+        check(!sql.inTransaction()) { "Receipt publication requires an outermost Room transaction" }
+        stage(spool)
+        val digest = withContext(Dispatchers.IO) { streamFile(spool) { _, _ -> } }
+        commitVerified(manifest, spool, digest, apply)
+    }
+
+    private suspend fun commitVerified(
+        manifest: WifiDeliveryManifest,
+        verified: File,
+        digest: String,
+        apply: suspend (File) -> Unit,
+    ): WifiDeliveryReceipt {
         require(digest == manifest.sha256) { "Received body digest mismatch" }
-        db.withTransaction {
+        return db.withTransaction {
             when (val admission = readReceiver(manifest.direction).admit(manifest)) {
                 is WifiDeliveryAdmission.Apply -> {
                     apply(verified)

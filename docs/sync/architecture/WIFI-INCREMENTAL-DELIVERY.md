@@ -279,7 +279,7 @@ Unexplained divergence within the same generations fails closed.
 
 The harness supplies a connected socket and confirmed peer certificates.
 The Android provisioning UI, listener admission for multiple pairs, key
-revocation, and transfer endpoints are future integration boundaries.
+revocation and production listener integration are future boundaries.
 Incremental admission still requires complete change coverage.
 
 The app-prod JUnit report for `23b49695d` records three passing cases with
@@ -287,3 +287,35 @@ no skips. The tests use real TLS loopback sockets, temporary JVM certificates
 and file-backed Room databases. On-device Android Keystore provisioning is
 pending physical validation.
 [Negotiation tests](https://github.com/phoenixway/forwardapp-android/actions/runs/48756815562)
+
+## One frozen transfer on the negotiated connection
+
+The prototype can complete one request and receipt on the socket used to
+negotiate its direction. Both participants select this mode (bit 1, value
+`2`, alongside the preference capability). Negotiation-only callers still
+use the original exchange. A mode mismatch closes the connection before
+either endpoint installs an epoch.
+
+After confirmation the initiator selects the pending manifest in Room for
+that direction. It reconstructs the exact frozen bytes into a private spool
+and releases the transaction before sending them. The data frame starts
+with ASCII `FAB1`, followed by the epoch, transfer ID, exclusive start
+(`-1` for baseline), inclusive end and lowercase SHA-256. A signed 64-bit
+byte count and exactly that many body bytes follow. Integers are big-endian
+and strings use Java DataOutput modified UTF with a two-byte length. The
+authenticated negotiation already supplies the binding, generations and
+coverage. The receiver rejects a mismatched epoch. Body size is bounded by
+the existing Wi-Fi spool limit (one byte through 128 MiB).
+
+The receiver streams into a private temporary file and checks its digest
+before Room admission. Promotion and receipt share a transaction. Once it
+commits, the receiver replies with `FAR1` and the committed manifest
+fields, omitting the body length and body. Only a matching receipt can
+advance the sender and release its pending bytes. A lost reply leaves the
+sender able to retry after reopening. The receiver checks the bytes again
+and returns its durable receipt on replay. One socket carries exactly one
+exchange. Closing either end releases the socket and local spools.
+
+The harness supplies the preference snapshot at a consistent cut and the
+domain merge callback. Automatic capture-to-freeze selection, provisioning
+on phones and full domain coverage are subsequent integration work.

@@ -20,9 +20,11 @@ Sender Restore, receiver Restore with bidirectional rebaseline, and rollback
 of failed replacements passed with the restart and file-backed regression
 suites on `c09a26f9e` (nine tests, run `48754432621`). Authenticated
 capability negotiation and recovery of a receiver-only epoch commit passed
-three loopback/Room tests on `23b49695d` (run `48756815562`). Next, exercise
-one preference transfer and its committed receipt over the authenticated
-connection, including a lost reply and replay. Phone deployment still needs
+three loopback/Room tests on `23b49695d` (run `48756815562`). The authenticated
+exchange now transports one frozen preference body and its committed receipt.
+Next, connect preference capture to the sender's freeze decision in a single
+Room snapshot and exercise a later edit while an earlier transfer is pending.
+Phone deployment still needs
 confirmed certificate provisioning, listener integration and complete change
 coverage.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)
