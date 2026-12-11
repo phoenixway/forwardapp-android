@@ -124,6 +124,10 @@ resurrecting the record. Keep domain tombstones until a separate retirement
 contract proves safe rejoin. Oversized indivisible closures use the full path
 within its own limits or fail without advancing the cursor.
 
+The preference capture prototype implements a retained suffix with per-peer
+rebaseline and frozen transfer recovery. Its budgets, tests and deletion
+boundary are in the [retention checkpoint](WIFI-CHANGE-CAPTURE-CENSUS.md#bounded-history-and-offline-peers).
+
 For transported Day runtime settings, either persist an idempotent replayable
 settings operation alongside the Room commit and complete it before returning
 the final receipt, or keep that family outside the incremental scope with a

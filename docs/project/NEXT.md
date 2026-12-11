@@ -12,9 +12,12 @@ passed filtered sync CI on `f779ec66a` (run `48682234958`).
 The test-only Room capture prototype for Workspace presentation preferences
 passed five cases on `3309d7927` (app-prod run `48683677557`). Three further
 file-backed cases passed on `d68fbbf70` (run `48686468451`), covering fresh
-creation, upgrade, reopen and JSON replacement with late rollback. Next,
-define and test a bounded journal retention policy and rebaseline after
-history eviction before persistent capture is enabled on phones.
+creation, upgrade, reopen and JSON replacement with late rollback.
+Bounded retention and offline rebaseline passed the protocol and Room suites
+on `99641b310`. Next, persist pending manifests and committed receipts for a
+test pairing and exercise process restart across promotion and ACK. Keep
+the new protocol behind capability negotiation until pairing and change
+coverage are established.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)
 [Export census and prototype scope](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
 

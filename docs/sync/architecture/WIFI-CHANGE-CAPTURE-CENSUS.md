@@ -110,3 +110,43 @@ a backup containing only this pair could be rejected as empty.
 
 The app-prod JUnit report for `d68fbbf70` records three passing tests and
 zero skipped tests. [File-backed Room test run](https://github.com/phoenixway/forwardapp-android/actions/runs/48686468451)
+
+## Bounded history and offline peers
+
+The preference prototype keeps the latest 256 revision images by default.
+Each image has a fixed number of integer fields and at most 4,096 bytes of
+variable-length text (Workspace ID plus view mode). Together these limits
+cap retained text at 1 MiB plus bounded row and index overhead. SQLite
+database pages, WAL, domain tables and frozen transfer files have separate
+storage costs. The numbers are prototype budgets.
+
+Each effective write increments the generation's head. In that same
+transaction the capture trigger advances a floor, removes images through
+that floor and appends the new image. A row over the text budget advances
+the floor to the new head and clears the retained suffix. The domain write
+can commit and a new baseline can include the value. The independent head
+survives an empty journal. A failed transaction rolls back pruning and
+cursor metadata together. Eviction does not modify peer acknowledgements.
+
+A cursor equal to the floor can read the entire suffix. An older cursor
+requires agreement on a fresh direction epoch and a mergeable baseline at
+a committed cut. The test uses the normal preference winner comparison on
+the receiving database, including preservation of receiver-only rows. Other
+peers continue from their own checkpoints. Reconcile an outstanding
+transfer against the last receipt or its frozen file first. Never regenerate
+an evicted transfer from today's data under its old ID.
+
+A physical preference deletion records its sequence in the generation even
+after eviction. A peer behind that deletion (including one starting a fresh
+epoch) requires independent, versioned deletion evidence before it can
+receive a new baseline or delta. The prototype blocks that direction while
+the evidence is unavailable. A before-image or an absent row cannot
+authorize a remote delete. The default full-exchange path on devices is
+independent of the prototype.
+
+JUnit reports on `99641b310` record seven passing protocol cases and twelve
+passing Room cases, including four retention scenarios. The offline rejoin
+test uses three separate databases with the Workspace owner already present
+on all peers. It exercises the preference scope in process.
+[Protocol tests](https://github.com/phoenixway/forwardapp-android/actions/runs/48741855822)
+[Room tests](https://github.com/phoenixway/forwardapp-android/actions/runs/48741855842)
