@@ -166,3 +166,36 @@ approach passes crash recovery and parity tests.
    idle round must send zero domain records and invoke no snapshot merge.
    A single edit must send only its transaction and required closure.
    Record control/body bytes, rows, end-to-end time and sampled heap.
+
+## Durable restart prototype
+
+`WifiDeliveryStore` provides local SQLite persistence for an explicitly
+registered test direction. The live app schema and exchange routes do not
+install it. Binding, role, ordered generations, coverage and epoch must match
+the registered direction. Pairing and epoch changes belong to negotiation.
+
+On the sender, a Room transaction inserts the frozen bytes in 64 KiB pieces
+and saves their manifest only after checking the digest. The chunks are local
+storage for one pending transfer per binding. The existing 128 MiB transfer
+limit applies. To retry, the store reconstructs and verifies the exact bytes
+in an owned spool. Its local read transaction finishes before transmission.
+A matching receipt advances the cursor and deletes the pending metadata and
+bytes together. A failed or mismatched acknowledgement leaves them available.
+
+On the receiver, the store copies the incoming spool to private staging
+while verifying its digest. Under the Room writer it rechecks the direction,
+compares the manifest to the durable receipt and either replays that receipt
+or commits the new receipt with the domain changes. The exchange coordinator
+must call this entry point outside any existing transaction, and the apply
+callback must restrict writes to the same Room database. A retry can return
+the committed receipt after the original response is lost. Pending DataStore
+operations require the separate completion contract described above.
+
+The restart fixture first confirms a baseline, freezes a later Workspace
+preference update and then edits the source again. It closes and reopens
+both database files and recreates both stores. One scenario discards the
+receiver response after commit. Another aborts the receipt update inside
+the transaction after the domain writer has run. A durable promotion counter
+detects repeated application even when domain freshness would mask the
+duplicate. Recovery sends the pending bytes twice and checks both receipts,
+the final cursor and body cleanup across a further reopen.

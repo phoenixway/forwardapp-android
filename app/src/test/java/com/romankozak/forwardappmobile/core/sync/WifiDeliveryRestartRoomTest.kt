@@ -161,6 +161,12 @@ class WifiDeliveryRestartRoomTest {
     @Test fun mismatchedFreezeAndCorruptReplayLeaveDurableStateIntact() = runBlocking {
         onBoth { a, b ->
             val delta = prepareDelta(a, b)
+            a.store.withFrozenBody(delta, temp.root) { body ->
+                b.db.withTransaction {
+                    val nested = runCatching { receive(b, delta, body) }
+                    assertEquals("Receipt publication requires an outermost Room transaction", nested.exceptionOrNull()?.message)
+                }
+            }
             val receipt = send(a, b, delta)
             val badBody = temp.newFile().apply { writeText("corrupt") }
             val replay = runCatching { receive(b, delta, badBody) }

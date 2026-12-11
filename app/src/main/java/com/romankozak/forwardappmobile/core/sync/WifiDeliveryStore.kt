@@ -4,6 +4,8 @@ import android.database.Cursor
 import androidx.room.withTransaction
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.sync.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -98,6 +100,7 @@ internal class WifiDeliveryStore(private val db: AppDatabase) {
     /** Reconstruct into an owned spool before network I/O. A concurrent ACK cannot remove half the body. */
     suspend fun <T> withFrozenBody(manifest: WifiDeliveryManifest, directory: File, send: suspend (File) -> T): T =
         withWifiSnapshotSpool(directory) { spool ->
+            check(!sql.inTransaction()) { "Frozen transfer must be sent outside the Room transaction" }
             db.withTransaction {
                 require(readSender(manifest.direction).pending == manifest) { "No matching frozen transfer" }
                 val hash = MessageDigest.getInstance("SHA-256")
@@ -123,15 +126,18 @@ internal class WifiDeliveryStore(private val db: AppDatabase) {
             send(spool)
         }
 
-    /** Only verified, private bytes reach the domain writer. Return a receipt after the Room commit. */
+    /** The exchange coordinator calls this outside a transaction. Only Room work belongs in apply. */
     suspend fun receive(
         manifest: WifiDeliveryManifest,
         incoming: File,
         directory: File,
         apply: suspend (File) -> Unit,
     ): WifiDeliveryReceipt = withWifiSnapshotSpool(directory) { verified ->
-        val digest = verified.outputStream().buffered().use { output ->
-            streamFile(incoming) { bytes, size -> output.write(bytes, 0, size) }
+        check(!sql.inTransaction()) { "Receipt publication requires an outermost Room transaction" }
+        val digest = withContext(Dispatchers.IO) {
+            verified.outputStream().buffered().use { output ->
+                streamFile(incoming) { bytes, size -> output.write(bytes, 0, size) }
+            }
         }
         require(digest == manifest.sha256) { "Received body digest mismatch" }
         db.withTransaction {
