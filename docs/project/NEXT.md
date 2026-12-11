@@ -34,9 +34,11 @@ Three file-backed peers relayed preferences A→B→C with A closed and a lost
 A→B receipt. Reverse delivery of C's later edit converged to idle in all
 four directions. The relay and five negotiation cases passed on `190489cd5`
 ([app-prod run 48846985353](https://github.com/phoenixway/forwardapp-android/actions/runs/48846985353)).
-Next, compare full and incremental preference merges for concurrent
-offline edits, including different values with identical version and timestamp.
-An exact-tie conflict policy would need a separate domain decision.
+Full and incremental tests reproduced the exact-tie split before the policy
+change (`8a7a43b48`, run `48849362840`). Both Android merge paths now
+queue conflicting alternatives for user choice. Next, verify the conflict
+notice, comparison, postponement and resolution on updated Android devices;
+then measure the preference-scoped idle and one-edit rounds.
 Phone deployment still needs
 confirmed certificate provisioning, listener integration and complete change
 coverage.

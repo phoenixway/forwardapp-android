@@ -164,7 +164,7 @@ class WifiPreferenceMergeParityRoomTest {
             val head = WorkspacePreferenceCapture(a.sql).highWater()
             a.sql.execSQL("UPDATE wifi_delivery SET acknowledged=? WHERE role='SEND'", arrayOf(head))
             b.sql.execSQL("UPDATE wifi_delivery SET transferId='old',throughSeq=?,digest=? WHERE role='RECEIVE'",
-                arrayOf(head, "0".repeat(64)))
+                arrayOf<Any?>(head, "0".repeat(64)))
             val delivery = incrementalTransfer(a, b, aChannel, bChannel) as WifiPreferenceRound.Delivered
             assertNotEquals(old.epoch, delivery.receipt.manifest.direction.epoch)
             assertNull(delivery.receipt.manifest.fromExclusive)

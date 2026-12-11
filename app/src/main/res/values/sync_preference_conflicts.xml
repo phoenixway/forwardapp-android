@@ -16,4 +16,6 @@
     <string name="sync_preference_stale">The available versions have changed. Review the current settings.</string>
     <string name="sync_preference_failed">Could not save the choice. The conflict is still pending.</string>
     <string name="sync_preference_received">Exchange complete. Workspace preferences need your decision.</string>
+    <string name="sync_preference_pending">Workspace settings conflict. Choose which version to keep.</string>
+    <string name="sync_preference_review">Review</string>
 </resources>

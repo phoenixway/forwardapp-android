@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.romankozak.forwardappmobile.features.sync.PreferenceConflictNotice
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -161,6 +162,7 @@ fun MainScreenLayout(
         }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    PreferenceConflictNotice(snackbarHostState, onNavigateToDeviceSync)
     val dayManagementViewModel: DayManagementViewModel = hiltViewModel()
     val dayManagementRuntimeViewModel: DayManagementRuntimeViewModel = hiltViewModel()
     val dayPlanViewModel: DayPlanViewModel = hiltViewModel()

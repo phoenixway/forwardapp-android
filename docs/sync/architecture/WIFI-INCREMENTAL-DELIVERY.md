@@ -393,7 +393,33 @@ receipt and receives C's edit via B. The test compares the full transported
 preference on all three databases, checks that return traffic produces no
 further revisions and confirms idle rounds for all four directions.
 
-This scenario orders the edits. Concurrent edits to the same row with
-identical version and update time are a separate case: today's preference
-merge keeps each local value on an exact tie, so equal cursors alone cannot
-prove domain convergence for divergent tied values.
+## Concurrent offline preference edits and manual resolution
+
+Workspace preferences use whole-row revisions. A higher version wins; on equal
+versions a higher update time wins. The full Android snapshot importer and
+the authenticated preference round use the same Room admission rule. Equal
+version, equal time and equal transported values are an idempotent replay.
+
+If the revision and time match but the transported rows differ, the receiver
+keeps its effective preference and durably records the alternative in the same
+transaction as the merge. Retry deduplicates identical alternatives. Multiple
+peers can contribute distinct choices. A receipt for such a transfer confirms
+durable admission, including the alternative. An idle direction may still
+have a local conflict awaiting a user decision.
+
+Room 209 adds a local conflict table with a cascading reference to the
+Workspace preference. Backup and incremental export continue to transport
+the effective preference only. Successful replacement clears local decisions
+in progress. A fresh edit or accepted newer revision supersedes alternatives
+for the older revision. The main screen announces pending choices and links
+to Device Sync, where a user can inspect all variants, postpone, or explicitly
+choose one. The writer checks the displayed local row and complete candidate
+set again in its transaction. A valid choice creates a new dirty revision
+even when the selected values were already active locally. The next exchange
+can then converge to that revision.
+
+Earlier incremental prototype cursors could acknowledge differing tied rows
+without preserving alternatives. Preference coverage version 2 requires a
+fresh baseline on each upgraded direction. Its capability bit is 8, distinct
+from the former bit 1, so a mixed prototype pairing cannot report this
+coverage. Full Android sync already revisits the effective rows on each round.

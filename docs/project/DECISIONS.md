@@ -1,5 +1,16 @@
 # ForwardApp Decisions
 
+## 2026-12-12 - Users resolve divergent tied Workspace preferences
+
+For the same Workspace, differing presentation preference rows with identical
+version and update time require explicit user choice. Keep the effective
+local row, retain received alternatives durably, and show them in Device Sync.
+The user may postpone. An explicit choice publishes a new preference revision
+for subsequent sync. This decision applies to the full and incremental Android
+merge paths. The local conflict inbox is sync metadata
+(`SEMANTIC_NOT_HIERARCHY`) and adds no replicated domain owner.
+[Protocol and lifecycle](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#concurrent-offline-preference-edits-and-manual-resolution)
+
 ## 2026-11-26 - Device sync management uses existing local peer configuration
 
 The dedicated device-sync screen presents the primary Settings peer and extra

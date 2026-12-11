@@ -43,6 +43,10 @@ data class WorkspacePreferenceConflict(
 
 @Dao
 interface WorkspacePreferenceConflictDao {
+    @Query("""SELECT EXISTS(SELECT 1 FROM workspace_preference_conflicts c
+              JOIN workspaces w ON w.id = c.workspaceId WHERE w.isDeleted = 0)""")
+    fun hasPending(): Flow<Boolean>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun remember(candidate: WorkspacePreferenceCandidate)
 
@@ -61,6 +65,8 @@ interface WorkspacePreferenceConflictDao {
 
 class WorkspacePreferenceConflicts @Inject constructor(private val db: AppDatabase) {
     private val dao get() = db.workspacePreferenceConflictDao()
+
+    fun hasPending(): Flow<Boolean> = dao.hasPending()
 
     fun observe(): Flow<List<WorkspacePreferenceConflict>> = dao.observeRows().map { rows ->
         rows.groupBy { it.local.workspaceId }.map { (id, entries) ->

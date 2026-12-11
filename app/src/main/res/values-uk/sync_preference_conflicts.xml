@@ -16,4 +16,6 @@
     <string name="sync_preference_stale">Доступні варіанти змінилися. Перевірте поточні налаштування.</string>
     <string name="sync_preference_failed">Не вдалося зберегти вибір. Конфлікт очікує на рішення.</string>
     <string name="sync_preference_received">Обмін завершено. Є конфлікт налаштувань робочого простору, який потребує вашого рішення.</string>
+    <string name="sync_preference_pending">Конфлікт налаштувань робочого простору. Виберіть, який варіант зберегти.</string>
+    <string name="sync_preference_review">Переглянути</string>
 </resources>
