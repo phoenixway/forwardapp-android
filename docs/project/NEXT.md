@@ -7,11 +7,14 @@ Tag association repair fell to 0.56–0.60 s. A2 repeat measurements and
 visual hashtag routing can be checked separately.
 [Measurement details](../sync/architecture/WIFI-STAGED-IMPORT.md)
 
-The pure Kotlin model covers directional baseline, receipt replay and sender
-acknowledgement. The next slice is to inventory exported families and their
-write paths, then verify shadow capture for one complete family. Production
-still uses full exchange.
+The directional baseline, receipt replay and sender acknowledgement model
+passed filtered sync CI on `f779ec66a` (run `48682234958`).
+The initial export census selects Workspace presentation preferences for the
+first Room shadow capture test. Verify transaction rollback, ACK-only
+writes, Workspace cascade and replacement Restore before installing
+production capture. Production still uses full exchange.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)
+[Export census and prototype scope](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
 
 ## Sync lifecycle acceptance
 

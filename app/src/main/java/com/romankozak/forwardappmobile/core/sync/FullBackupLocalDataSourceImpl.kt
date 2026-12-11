@@ -680,7 +680,7 @@ class FullBackupLocalDataSourceImpl
         }
     }
 
-private fun com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspacePresentationPreferencesEntity
+internal fun com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspacePresentationPreferencesEntity
     .toTransportSnapshot(): WorkspacePresentationPreferencesSnapshot =
     WorkspacePresentationPreferencesSnapshot(
         workspaceId = workspaceId,

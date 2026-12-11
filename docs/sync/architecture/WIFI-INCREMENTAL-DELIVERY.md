@@ -142,7 +142,8 @@ approach passes crash recovery and parity tests.
    independent progress for B and C. No schema migration or live routing is
    needed to test these rules. The model lives in
    `WifiDeliveryCheckpoint.kt` and its cases in `WifiDeliveryCheckpointTest`.
-2. **Capture and pairing prerequisites.** Build the family/write-path census.
+2. **Capture and pairing prerequisites.** Extend the
+   [export and write-path census](WIFI-CHANGE-CAPTURE-CENSUS.md).
    Implement shadow capture for one complete family with real Room tests
    for local writes, remote winners, no-op replay, deletion, rollback and
    snapshot cuts during concurrent writes. Verify peer binding, generation
