@@ -54,6 +54,10 @@ internal class WifiDeliveryStore(
         )
     }
 
+    suspend fun negotiationState(binding: String, role: Role) = db.withTransaction {
+        WifiEpochState(localGeneration(), stored(binding, role)?.direction)
+    }
+
     private fun clearBody(binding: String) =
         sql.execSQL("DELETE FROM wifi_delivery_body WHERE binding=?", arrayOf(binding))
 
