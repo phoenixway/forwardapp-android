@@ -32,7 +32,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 fun interface CanonicalSnapshotTransactionWriter {
+    /** Both hooks run in the replacement transaction. A failure rolls back the whole replacement. */
+    fun beforeClear() {}
     suspend fun apply(bundle: SnapshotBundle)
+    fun afterValidation() {}
 }
 
 @Singleton
@@ -191,6 +194,7 @@ class SnapshotRestoreLocalDataSourceImpl
                 )
 
             database.withTransaction {
+                writer.beforeClear()
                 TransactionAwareRoomClearer(database).clearAllApplicationTables()
                 writer.apply(roomBundle)
                 com.romankozak.forwardappmobile.data.orientation.CanonicalSubjectConversionStore(database)
@@ -237,6 +241,7 @@ class SnapshotRestoreLocalDataSourceImpl
                 // Final persisted graph must agree with preclear admission.
                 // Failure here rolls back the full Room restore transaction.
                 presentationRepository.requireCurrentUnifiedStructuralGraphValid()
+                writer.afterValidation()
             }
             bundle.dayManagementRuntimeState?.let { dayManagementRuntimeRepository.importSnapshot(it) }
         }

@@ -8,6 +8,8 @@ internal fun SnapshotBundle.importItemCount(): Int =
         goals.size +
         backlogItems.size +
         backlogOrders.size +
+        workspaces.orEmpty().size +
+        workspacePresentationPreferences.orEmpty().size +
         workspaceDirectionEntries.orEmpty().size +
         workspaceBacklogEntries.orEmpty().size +
         managedSubjectTagRefs.orEmpty().size +

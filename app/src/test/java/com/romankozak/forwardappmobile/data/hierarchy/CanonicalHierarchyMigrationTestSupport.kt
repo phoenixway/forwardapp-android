@@ -131,9 +131,10 @@ internal class CanonicalHierarchyMigrationFixtureHarness(
             ).use { it.writableDatabase }
         }.exceptionOrNull()
 
-    private fun createFromExportedSchema(
+    fun createFromExportedSchema(
         dbName: String,
         version: Int,
+        seed: (SupportSQLiteDatabase) -> Unit = {},
     ) {
         val schema =
             JsonParser.parseString(findSchema(version).readText())
@@ -165,6 +166,7 @@ internal class CanonicalHierarchyMigrationFixtureHarness(
                             schema.getAsJsonArray("setupQueries")?.forEach {
                                 db.execSQL(it.asString)
                             }
+                            seed(db)
                         }
 
                         override fun onUpgrade(
