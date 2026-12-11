@@ -1,5 +1,15 @@
 # ForwardApp Project State
 
+## 2026-12-12 - Manual resolution for tied Workspace preferences
+
+Room 209 stores divergent equal-revision preference candidates on the
+receiving device. Android full merge and the preference-only delivery
+prototype share the same admission and resolution rules. The home screen
+announces pending conflicts and links to Device Sync for comparison and
+selection. Resolving writes a new preference revision. App-prod compilation
+and 17 focused Room/TLS tests passed on `29b8fc2a7`; on-device UI acceptance
+is pending. [Verification](https://github.com/phoenixway/forwardapp-android/actions/runs/48900209570)
+
 ## 2026-12-10 - Indexed assessment import in Android Wi-Fi sync
 
 Canonical Wi-Fi imports carrying assessment arrays now merge spool-backed

@@ -47,12 +47,5 @@ if "$plan"; then
   printf '%q ' "${command[@]}"
   printf '\n'
 else
-  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-    export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2"
-  fi
-  "${command[@]}"
-  if [[ -n "${GITHUB_ACTIONS:-}" && -f app/schemas/com.romankozak.forwardappmobile.database.AppDatabase/209.json ]]; then
-    mkdir -p app/build/reports/tests/room-schema
-    cp app/schemas/com.romankozak.forwardappmobile.database.AppDatabase/209.json app/build/reports/tests/room-schema/
-  fi
+  exec "${command[@]}"
 fi

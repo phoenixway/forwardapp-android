@@ -36,7 +36,10 @@ four directions. The relay and five negotiation cases passed on `190489cd5`
 ([app-prod run 48846985353](https://github.com/phoenixway/forwardapp-android/actions/runs/48846985353)).
 Full and incremental tests reproduced the exact-tie split before the policy
 change (`8a7a43b48`, run `48849362840`). Both Android merge paths now
-queue conflicting alternatives for user choice. Next, verify the conflict
+queue conflicting alternatives for user choice. App-prod compilation and all
+17 targeted tests passed on `29b8fc2a7`
+([run 48900209570](https://github.com/phoenixway/forwardapp-android/actions/runs/48900209570)).
+Next, verify the conflict
 notice, comparison, postponement and resolution on updated Android devices;
 then measure the preference-scoped idle and one-edit rounds.
 Phone deployment still needs
