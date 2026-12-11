@@ -205,3 +205,38 @@ replay, freeze rollback and rejection of nested receipt publication. These
 tests reopen both databases within the JVM. Physical Android process death
 and network exchange remain separate acceptance scenarios.
 [CI run](https://github.com/phoenixway/forwardapp-android/actions/runs/48748845697)
+
+## Restore during an outstanding transfer
+
+The store reads the local generation from the capture owner inside the
+same Room transaction as registration, staging, promotion or ACK. Reading a
+pending body also rechecks the direction before extracting bytes. A stale
+ACK returns false and leaves the active direction and pending bytes intact.
+A response or body already in transit still carries its original direction.
+
+JSON replacement clears delivery rows, receipts and body chunks with the
+domain data. Successful replacement seeds a fresh local generation. Late
+failure rolls back the generation, cursor, receipt and exact pending bytes
+together. The receiver's former receipt and the sender's former bytes are
+never reconstructed from a restored domain row.
+
+For an explicitly negotiated test pair, registration on the surviving
+endpoint compares its stored direction with the expected predecessor.
+Installing a fresh epoch clears that direction's progress and any outgoing
+body atomically. Retrying the same installation preserves progress already
+made. A competing request based on a superseded predecessor fails. The
+restored endpoint starts with an empty slot and requires its actual local
+generation. Each direction establishes its own mergeable baseline. A
+surviving endpoint learns about remote replacement during negotiation. Even
+an ACK processed there before negotiation belongs only to the old epoch.
+
+The integration fixture exercises two file-backed Room databases. Both
+already contain the tested Workspace owners. It drives the Android JSON
+Restore entry point with the existing preference fixture and exchanges
+preference baselines in both directions before sending another delta.
+Authenticated network negotiation and other domain families have separate
+rollout gates.
+
+The three new Restore scenarios and six file-backed regression cases
+passed on `c09a26f9e` with zero skips.
+[Room verification](https://github.com/phoenixway/forwardapp-android/actions/runs/48754432621)
