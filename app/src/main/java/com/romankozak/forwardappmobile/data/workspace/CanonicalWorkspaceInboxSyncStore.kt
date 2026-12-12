@@ -37,9 +37,11 @@ class CanonicalWorkspaceInboxSyncStore
                 "Canonical INBOX payload contains duplicate ids"
             }
 
-            val localById = recordDao.getAll().associateBy { it.id }
-            val workspaceById = workspaceDao.getAll().associateBy { it.id }
-            val capabilityById = orientationDao.getAllWorkspaceCapabilities().associateBy { it.id }
+            val localById = incoming.map { it.id }.chunked(900).flatMap { recordDao.getByIds(it) }.associateBy { it.id }
+            val workspaceById = incoming.map { it.workspaceId }.distinct().chunked(900)
+                .flatMap { workspaceDao.getByIds(it) }.associateBy { it.id }
+            val capabilityById = incoming.map { it.capabilityInstanceId }.distinct().chunked(900)
+                .flatMap { orientationDao.getWorkspaceCapabilitiesByIds(it) }.associateBy { it.id }
             incoming.forEach { validate(it, localById[it.id], workspaceById, capabilityById) }
 
             val winners =

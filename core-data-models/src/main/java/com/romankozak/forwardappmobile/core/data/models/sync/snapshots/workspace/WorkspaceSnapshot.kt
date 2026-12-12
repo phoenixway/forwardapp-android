@@ -24,6 +24,5 @@ data class WorkspaceSnapshot(
     @SerializedName("provenance") val provenance: String = "CONTEXT_BACKED",
     @SerializedName("sourceContextId")
     val sourceContextId: String? = if (provenance == "CONTEXT_BACKED") id else null,
-    @SerializedName("ownerOnly") val ownerOnly: Boolean? = null,
     @SerializedName("lifecycleResolution") val lifecycleResolution: String? = null,
 )

@@ -195,6 +195,9 @@ interface OrientationDao {
     @Query("SELECT * FROM workspace_capability_instances")
     suspend fun getAllWorkspaceCapabilities(): List<WorkspaceCapabilityInstanceEntity>
 
+    @Query("SELECT * FROM workspace_capability_instances WHERE id IN (:ids)")
+    suspend fun getWorkspaceCapabilitiesByIds(ids: List<String>): List<WorkspaceCapabilityInstanceEntity>
+
     @Query("SELECT * FROM workspace_capability_instances WHERE workspaceId IN (:workspaceIds)")
     suspend fun getWorkspaceCapabilitiesForWorkspaces(
         workspaceIds: List<String>,

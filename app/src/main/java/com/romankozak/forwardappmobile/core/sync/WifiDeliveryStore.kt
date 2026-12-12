@@ -23,6 +23,7 @@ internal class WifiDeliveryStore(
     private val sql get() = db.openHelper.writableDatabase
 
     suspend fun install() = db.withTransaction {
+        sql.installWorkspaceDependencyCapture()
         sql.execSQL(
             """CREATE TABLE IF NOT EXISTS wifi_delivery (
                 binding TEXT NOT NULL, role TEXT NOT NULL, senderGen TEXT NOT NULL, receiverGen TEXT NOT NULL,

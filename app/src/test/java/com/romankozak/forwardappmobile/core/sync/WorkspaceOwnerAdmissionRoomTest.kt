@@ -2,6 +2,15 @@ package com.romankozak.forwardappmobile.core.sync
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
+import com.google.gson.JsonParser
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceInboxRecordEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceTagRefEntity
+import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementLifecycleCoordinator
+import com.romankozak.forwardappmobile.data.hierarchy.container.H1StructuralMutationCoordinator
+import com.romankozak.forwardappmobile.data.hierarchy.container.H1StructuralParent
+import com.romankozak.forwardappmobile.shared.core.domain.hierarchy.HierarchyTargetRef
+import com.romankozak.forwardappmobile.shared.core.domain.hierarchy.HierarchyTargetType
 import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceCapabilityInstanceEntity
@@ -99,9 +108,7 @@ class WorkspaceOwnerAdmissionRoomTest {
     @Test fun retiredSenderDependenciesRequireFullExchange() = runBlocking {
         start()
         a.workspaceDao().upsert(listOf(owner.copy(version = 3, isDeleted = true)))
-        a.orientationDao().upsertWorkspaceCapabilities(listOf(WorkspaceCapabilityInstanceEntity(
-            "inbox", "w", "INBOX", "default", 0, "ACTIVE", 1, "{}", 1, 2, null, true, 2,
-        )))
+        a.workspaceTagRefDao().upsert(listOf(WorkspaceTagRefEntity("w", "offline", 1, 2, null, true, 2)))
         b.workspaceDao().upsert(listOf(owner))
         val manifest = ready()
         val error = runCatching { deliver(manifest) }.exceptionOrNull()
@@ -130,5 +137,100 @@ class WorkspaceOwnerAdmissionRoomTest {
         assertEquals(4L, result.version)
         assertTrue(choices.pending().isEmpty())
         assertNotNull(choices.resolutions()["w"])
+    }
+
+    private val capability = WorkspaceCapabilityInstanceEntity(
+        "inbox", "w", "INBOX", "default", 0, "ACTIVE", 1, "{}", 1, 2, null, false, 1,
+    )
+    private val note = WorkspaceInboxRecordEntity("note", "w", "inbox", "Initial", 0, 1, 2, null, false, 1)
+
+    private suspend fun seed() = a.withTransaction {
+        a.workspaceDao().upsert(listOf(owner, owner.copy(id = "unrelated")))
+        a.orientationDao().upsertWorkspaceCapabilities(listOf(capability))
+        a.workspaceInboxRecordDao().upsert(listOf(note))
+        H1StructuralMutationCoordinator(a).addAppearance(
+            HierarchyTargetRef(HierarchyTargetType.WORKSPACE, owner.id), H1StructuralParent.Root, now = 10)
+    }
+
+    @Test fun dependencyAloneFreezesOnlyItsOwnerAndRetryPreservesTheCut() = runBlocking {
+        start()
+        seed()
+        assertTrue(sender.acknowledge(deliver(ready())))
+        val initial = journal(a).window()
+        a.workspaceInboxRecordDao().markSyncedIfVersionMatches("note", 1, 8)
+        assertEquals(initial, journal(a).window())
+        val edited = note.copy(text = "first", version = 2)
+        a.workspaceInboxRecordDao().upsert(listOf(edited))
+        val delta = ready()
+        assertEquals(initial.head, delta.fromExclusive)
+        assertEquals(initial.head + 1, delta.throughInclusive)
+        a.workspaceInboxRecordDao().upsert(listOf(edited.copy(text = "second", version = 3)))
+        sender.withFrozenBody(delta, tmp.root) { frozen ->
+            val owners = JsonParser.parseString(frozen.readText()).asJsonObject.getAsJsonArray("workspaces")
+            assertEquals("w", owners.single().asJsonObject["id"].asString)
+        }
+        val receipt = deliver(delta)
+        val cut = journal(b).window()
+        assertEquals(receipt, deliver(delta))
+        assertEquals(cut, journal(b).window())
+        assertEquals(edited, b.workspaceInboxRecordDao().getById("note"))
+        assertTrue(sender.acknowledge(receipt))
+        assertTrue(sender.acknowledge(deliver(ready())))
+        assertEquals("second", b.workspaceInboxRecordDao().getById("note")?.text)
+        a.workspaceInboxRecordDao().deleteAll()
+        assertEquals(WifiPreferencePreparation.DeletionEvidenceRequired, sender.prepareWorkspaceOwners(direction, tmp.root))
+    }
+
+    @Test fun offlineInboxAndPlacementSurviveKeep() = runBlocking { exerciseBranch(false) }
+    @Test fun explicitDeletionRelaysOfflineInboxAndPlacementTombstones() = runBlocking { exerciseBranch(true) }
+
+    private suspend fun exerciseBranch(delete: Boolean) {
+        start()
+        seed()
+        val baseline = deliver(ready())
+        assertTrue(sender.acknowledge(baseline))
+        b.workspaceInboxRecordDao().upsert(listOf(note.copy(id = "offline", text = "Offline", recordOrder = 1)))
+        database().use { c ->
+            val third = store(c)
+            third.install()
+            val bc = WifiDeliveryDirection("b-c", journal(b).window().generation, journal(c).window().generation,
+                WorkspaceOwnerJournal.COVERAGE, "relay")
+            target.register(bc, WifiDeliveryStore.Role.SEND)
+            third.register(bc, WifiDeliveryStore.Role.RECEIVE)
+            suspend fun relay() {
+                val body = (target.prepareWorkspaceOwners(bc, tmp.root) as WifiPreferencePreparation.Ready).manifest
+                val receipt = target.withFrozenBody(body, tmp.root) { third.receiveWorkspaceOwners(body, it, tmp.root) }
+                assertTrue(target.acknowledge(receipt))
+            }
+            relay()
+            a.withTransaction {
+                HierarchyPlacementLifecycleCoordinator(a).retireWorkspaceTargetAppearances("w", 20)
+                a.workspaceInboxRecordDao().upsert(listOf(note.copy(isDeleted = true, version = 2)))
+                a.orientationDao().upsertWorkspaceCapabilities(listOf(capability.copy(isDeleted = true, version = 2)))
+                a.workspaceDao().upsert(listOf(owner.copy(isDeleted = true, version = 2)))
+            }
+            val delta = ready()
+            val before = journal(b).window()
+            assertTrue(runCatching { deliver(delta) }.exceptionOrNull() is WorkspaceReviewRequired)
+            assertEquals(before, journal(b).window())
+            assertEquals(baseline, target.receiver(direction).lastReceipt)
+            val choices = WorkspaceLifecycleChoices(b)
+            val review = choices.pending().single()
+            assertEquals(2, review.records)
+            assertEquals(1, review.placements)
+            assertTrue(choices.choose(review, delete))
+            assertTrue(sender.acknowledge(deliver(delta)))
+            relay()
+            for (db in listOf(b, c)) {
+                assertEquals(delete, db.workspaceDao().getById("w")?.isDeleted)
+                assertEquals(delete, db.orientationDao().getAllWorkspaceCapabilities().single().isDeleted)
+                assertEquals(delete, db.hierarchyPlacementDao().getAll().single().isDeleted)
+                assertEquals(delete, db.workspaceInboxRecordDao().getById("offline")?.isDeleted)
+                assertEquals(delete, db.workspaceInboxRecordDao().getById("note")?.isDeleted)
+                assertTrue(WorkspaceLifecycleChoices(db).pending().isEmpty())
+                assertNotNull(WorkspaceLifecycleChoices(db).resolutions()["w"])
+            }
+            assertEquals(WifiPreferencePreparation.NoChanges, target.prepareWorkspaceOwners(bc, tmp.root))
+        }
     }
 }

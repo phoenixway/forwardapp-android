@@ -26,7 +26,7 @@ private class RecordBudgetWriter(private val output: Writer) : Writer() {
 /** Sender-only body for the standalone owner and preference scope. */
 internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
     fun window(): WifiJournalWindow {
-        check(sql.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspace_changes'").use { it.moveToFirst() }) {
+        check(sql.hasCaptureTable("workspace_changes") && sql.hasCaptureTable("workspace_dependency_changes")) {
             "Owner capture is missing"
         }
         return WorkspacePreferenceJournal(sql).window()
@@ -46,9 +46,10 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
                 .use { it.moveToFirst() }) { "Changed Workspace requires provenance-aware exchange" }
         }
         val changedPrefs = "SELECT workspaceId FROM preference_changes WHERE $range"
+        val changedDependencies = "SELECT workspaceId FROM workspace_dependency_changes WHERE $range"
         val ownerFilter = if (after == null) "" else
-            " AND id IN (SELECT id FROM workspace_changes WHERE $range UNION $changedPrefs)"
-        val ownerArgs = if (after == null) args else arrayOf<Any?>(after, history.head, after, history.head)
+            " AND id IN (SELECT id FROM workspace_changes WHERE $range UNION $changedPrefs UNION $changedDependencies)"
+        val ownerArgs = if (after == null) args else arrayOf<Any?>(after, history.head, after, history.head, after, history.head)
         val resolutions = readWorkspaceResolutions(sql)
         val budget = RecordBudgetWriter(writer)
         val json = gson.newJsonWriter(budget)
@@ -66,9 +67,18 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
                     rows.getLong(4), rows.getLong(5), null, rows.getInt(6) != 0, rows.getLong(7),
                     rows.getString(8), null)
                 budget.nextRecord()
-                val snapshot = owner.toWorkspaceSnapshot().copy(lifecycleResolution = resolutions[id],
-                    ownerOnly = !sql.hasWorkspaceDependencies(id))
-                ownerAdapter.write(json, snapshot)
+                val dependencies = sql.workspaceDependencyRows(id)
+                val branch = dependencies.snapshot(id)
+                branch.validateWorkspaceDependencies(owner)
+                val complete = !sql.hasExternalWorkspaceDependencies(id)
+                val snapshot = owner.toWorkspaceSnapshot().copy(lifecycleResolution = resolutions[id]?.takeIf { complete })
+                json.beginObject()
+                for ((key, value) in ownerAdapter.toJsonTree(snapshot).asJsonObject.entrySet()) {
+                    if (!value.isJsonNull) gson.toJson(value, json.name(key))
+                }
+                json.name("lifecycleComplete").value(complete)
+                dependencies.write(json)
+                json.endObject()
             }
         }
         budget.nextRecord()
@@ -91,7 +101,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
     }
 
     companion object {
-        const val COVERAGE = 4
+        const val COVERAGE = 5
         private val gson = Gson()
         private val ownerAdapter = gson.getAdapter(WorkspaceSnapshot::class.java)
         private val preferenceAdapter = gson.getAdapter(WorkspacePresentationPreferencesSnapshot::class.java)

@@ -7,6 +7,7 @@ import com.romankozak.forwardappmobile.core.context.ContextId
 import com.romankozak.forwardappmobile.core.context.SystemContexts
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import java.io.File
 import java.io.InputStreamReader
 import java.io.Reader
@@ -32,35 +33,48 @@ private class RowReader(private val source: Reader) : Reader() {
 private val strings = setOf("lifecycleResolution", "id", "nameOverride", "descriptionOverride", "roleCode", "provenance",
     "sourceContextId", "parentWorkspaceId", "workspaceId", "defaultViewModeName")
 private val numbers = setOf("createdAt", "updatedAt", "version", "workspaceOrder", "syncedAt")
-private val ownerFields = setOf("lifecycleResolution", "ownerOnly", "id", "nameOverride", "descriptionOverride", "roleCode", "createdAt", "updatedAt",
+private val ownerFields = setOf("lifecycleResolution", "lifecycleComplete", "id", "nameOverride", "descriptionOverride", "roleCode", "createdAt", "updatedAt",
     "version", "provenance", "isDeleted", "workspaceOrder", "sourceContextId", "parentWorkspaceId", "syncedAt")
 private val preferenceFields = WorkspacePreferenceJournal.fields.toSet()
 
-private fun JsonReader.row(allowed: Set<String>): Map<String, Any?> {
+private fun JsonReader.row(
+    allowed: Set<String>, dependencies: WorkspaceDependencyRows? = null, family: WorkspaceDependencyFamily? = null,
+): Map<String, Any?> {
     beginObject()
     val values = mutableMapOf<String, Any?>()
+    val arrays = if (dependencies == null) null else WorkspaceDependencyFamily.entries.associateBy { it.wire }.toMutableMap()
     while (hasNext()) {
         val name = nextName()
+        val child = arrays?.remove(name)
+        if (child != null) {
+            beginArray()
+            while (hasNext()) requireNotNull(dependencies).add(child, row(child.fields, family = child))
+            endArray()
+            continue
+        }
         require(name in allowed && name !in values) { "Unexpected or duplicate Workspace field" }
         val token = peek()
+        val text = name in strings || family?.text?.contains(name) == true
+        val number = name in numbers || family?.numbers?.contains(name) == true
         values[name] = when {
             token == JsonToken.NULL -> { nextNull(); null }
-            name in strings && token == JsonToken.STRING -> nextString()
-            name in numbers && token == JsonToken.NUMBER -> nextString().toLong()
-            name !in numbers && name !in strings && token == JsonToken.BOOLEAN -> nextBoolean()
+            text && token == JsonToken.STRING -> nextString()
+            number && token == JsonToken.NUMBER -> nextString().toLong()
+            !number && !text && token == JsonToken.BOOLEAN -> nextBoolean()
             else -> throw IllegalArgumentException("Invalid Workspace field type")
         }
     }
     endObject()
+    require(arrays.isNullOrEmpty()) { "Incomplete Workspace dependency arrays" }
     return values
 }
 
-private inline fun <reified T> Map<String, Any?>.required(name: String): T =
+internal inline fun <reified T> Map<String, Any?>.required(name: String): T =
     requireNotNull(get(name) as? T) { "Missing required field $name" }
 
 internal suspend fun readWorkspaceOwnerBody(
     file: File,
-    acceptOwner: suspend (WorkspaceEntity, Boolean, String?) -> Unit,
+    acceptOwner: suspend (WorkspaceEntity, Boolean, String?, SnapshotBundle) -> Unit,
     acceptPreference: suspend (WorkspacePresentationPreferencesSnapshot) -> Unit,
 ) {
     RowReader(InputStreamReader(file.inputStream(), Charsets.UTF_8.newDecoder())).use { source ->
@@ -70,7 +84,8 @@ internal suspend fun readWorkspaceOwnerBody(
         json.beginArray()
         while (json.hasNext()) {
             source.nextRow()
-            val row = json.row(ownerFields)
+            val dependencies = WorkspaceDependencyRows()
+            val row = json.row(ownerFields, dependencies)
             val id = row.required<String>("id")
             require(id.isNotBlank() && !SystemContexts.isSystem(ContextId(id)))
             require(row["provenance"] == "STANDALONE" && row["sourceContextId"] == null)
@@ -78,7 +93,7 @@ internal suspend fun readWorkspaceOwnerBody(
             acceptOwner(WorkspaceEntity(id, row["nameOverride"] as String?, row["descriptionOverride"] as String?,
                 row["roleCode"] as String?, row.required("createdAt"), row.required("updatedAt"), null,
                 row.required("isDeleted"), row.required("version"), "STANDALONE", null),
-                row.required("ownerOnly"), row["lifecycleResolution"] as String?)
+                row.required("lifecycleComplete"), row["lifecycleResolution"] as String?, dependencies.snapshot(id))
         }
         json.endArray()
         require(json.nextName() == "workspacePresentationPreferences")
