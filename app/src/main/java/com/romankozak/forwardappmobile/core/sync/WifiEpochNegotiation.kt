@@ -36,6 +36,8 @@ internal class WifiEpochNegotiation(
     private val store: WifiDeliveryStore,
     private val pair: WifiPairChannel,
     private val capabilities: Int = PREFERENCE_DELIVERY,
+    /** Plaintext protocol bytes written by this endpoint in a completed session, including negotiation. */
+    private val onApplicationBytesSent: ((Int) -> Unit)? = null,
 ) {
     suspend fun initiate(raw: Socket, rebaselineFromEpoch: String? = null): WifiDeliveryDirection =
         initiateSession(raw, rebaselineFromEpoch, mode = Mode.NEGOTIATE) { direction, _ -> direction }
@@ -133,7 +135,7 @@ internal class WifiEpochNegotiation(
             wire.flush()
             require(wire.readToken() == target.epoch) { "Receiver did not confirm negotiated epoch" }
             store.register(target, WifiDeliveryStore.Role.SEND, previous = sender.active)
-            exchange(target, wire)
+            exchange(target, wire).also { onApplicationBytesSent?.invoke(wire.output.size()) }
         }
     }
 
@@ -154,7 +156,7 @@ internal class WifiEpochNegotiation(
             store.register(target, WifiDeliveryStore.Role.RECEIVE, previous = receiver.active)
             wire.writeToken(target.epoch)
             wire.flush()
-            exchange(target, wire)
+            exchange(target, wire).also { onApplicationBytesSent?.invoke(wire.output.size()) }
         }
     }
 

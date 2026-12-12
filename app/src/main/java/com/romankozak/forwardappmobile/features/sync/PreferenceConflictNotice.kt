@@ -27,6 +27,11 @@ class PreferenceConflictNoticeViewModel @Inject constructor(conflicts: Workspace
 internal fun PreferenceConflictNotice(host: SnackbarHostState, onReview: () -> Unit) {
     val model: PreferenceConflictNoticeViewModel = hiltViewModel()
     val pending by model.hasPending.collectAsStateWithLifecycle<Boolean?>(initialValue = null)
+    PreferenceConflictNotice(pending, host, onReview)
+}
+
+@Composable
+internal fun PreferenceConflictNotice(pending: Boolean?, host: SnackbarHostState, onReview: () -> Unit) {
     var notified by rememberSaveable { mutableStateOf(false) }
     val message = stringResource(R.string.sync_preference_pending)
     val review = stringResource(R.string.sync_preference_review)
