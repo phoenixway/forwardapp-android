@@ -14,6 +14,8 @@ import com.romankozak.forwardappmobile.data.hierarchy.container.H1TypedNode
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceInboxRecordEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceTagRefEntity
 import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementLifecycleCoordinator
+import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementLinkedAppearanceMutationCoordinator
+import com.romankozak.forwardappmobile.data.hierarchy.container.BigPicturePresentationRepository
 import com.romankozak.forwardappmobile.data.hierarchy.container.H1StructuralMutationCoordinator
 import com.romankozak.forwardappmobile.data.hierarchy.container.H1StructuralParent
 import com.romankozak.forwardappmobile.shared.core.domain.hierarchy.HierarchyTargetRef
@@ -112,10 +114,10 @@ class WorkspaceOwnerAdmissionRoomTest {
         assertEquals(WifiDeliveryReceipt(manifest), deliver(manifest))
     }
 
-    @Test fun retiredSenderDependenciesRequireFullExchange() = runBlocking {
+    @Test fun inboundFromOutsideStandaloneScopeRequiresFullExchange() = runBlocking {
         start()
         a.workspaceDao().upsert(listOf(owner.copy(version = 3, isDeleted = true)))
-        a.workspaceDao().upsert(listOf(owner.copy(id = "source")))
+        a.workspaceDao().upsert(listOf(owner.copy(id = "source", provenance = "CONTEXT_BACKED", sourceContextId = "source")))
         a.orientationDao().upsertWorkspaceCapabilities(listOf(directionCapability.copy(workspaceId = "source")))
         a.workspaceDirectionEntryDao().upsert(listOf(link.copy(workspaceId = "source", targetWorkspaceId = "w", isDeleted = true)))
         b.workspaceDao().upsert(listOf(owner))
@@ -337,12 +339,91 @@ class WorkspaceOwnerAdmissionRoomTest {
         assertEquals(WifiPreferencePreparation.DeletionEvidenceRequired, sender.prepareWorkspaceOwners(direction, tmp.root))
     }
 
+    @Test fun containerRenameAndLinkedAppearanceTravelWithoutOwnerChanges() = runBlocking {
+        start()
+        a.workspaceDao().upsert(listOf(owner))
+        val h1 = H1StructuralMutationCoordinator(a)
+        val targetRef = HierarchyTargetRef(HierarchyTargetType.WORKSPACE, "w")
+        val container = h1.createContainer("Section", H1StructuralParent.Root, now = 10)
+        val section = H1StructuralParent.Node(H1TypedNode.Container(container))
+        val primary = h1.addAppearance(targetRef, section, now = 11)
+        val second = h1.addAppearance(targetRef, H1StructuralParent.Root, now = 12)
+        assertTrue(sender.acknowledge(deliver(ready())))
+        val presentation = BigPicturePresentationRepository(b)
+        assertEquals(primary.value, presentation.snapshot().memberships.single().placementId)
+        assertEquals("LINK", b.hierarchyPlacementDao().getById(second.value)?.placementKind)
+        assertTrue(b.hierarchyPlacementLinkedAppearanceDao().getAll().isEmpty())
+        h1.renameContainer(container, "Renamed", 14)
+        val rename = ready()
+        sender.withFrozenBody(rename, tmp.root) { file ->
+            val body = JsonParser.parseString(file.readText()).asJsonObject
+            assertEquals(0, body.getAsJsonArray("workspaces").size())
+            assertEquals(1, body.getAsJsonArray("containers").size())
+        }
+        assertTrue(sender.acknowledge(deliver(rename)))
+        assertEquals("Renamed", presentation.snapshot().containers.single().title)
+        a.withTransaction {
+            HierarchyPlacementLinkedAppearanceMutationCoordinator(a).setLinkedAppearance(second, 15)
+        }
+        assertTrue(sender.acknowledge(deliver(ready())))
+        assertEquals(second.value, b.hierarchyPlacementLinkedAppearanceDao().getAll().single().placementId)
+        h1.moveNode(H1TypedNode.Occurrence(primary.value), H1StructuralParent.Root, now = 16)
+        assertTrue(sender.acknowledge(deliver(ready())))
+        assertTrue(presentation.snapshot().memberships.single().isDeleted)
+        assertEquals(WifiPreferencePreparation.NoChanges, sender.prepareWorkspaceOwners(direction, tmp.root))
+    }
+
+    @Test fun localChildPreventsDeletionAndStillAllowsKeep() = runBlocking {
+        start()
+        seed()
+        assertTrue(sender.acknowledge(deliver(ready())))
+        val parent = b.hierarchyPlacementDao().getAll().single().id
+        val child = H1StructuralMutationCoordinator(b).addAppearance(
+            HierarchyTargetRef(HierarchyTargetType.WORKSPACE, "unrelated"),
+            H1StructuralParent.Node(H1TypedNode.Occurrence(parent)), now = 18)
+        HierarchyPlacementLifecycleCoordinator(a).retireWorkspaceTargetAppearances("w", 20)
+        a.workspaceInboxRecordDao().upsert(listOf(note.copy(isDeleted = true, version = 2)))
+        a.orientationDao().upsertWorkspaceCapabilities(listOf(capability.copy(isDeleted = true, version = 2)))
+        a.workspaceDao().upsert(listOf(owner.copy(isDeleted = true, version = 2)))
+        val delta = ready()
+        assertTrue(runCatching { deliver(delta) }.exceptionOrNull() is WorkspaceReviewRequired)
+        val choices = WorkspaceLifecycleChoices(b)
+        val conflict = choices.pending().single()
+        assertTrue(conflict.blocked)
+        assertFalse(choices.choose(conflict, true))
+        assertTrue(choices.choose(conflict, false))
+        assertTrue(sender.acknowledge(deliver(delta)))
+        assertEquals(parent, b.hierarchyPlacementDao().getById(child.value)?.parentPlacementId)
+        assertEquals(false, b.hierarchyPlacementDao().getById(parent)?.isDeleted)
+    }
+
+    @Test fun remoteAnchoredContainerPreventsDeletionBeforeContainerRowsArrive() = runBlocking {
+        start()
+        a.workspaceDao().upsert(listOf(owner))
+        b.workspaceDao().upsert(listOf(owner.copy(isDeleted = true, version = 2)))
+        val h1 = H1StructuralMutationCoordinator(a)
+        val parent = h1.addAppearance(HierarchyTargetRef(HierarchyTargetType.WORKSPACE, "w"), H1StructuralParent.Root)
+        h1.createContainer("Child", H1StructuralParent.Node(H1TypedNode.Occurrence(parent.value)))
+        val manifest = ready()
+        assertTrue(runCatching { deliver(manifest) }.exceptionOrNull() is WorkspaceReviewRequired)
+        val choices = WorkspaceLifecycleChoices(b)
+        val review = choices.pending().single()
+        assertTrue(review.blocked)
+        assertFalse(choices.choose(review, true))
+        assertTrue(choices.choose(review, false))
+        assertTrue(sender.acknowledge(deliver(manifest)))
+        assertEquals(parent.value, BigPicturePresentationRepository(b).snapshot().containers.single().anchorPlacementId)
+    }
+
     @Test fun offlineInboxAndPlacementSurviveKeep() = runBlocking { exerciseBranch(false) }
     @Test fun explicitDeletionRelaysOfflineInboxAndPlacementTombstones() = runBlocking { exerciseBranch(true) }
 
     private suspend fun exerciseBranch(delete: Boolean) {
         start()
         seed()
+        val inbound = link.copy(workspaceId = "unrelated", targetWorkspaceId = "w")
+        a.orientationDao().upsertWorkspaceCapabilities(listOf(directionCapability.copy(workspaceId = "unrelated")))
+        a.workspaceDirectionEntryDao().upsert(listOf(inbound))
         val baseline = deliver(ready())
         assertTrue(sender.acknowledge(baseline))
         b.workspaceInboxRecordDao().upsert(listOf(note.copy(id = "offline", text = "Offline", recordOrder = 1)))
@@ -363,6 +444,7 @@ class WorkspaceOwnerAdmissionRoomTest {
             }
             relay()
             a.withTransaction {
+                a.workspaceDirectionEntryDao().upsert(listOf(inbound.copy(isDeleted = true, version = 2)))
                 HierarchyPlacementLifecycleCoordinator(a).retireWorkspaceTargetAppearances("w", 20)
                 a.workspaceInboxRecordDao().upsert(listOf(note.copy(isDeleted = true, version = 2)))
                 a.orientationDao().upsertWorkspaceCapabilities(listOf(capability.copy(isDeleted = true, version = 2)))
@@ -382,7 +464,9 @@ class WorkspaceOwnerAdmissionRoomTest {
             relay()
             for (db in listOf(b, c)) {
                 assertEquals(delete, db.workspaceDao().getById("w")?.isDeleted)
-                assertEquals(delete, db.orientationDao().getAllWorkspaceCapabilities().single().isDeleted)
+                assertEquals(delete, db.orientationDao().getAllWorkspaceCapabilities().single { it.id == "inbox" }.isDeleted)
+                assertEquals(delete, db.workspaceDirectionEntryDao().getById("edge")?.isDeleted)
+                assertEquals(false, db.workspaceDao().getById("unrelated")?.isDeleted)
                 assertEquals(delete, db.hierarchyPlacementDao().getAll().single().isDeleted)
                 assertEquals(delete, db.workspaceTagRefDao().getAll().single().isDeleted)
                 assertEquals(delete, db.orientationDao().getAllWorkspaceBindings().single().isDeleted)

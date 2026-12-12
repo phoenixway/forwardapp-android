@@ -27,7 +27,7 @@ private class RecordBudgetWriter(private val output: Writer) : Writer() {
 internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
     fun window(): WifiJournalWindow {
         check(sql.hasCaptureTable("workspace_changes") && sql.hasCaptureTable("workspace_dependency_changes") &&
-            sql.hasCaptureTable("workspace_subject_changes")) {
+            sql.hasCaptureTable("workspace_subject_changes") && sql.hasCaptureTable("workspace_container_changes")) {
             "Owner capture is missing"
         }
         return WorkspacePreferenceJournal(sql).window()
@@ -54,6 +54,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
                 UNION SELECT workspaceId FROM workspace_bindings WHERE subjectId IN ($changedSubjects)
                 UNION SELECT workspaceId FROM workspace_direction_entries WHERE orientationId IN ($changedSubjects))"""
         val resolutions = readWorkspaceResolutions(sql)
+        val presentationBudget = WorkspacePresentationBudget()
         val budget = RecordBudgetWriter(writer)
         val json = gson.newJsonWriter(budget)
         json.beginObject()
@@ -73,6 +74,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
                 val dependencies = sql.workspaceDependencyRows(id)
                 val branch = dependencies.snapshot(id)
                 branch.validateWorkspaceDependencies(owner)
+                presentationBudget.include(branch)
                 val complete = !sql.hasExternalWorkspaceDependencies(id)
                 val snapshot = owner.toWorkspaceSnapshot().copy(lifecycleResolution = resolutions[id]?.takeIf { complete })
                 json.beginObject()
@@ -80,6 +82,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
                     if (!value.isJsonNull) gson.toJson(value, json.name(key))
                 }
                 json.name("lifecycleComplete").value(complete)
+                json.name("lifecycleBlocked").value(sql.workspaceDeletionBlocked(id))
                 dependencies.write(json)
                 json.endObject()
             }
@@ -99,12 +102,15 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
             }
         }
         budget.nextRecord()
-        json.endArray().endObject()
+        json.endArray()
+        budget.nextRecord()
+        sql.writeContainerChanges(json, args)
+        json.endObject()
         json.flush()
     }
 
     companion object {
-        const val COVERAGE = 6
+        const val COVERAGE = 7
         private val gson = Gson()
         private val ownerAdapter = gson.getAdapter(WorkspaceSnapshot::class.java)
         private val preferenceAdapter = gson.getAdapter(WorkspacePresentationPreferencesSnapshot::class.java)

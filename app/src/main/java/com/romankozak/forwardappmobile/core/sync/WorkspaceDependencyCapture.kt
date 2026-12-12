@@ -5,7 +5,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /** Only installed for the explicit checkpoint route. Earlier epochs must rebaseline. */
 internal fun SupportSQLiteDatabase.installWorkspaceDependencyCapture() {
     check(inTransaction())
-    if (!hasCaptureTable("workspace_changes") || hasCaptureTable("workspace_subject_changes")) return
+    if (!hasCaptureTable("workspace_changes") || hasCaptureTable("workspace_container_changes")) return
+    if (hasCaptureTable("workspace_subject_changes")) return installWorkspaceHierarchyCapture()
     val upgrading = hasCaptureTable("workspace_dependency_changes")
     execSQL("""CREATE TABLE IF NOT EXISTS workspace_dependency_changes(
         sequence INTEGER PRIMARY KEY, workspaceId TEXT NOT NULL)""")
@@ -14,7 +15,8 @@ internal fun SupportSQLiteDatabase.installWorkspaceDependencyCapture() {
             DELETE FROM workspace_dependency_changes WHERE sequence <= NEW.floor;
         END""")
     for (family in WorkspaceDependencyFamily.entries) {
-        if (family == WorkspaceDependencyFamily.SUBJECTS) continue
+        if (family in setOf(WorkspaceDependencyFamily.SUBJECTS, WorkspaceDependencyFamily.INBOUND,
+                WorkspaceDependencyFamily.LINKED, WorkspaceDependencyFamily.MEMBERSHIPS)) continue
         if (upgrading && family in setOf(WorkspaceDependencyFamily.CAPABILITIES, WorkspaceDependencyFamily.INBOX,
                 WorkspaceDependencyFamily.PLACEMENTS)) continue
         val changed = family.fields.joinToString(" OR ") { "NEW.$it IS NOT OLD.$it" }
@@ -47,6 +49,7 @@ internal fun SupportSQLiteDatabase.installWorkspaceDependencyCapture() {
         }
     }
     installWorkspaceSubjectCapture()
+    installWorkspaceHierarchyCapture()
 }
 
 internal fun SupportSQLiteDatabase.hasCaptureTable(name: String) =

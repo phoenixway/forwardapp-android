@@ -20,7 +20,9 @@ internal class WorkspaceLinkCheckpoint(private val db: AppDatabase) {
     fun begin() {
         check(sql.inTransaction())
         sql.execSQL("CREATE TEMP TABLE incoming_subjects(id TEXT PRIMARY KEY NOT NULL, digest TEXT NOT NULL)")
-        sql.execSQL("CREATE TEMP TABLE incoming_directions(id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL)")
+        sql.execSQL("""CREATE TEMP TABLE incoming_directions(id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL,
+            source TEXT NOT NULL, target TEXT, outgoing INTEGER NOT NULL, inbound INTEGER NOT NULL)""")
+        sql.execSQL("CREATE TEMP TABLE reviewed_directions(id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL)")
     }
 
     /** All references in one frozen packet must describe the same semantic revision. */
@@ -39,9 +41,31 @@ internal class WorkspaceLinkCheckpoint(private val db: AppDatabase) {
         return true
     }
 
-    suspend fun stage(plan: SnapshotBundle) {
-        for (entry in plan.workspaceDirectionEntries.orEmpty()) {
-            sql.execSQL("INSERT INTO temp.incoming_directions VALUES (?,?)", arrayOf(entry.id, gson.toJson(entry)))
+    /** A target's inbound copy is review evidence. Only the source or an explicit decision can publish it. */
+    fun evidence(owner: String, rows: SnapshotBundle) {
+        for (entry in rows.workspaceDirectionEntries.orEmpty()) {
+            val outgoing = entry.workspaceId == owner
+            val inbound = entry.targetWorkspaceId == owner
+            val body = gson.toJson(entry)
+            sql.execSQL("INSERT OR IGNORE INTO temp.incoming_directions VALUES (?,?,?,?,?,?)",
+                arrayOf<Any?>(entry.id, body, entry.workspaceId, entry.targetWorkspaceId, outgoing, inbound))
+            sql.compileStatement("""UPDATE temp.incoming_directions SET outgoing=MAX(outgoing,?),
+                inbound=MAX(inbound,?) WHERE id=? AND body=?""").use {
+                it.bindLong(1, if (outgoing) 1 else 0)
+                it.bindLong(2, if (inbound) 1 else 0)
+                it.bindString(3, entry.id)
+                it.bindString(4, body)
+                require(it.executeUpdateDelete() == 1) { "Inconsistent direction evidence" }
+            }
+        }
+    }
+
+    suspend fun stage(plan: SnapshotBundle, reviewed: Boolean) {
+        if (reviewed) for (entry in plan.workspaceDirectionEntries.orEmpty()) {
+            val body = gson.toJson(entry)
+            sql.execSQL("INSERT OR IGNORE INTO temp.reviewed_directions VALUES (?,?)", arrayOf(entry.id, body))
+            require(sql.query("SELECT 1 FROM temp.reviewed_directions WHERE id=? AND body=?",
+                arrayOf(entry.id, body)).use { it.moveToFirst() }) { "Overlapping Workspace decisions require full exchange" }
         }
         val incoming = plan.workspaceBindings.orEmpty()
         if (incoming.isEmpty()) return
@@ -74,7 +98,13 @@ internal class WorkspaceLinkCheckpoint(private val db: AppDatabase) {
             }
         }
         val store = CanonicalWorkspaceDirectionEntrySyncStore(db, db.workspaceDirectionEntryDao(), db.workspaceDao(), dao)
-        sql.query("SELECT body FROM temp.incoming_directions ORDER BY rowid").use { rows ->
+        require(!sql.query("""SELECT 1 FROM temp.incoming_directions WHERE
+            (outgoing=0 AND source IN (SELECT id FROM temp.incoming_workspace_owners)) OR
+            (inbound=0 AND target IN (SELECT id FROM temp.incoming_workspace_owners)) LIMIT 1""")
+            .use { it.moveToFirst() }) { "Missing direction evidence" }
+        sql.query("""SELECT body FROM temp.reviewed_directions UNION ALL
+            SELECT body FROM temp.incoming_directions WHERE outgoing=1
+            AND id NOT IN (SELECT id FROM temp.reviewed_directions)""").use { rows ->
             val batch = mutableListOf<WorkspaceDirectionEntrySnapshot>()
             var chars = 0
             while (rows.moveToNext()) {
@@ -92,6 +122,7 @@ internal class WorkspaceLinkCheckpoint(private val db: AppDatabase) {
     }
 
     fun close() {
+        sql.execSQL("DROP TABLE IF EXISTS temp.reviewed_directions")
         sql.execSQL("DROP TABLE IF EXISTS temp.incoming_directions")
         sql.execSQL("DROP TABLE IF EXISTS temp.incoming_subjects")
     }

@@ -27,6 +27,8 @@ private fun String?.covers(winner: WorkspaceLifecycleBranch, other: WorkspaceLif
 internal suspend fun AppDatabase.mergeWithWorkspaceReview(
     incoming: SnapshotBundle,
     dependencies: suspend () -> SnapshotBundle,
+    localChild: Boolean = false,
+    remoteChild: Boolean = false,
     apply: suspend (SnapshotBundle) -> Unit,
 ) {
     val nested = openHelper.writableDatabase.inTransaction()
@@ -54,7 +56,7 @@ internal suspend fun AppDatabase.mergeWithWorkspaceReview(
                 val here = local[remote.id]
                 if (here == null || here.isDeleted == remote.isDeleted) {
                     remote.lifecycleResolution?.takeIf { proofPattern.matches(it) }?.let {
-                        if (it.substringAfterLast(':') == WorkspaceLifecycleBranch(incoming, remote).fingerprint) {
+                        if (it.substringAfterLast(':') == WorkspaceLifecycleBranch(incoming, remote, remoteChild).fingerprint) {
                             accepted[remote.id] = it
                         }
                     }
@@ -62,8 +64,8 @@ internal suspend fun AppDatabase.mergeWithWorkspaceReview(
                 }
                 require(here.provenance == "STANDALONE" && here.sourceContextId == null)
                 val snapshot = current ?: dependencies().also { current = it }
-                val left = WorkspaceLifecycleBranch(snapshot, here.toWorkspaceSnapshot())
-                val right = WorkspaceLifecycleBranch(incoming, remote)
+                val left = WorkspaceLifecycleBranch(snapshot, here.toWorkspaceSnapshot(), localChild)
+                val right = WorkspaceLifecycleBranch(incoming, remote, remoteChild)
                 val live = if (here.isDeleted) right else left
                 val dead = if (here.isDeleted) left else right
                 val blocked = live.blocked || remote.id in planningOwners ||
@@ -89,7 +91,7 @@ internal suspend fun AppDatabase.mergeWithWorkspaceReview(
                 val winner = if (delete) dead else live
                 planned = winner.publishInto(planned, if (delete) live else dead, replay = false)
                 val result = requireNotNull(planned.workspaces).single { it.id == remote.id }
-                val resultHash = WorkspaceLifecycleBranch(planned, result).fingerprint
+                val resultHash = WorkspaceLifecycleBranch(planned, result, !delete && live.blocked).fingerprint
                 accepted[remote.id] = "1:${live.fingerprint}:${dead.fingerprint}:$resultHash"
             }
             if (pending.isNotEmpty()) throw WorkspaceReviewRequired(pending)

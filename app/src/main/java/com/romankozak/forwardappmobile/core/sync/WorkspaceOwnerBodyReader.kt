@@ -30,10 +30,10 @@ private class RowReader(private val source: Reader) : Reader() {
     override fun close() = source.close()
 }
 
-private val strings = setOf("lifecycleResolution", "id", "nameOverride", "descriptionOverride", "roleCode", "provenance",
+private val strings = setOf("hierarchyId", "title", "anchorPlacementId", "parentContainerId", "lifecycleResolution", "id", "nameOverride", "descriptionOverride", "roleCode", "provenance",
     "sourceContextId", "parentWorkspaceId", "workspaceId", "defaultViewModeName")
-private val numbers = setOf("createdAt", "updatedAt", "version", "workspaceOrder", "syncedAt")
-private val ownerFields = setOf("lifecycleResolution", "lifecycleComplete", "id", "nameOverride", "descriptionOverride", "roleCode", "createdAt", "updatedAt",
+private val numbers = setOf("siblingOrder", "createdAt", "updatedAt", "version", "workspaceOrder", "syncedAt")
+private val ownerFields = setOf("lifecycleBlocked", "lifecycleResolution", "lifecycleComplete", "id", "nameOverride", "descriptionOverride", "roleCode", "createdAt", "updatedAt",
     "version", "provenance", "isDeleted", "workspaceOrder", "sourceContextId", "parentWorkspaceId", "syncedAt")
 private val preferenceFields = WorkspacePreferenceJournal.fields.toSet()
 
@@ -74,7 +74,8 @@ internal inline fun <reified T> Map<String, Any?>.required(name: String): T =
 
 internal suspend fun readWorkspaceOwnerBody(
     file: File,
-    acceptOwner: suspend (WorkspaceEntity, Boolean, String?, SnapshotBundle) -> Unit,
+    acceptContainer: (DependencyRow) -> Unit,
+    acceptOwner: suspend (WorkspaceEntity, Boolean, Boolean, String?, SnapshotBundle) -> Unit,
     acceptPreference: suspend (WorkspacePresentationPreferencesSnapshot) -> Unit,
 ) {
     RowReader(InputStreamReader(file.inputStream(), Charsets.UTF_8.newDecoder())).use { source ->
@@ -93,7 +94,7 @@ internal suspend fun readWorkspaceOwnerBody(
             acceptOwner(WorkspaceEntity(id, row["nameOverride"] as String?, row["descriptionOverride"] as String?,
                 row["roleCode"] as String?, row.required("createdAt"), row.required("updatedAt"), null,
                 row.required("isDeleted"), row.required("version"), "STANDALONE", null),
-                row.required("lifecycleComplete"), row["lifecycleResolution"] as String?, dependencies.snapshot(id))
+                row.required("lifecycleComplete"), row.required("lifecycleBlocked"), row["lifecycleResolution"] as String?, dependencies.snapshot(id))
         }
         json.endArray()
         require(json.nextName() == "workspacePresentationPreferences")
@@ -105,6 +106,11 @@ internal suspend fun readWorkspaceOwnerBody(
                 row["defaultViewModeName"] as String?, row.required("isAttachmentsExpanded"), row.required("showCheckboxes"),
                 row.required("createdAt"), row.required("updatedAt"), row.required("version")))
         }
+        json.endArray()
+        source.nextRow()
+        require(json.nextName() == "containers")
+        json.beginArray()
+        while (json.hasNext()) acceptContainer(json.row(containerFields))
         json.endArray()
         json.endObject()
         require(json.peek() == JsonToken.END_DOCUMENT)

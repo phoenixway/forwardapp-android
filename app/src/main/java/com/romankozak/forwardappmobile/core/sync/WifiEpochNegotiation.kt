@@ -265,7 +265,7 @@ internal class WifiEpochNegotiation(
     private companion object {
         const val MAGIC = 0x4641574e // FAWN
         const val PREFERENCE_DELIVERY = 8 // Manual conflict resolution and a fresh baseline for old cursors.
-        const val OWNER_DELIVERY = 128
+        const val OWNER_DELIVERY = 256
         const val MODE_MASK = 6
     }
 }

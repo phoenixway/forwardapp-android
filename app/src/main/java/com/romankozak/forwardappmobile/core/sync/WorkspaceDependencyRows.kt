@@ -7,7 +7,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.orientation.Wor
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceTagRefEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspaceDirectionEntrySnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
-import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.hierarchy.HierarchyPlacementSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.hierarchy.*
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspaceInboxRecordSnapshot
 
 /** One immutable list of replicated columns for capture, freeze and strict admission. */
@@ -26,6 +26,11 @@ internal enum class WorkspaceDependencyFamily(
     DIRECTIONS("directions", "workspace_direction_entries",
         setOf("workspaceId", "capabilityInstanceId", "orientationId", "targetWorkspaceId", "labelOverride", "provenance"),
         setOf("entryOrder")),
+    INBOUND("inboundDirections", "workspace_direction_entries", DIRECTIONS.text, DIRECTIONS.numbers, "targetWorkspaceId"),
+    LINKED("linkedAppearances", "hierarchy_placement_linked_appearances",
+        setOf("workspaceId", "placementId", "hierarchyId"), emptySet(), key = "placementId"),
+    MEMBERSHIPS("memberships", "big_picture_memberships",
+        setOf("workspaceId", "placementId", "hierarchyId", "containerId"), emptySet(), key = "placementId"),
     SUBJECTS("subjects", "managed_subjects", setOf("workspaceId", "subjectType", "title", "description",
         "kind", "lifecycle", "lifecycleOrigin", "parentAspectId"), setOf("aspectOrder"), flags = setOf("archived")),
     PLACEMENTS("placements", "hierarchy_placements",
@@ -103,22 +108,35 @@ internal class WorkspaceDependencyRows {
                 row.required("isPrimary"), row.required("bindingOrder"), row.required("createdAt"), row.required("updatedAt"),
                 null, row.required("isDeleted"), row.required("version"))
         }
-        val directions = family(WorkspaceDependencyFamily.DIRECTIONS).map { row ->
-            WorkspaceDirectionEntrySnapshot(row.required("id"), id, row.required("capabilityInstanceId"),
+        val inbound = family(WorkspaceDependencyFamily.INBOUND)
+        require(inbound.all { it["workspaceId"] != id && it["orientationId"] == null })
+        val directions = (family(WorkspaceDependencyFamily.DIRECTIONS) + inbound).map { row ->
+            WorkspaceDirectionEntrySnapshot(row.required("id"), row.required("workspaceId"), row.required("capabilityInstanceId"),
                 row["orientationId"] as String?, row["targetWorkspaceId"] as String?, row["labelOverride"] as String?,
                 row.required("entryOrder"), row.required("provenance"), row.required("createdAt"), row.required("updatedAt"),
                 row.required("version"), row.required("isDeleted"))
         }
+        require(directions.distinctBy { it.id }.size == directions.size)
         val placements = family(WorkspaceDependencyFamily.PLACEMENTS).map { row ->
             require(row["targetType"] == "WORKSPACE" && row["hierarchyId"] == "GENERAL" &&
-                row["placementKind"] == "PRIMARY") {
+                row["placementKind"] in setOf("PRIMARY", "LINK")) {
                 "Workspace placement requires full hierarchy exchange"
             }
-            HierarchyPlacementSnapshot(row.required("id"), "GENERAL", "WORKSPACE", id, row["parentPlacementId"] as String?, "PRIMARY",
+            HierarchyPlacementSnapshot(row.required("id"), "GENERAL", "WORKSPACE", id, row["parentPlacementId"] as String?, row.required("placementKind"),
                 row.required("siblingOrder"), row.required("createdAt"), row.required("updatedAt"), null,
                 row.required("isDeleted"), row.required("version"))
         }
-        return SnapshotBundle(workspaceCapabilityInstances = capabilities, workspaceInboxRecords = inbox,
+        val linked = family(WorkspaceDependencyFamily.LINKED).map { row ->
+            HierarchyPlacementLinkedAppearanceSnapshot(row.required("placementId"), row.required("hierarchyId"),
+                row.required("createdAt"), row.required("updatedAt"), null, row.required("isDeleted"), row.required("version"))
+        }
+        val memberships = family(WorkspaceDependencyFamily.MEMBERSHIPS).map { row ->
+            BigPictureMembershipSnapshot(row.required("placementId"), row.required("hierarchyId"), row.required("containerId"),
+                row.required("createdAt"), row.required("updatedAt"), null, row.required("isDeleted"), row.required("version"))
+        }
+        return SnapshotBundle(hierarchyPlacementLinkedAppearances = linked,
+            bigPicturePresentation = BigPicturePresentationSnapshot(memberships = memberships),
+            workspaceCapabilityInstances = capabilities, workspaceInboxRecords = inbox,
             hierarchyPlacements = placements, workspaceTagRefs = tags, workspaceBindings = bindings,
             workspaceDirectionEntries = directions).withWorkspaceSubjects(family(WorkspaceDependencyFamily.SUBJECTS))
     }
@@ -128,8 +146,18 @@ internal fun SupportSQLiteDatabase.workspaceDependencyRows(id: String): Workspac
     val result = WorkspaceDependencyRows()
     for (family in WorkspaceDependencyFamily.entries) {
         val fields = family.fields.toList()
-        val predicate = if (family == WorkspaceDependencyFamily.PLACEMENTS) " AND targetType='WORKSPACE'" else ""
-        val source = if (family == WorkspaceDependencyFamily.SUBJECTS) WORKSPACE_SUBJECT_SOURCE else family.table
+        val predicate = when (family) {
+            WorkspaceDependencyFamily.PLACEMENTS -> " AND targetType='WORKSPACE'"
+            WorkspaceDependencyFamily.INBOUND -> " AND workspaceId != ?1"
+            else -> ""
+        }
+        val source = when (family) {
+            WorkspaceDependencyFamily.SUBJECTS -> WORKSPACE_SUBJECT_SOURCE
+            WorkspaceDependencyFamily.LINKED, WorkspaceDependencyFamily.MEMBERSHIPS ->
+                """(SELECT m.*, p.targetId AS workspaceId FROM ${family.table} m
+                    JOIN hierarchy_placements p ON p.id=m.placementId WHERE p.targetType='WORKSPACE')"""
+            else -> family.table
+        }
         query("""SELECT ${fields.joinToString()} FROM $source
             WHERE ${family.ownerColumn}=?1$predicate ORDER BY ${family.key}""", arrayOf(id)).use { cursor ->
             while (cursor.moveToNext()) {
@@ -146,17 +174,15 @@ internal fun SupportSQLiteDatabase.workspaceDependencyRows(id: String): Workspac
             }
         }
     }
-    requireIndependentWorkspacePlacements(id)
+    requireUnscopedWorkspacePlacements(id)
     return result
 }
 
-/** A null placement parent also represents an occurrence inside a Big Picture container. */
-internal fun SupportSQLiteDatabase.requireIndependentWorkspacePlacements(id: String) {
+/** Group provenance has its own coverage contract. */
+internal fun SupportSQLiteDatabase.requireUnscopedWorkspacePlacements(id: String) {
     val coupled = query("""SELECT 1 FROM hierarchy_placements p
         WHERE p.hierarchyId='GENERAL' AND p.targetType='WORKSPACE' AND p.targetId=?
-        AND (EXISTS(SELECT 1 FROM big_picture_memberships m WHERE m.placementId=p.id)
-          OR EXISTS(SELECT 1 FROM hierarchy_placement_linked_appearances l WHERE l.placementId=p.id)
-          OR EXISTS(SELECT 1 FROM hierarchy_placement_group_scopes g WHERE g.placementId=p.id))
+        AND EXISTS(SELECT 1 FROM hierarchy_placement_group_scopes g WHERE g.placementId=p.id)
         LIMIT 1""", arrayOf(id)).use { it.moveToFirst() }
     require(!coupled) { "Workspace placement requires full hierarchy exchange" }
 }

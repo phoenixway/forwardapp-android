@@ -91,7 +91,7 @@ class CanonicalHierarchyPlacementSyncStore(
         val winners = rows.mapNotNull { row ->
             val candidate = row.toHierarchyPlacementTransportStrict()
             require(candidate.target.type == HierarchyTargetType.WORKSPACE &&
-                candidate.placementKind == PlacementKind.PRIMARY)
+                candidate.placementKind in setOf(PlacementKind.PRIMARY, PlacementKind.LINK))
             val local = dao.getById(row.id)?.toHierarchyPlacementStrict()
             if (local != null) {
                 requireStablePlacementIdentity(local, candidate)

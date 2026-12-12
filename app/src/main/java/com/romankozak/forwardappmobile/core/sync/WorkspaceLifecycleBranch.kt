@@ -7,13 +7,13 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace
 import java.security.MessageDigest
 
 /** A Workspace lifecycle decision includes only records retired by the canonical deletion command. */
-internal class WorkspaceLifecycleBranch(bundle: SnapshotBundle, val owner: WorkspaceSnapshot) {
+internal class WorkspaceLifecycleBranch(bundle: SnapshotBundle, val owner: WorkspaceSnapshot, outsideChild: Boolean = false) {
     private val id = owner.id
     private val problemIds = bundle.workspaceProblems.orEmpty().filter { it.workspaceId == id }.mapTo(hashSetOf()) { it.id }
     private val placements = bundle.hierarchyPlacements.orEmpty()
         .filter { it.targetType == "WORKSPACE" && it.targetId == id }.mapTo(hashSetOf()) { it.id }
 
-    val blocked = bundle.hierarchyPlacements.orEmpty().any {
+    val blocked = outsideChild || bundle.hierarchyPlacements.orEmpty().any {
         !it.isDeleted && it.parentPlacementId in placements && it.id !in placements
     } || bundle.bigPicturePresentation?.containers.orEmpty().any { !it.isDeleted && it.anchorPlacementId in placements }
     private val workspaceBindings = bundle.workspaceBindings.orEmpty()
