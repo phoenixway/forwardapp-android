@@ -34,7 +34,7 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File) {
             if (current != null) {
                 require(current.provenance == "STANDALONE" && current.sourceContextId == null) { "Workspace provenance conflict" }
                 if (current.isDeleted != candidate.isDeleted) {
-                    require(complete && !sql.hasExternalWorkspaceDependencies(candidate.id)) {
+                    requireWorkspaceCoverage(complete && !sql.hasExternalWorkspaceDependencies(candidate.id)) {
                         "Workspace lifecycle requires full dependency exchange"
                     }
                 }

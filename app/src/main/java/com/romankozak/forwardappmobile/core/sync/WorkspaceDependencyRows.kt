@@ -42,14 +42,16 @@ internal enum class WorkspaceDependencyFamily(
 internal typealias DependencyRow = Map<String, Any?>
 
 /** Keep only one bounded Workspace in memory, even when the baseline has many owners. */
-internal class WorkspaceDependencyRows {
+internal class WorkspaceDependencyRows(private val local: Boolean = false) {
     private val rows = mutableMapOf<WorkspaceDependencyFamily, MutableList<DependencyRow>>()
     private var remaining = WORKSPACE_RECORD_CHARS
     private var count = 0
 
     fun add(family: WorkspaceDependencyFamily, row: DependencyRow) {
         remaining -= row.values.sumOf { (it as? String)?.length ?: 0 }
-        require(remaining >= 0 && ++count <= 2048) { "Workspace dependencies exceed checkpoint budget" }
+        count++
+        if (local) requireWorkspaceCoverage(remaining >= 0 && count <= 2048) { "Workspace dependencies exceed checkpoint budget" }
+        require(remaining >= 0 && count <= 2048) { "Workspace dependencies exceed checkpoint budget" }
         rows.getOrPut(family) { mutableListOf() }.add(row)
     }
 
@@ -143,7 +145,8 @@ internal class WorkspaceDependencyRows {
 }
 
 internal fun SupportSQLiteDatabase.workspaceDependencyRows(id: String): WorkspaceDependencyRows {
-    val result = WorkspaceDependencyRows()
+    requireRepresentableSubjects(id)
+    val result = WorkspaceDependencyRows(local = true)
     for (family in WorkspaceDependencyFamily.entries) {
         val fields = family.fields.toList()
         val predicate = when (family) {
@@ -184,5 +187,5 @@ internal fun SupportSQLiteDatabase.requireUnscopedWorkspacePlacements(id: String
         WHERE p.hierarchyId='GENERAL' AND p.targetType='WORKSPACE' AND p.targetId=?
         AND EXISTS(SELECT 1 FROM hierarchy_placement_group_scopes g WHERE g.placementId=p.id)
         LIMIT 1""", arrayOf(id)).use { it.moveToFirst() }
-    require(!coupled) { "Workspace placement requires full hierarchy exchange" }
+    requireWorkspaceCoverage(!coupled) { "Workspace placement requires full hierarchy exchange" }
 }

@@ -16,7 +16,7 @@ private class RecordBudgetWriter(private val output: Writer) : Writer() {
     fun nextRecord() { count = 0 }
     override fun write(buffer: CharArray, offset: Int, length: Int) {
         count += length
-        require(count <= WORKSPACE_RECORD_CHARS) { "Workspace record exceeds write budget" }
+        requireWorkspaceCoverage(count <= WORKSPACE_RECORD_CHARS) { "Workspace record exceeds write budget" }
         output.write(buffer, offset, length)
     }
     override fun flush() = output.flush()
@@ -33,7 +33,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         return WorkspacePreferenceJournal(sql).window()
     }
 
-    fun writeImages(history: WifiJournalWindow, after: Long?, writer: Writer) {
+    fun writeImages(history: WifiJournalWindow, after: Long?, writer: Writer, fullOnIncomplete: Boolean = false) {
         check(sql.inTransaction())
         require(history == window())
         require((after ?: 0L) >= history.lastUnprovenRemoval)
@@ -43,7 +43,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         val args: Array<Any?> = if (after == null) emptyArray() else arrayOf(after, history.head)
         if (after != null) {
             // The journal has after-images. An owner outside this scope could have left it.
-            check(!sql.query("SELECT 1 FROM workspace_changes WHERE $range AND provenance != 'STANDALONE' LIMIT 1", args)
+            requireWorkspaceCoverage(!sql.query("SELECT 1 FROM workspace_changes WHERE $range AND provenance != 'STANDALONE' LIMIT 1", args)
                 .use { it.moveToFirst() }) { "Changed Workspace requires provenance-aware exchange" }
         }
         val changedPrefs = "SELECT workspaceId FROM preference_changes WHERE $range"
@@ -76,6 +76,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
                 branch.validateWorkspaceDependencies(owner)
                 presentationBudget.include(branch)
                 val complete = !sql.hasExternalWorkspaceDependencies(id)
+                if (fullOnIncomplete) requireWorkspaceCoverage(complete) { "Incomplete Workspace branch" }
                 val snapshot = owner.toWorkspaceSnapshot().copy(lifecycleResolution = resolutions[id]?.takeIf { complete })
                 json.beginObject()
                 for ((key, value) in ownerAdapter.toJsonTree(snapshot).asJsonObject.entrySet()) {

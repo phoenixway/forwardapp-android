@@ -50,7 +50,7 @@ internal fun SupportSQLiteDatabase.writeContainerChanges(json: JsonWriter, args:
         "WHERE id IN (SELECT containerId FROM workspace_container_changes WHERE sequence > ?1 AND sequence <= ?2)"
     json.name("containers").beginArray()
     query("SELECT ${containerFields.joinToString()} FROM big_picture_containers $filter ORDER BY id", args).use { rows ->
-        require(rows.count <= 2048) { "Container checkpoint exceeds row budget" }
+        requireWorkspaceCoverage(rows.count <= 2048) { "Container checkpoint exceeds row budget" }
         while (rows.moveToNext()) {
             json.beginObject()
             containerFields.forEachIndexed { index, field ->

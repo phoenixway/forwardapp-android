@@ -103,12 +103,14 @@ internal suspend fun AppDatabase.mergeWorkspaceSubjects(bundle: SnapshotBundle, 
         if (!links.claimSubject(row.id, arrayOf(row, orientation, aspect))) continue
         val old = dao.getManagedSubject(row.id)
         if (old != null) {
-            require(old.subjectType == row.subjectType && old.createdAt == row.createdAt && old.isDeleted == row.isDeleted) {
+            require(old.createdAt == row.createdAt) { "Semantic endpoint identity changed" }
+            requireWorkspaceCoverage(old.subjectType == row.subjectType && old.isDeleted == row.isDeleted) {
                 "Semantic lifecycle requires full exchange"
             }
             val oldOrientation = dao.getOrientation(row.id)
             val oldAspect = dao.getAspect(row.id)
-            require(oldOrientation?.kind == orientation?.kind && oldAspect?.parentAspectId == null &&
+            requireWorkspaceCoverage(oldAspect?.parentAspectId == null) { "Aspect ancestry requires full exchange" }
+            require(oldOrientation?.kind == orientation?.kind &&
                 (oldAspect == null) == (aspect == null))
             if (old.version == row.version && old.updatedAt == row.updatedAt) {
                 require(old.copy(syncedAt = null) == row && oldOrientation == orientation && oldAspect == aspect) {

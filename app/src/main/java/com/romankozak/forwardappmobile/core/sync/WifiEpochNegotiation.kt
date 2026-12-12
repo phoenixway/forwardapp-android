@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.core.sync
 
 import com.romankozak.forwardappmobile.sync.WifiDeliveryManifest
 import com.romankozak.forwardappmobile.sync.WifiDeliveryReceipt
+import com.romankozak.forwardappmobile.sync.WifiRoomCheckpointSnapshot
 import com.romankozak.forwardappmobile.sync.WifiDeliveryDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,7 +36,7 @@ internal suspend fun negotiateWifiOrRunLegacy(
 internal class WifiEpochNegotiation(
     private val store: WifiDeliveryStore,
     private val pair: WifiPairChannel,
-    private val capabilities: Int = PREFERENCE_DELIVERY or OWNER_DELIVERY,
+    private val capabilities: Int = PREFERENCE_DELIVERY or OWNER_DELIVERY or ROOM_DELIVERY,
     /** Plaintext protocol bytes written by this endpoint in a completed session, including negotiation. */
     private val onApplicationBytesSent: ((Int) -> Unit)? = null,
 ) {
@@ -65,11 +66,20 @@ internal class WifiEpochNegotiation(
     suspend fun exchangeWorkspaceOwners(raw: Socket, directory: File, rebaselineFromEpoch: String? = null): WifiPreferenceRound =
         exchangeCheckpoint(raw, directory, Mode.OWNER_CHECKPOINT, rebaselineFromEpoch)
 
-    private suspend fun exchangeCheckpoint(raw: Socket, directory: File, mode: Mode, reset: String?): WifiPreferenceRound =
+    suspend fun exchangeRecoverableWorkspaces(
+        raw: Socket, directory: File, full: WifiRoomCheckpointSnapshot, rebaselineFromEpoch: String? = null,
+    ): WifiPreferenceRound = exchangeCheckpoint(raw, directory, Mode.ROOM_CHECKPOINT, rebaselineFromEpoch, full)
+
+    private suspend fun exchangeCheckpoint(
+        raw: Socket, directory: File, mode: Mode, reset: String?, full: WifiRoomCheckpointSnapshot? = null,
+    ): WifiPreferenceRound =
         initiateSession(raw, reset, mode) { direction, wire ->
             val remote = WifiCheckpointFrames.readCheckpoint(wire.input, direction)
-            val preparation = if (mode == Mode.OWNER_CHECKPOINT) store.prepareWorkspaceOwners(direction, directory, remote)
-                else store.preparePreferences(direction, directory, remote)
+            val preparation = when {
+                full != null -> store.prepareRecoverable(direction, directory, remote, full)
+                mode == Mode.OWNER_CHECKPOINT -> store.prepareWorkspaceOwners(direction, directory, remote)
+                else -> store.preparePreferences(direction, directory, remote)
+            }
             val command = when (preparation) {
                 is WifiPreferencePreparation.Ready -> WifiCheckpointCommand.SEND_BODY
                 is WifiPreferencePreparation.Committed -> WifiCheckpointCommand.RECOVERED
@@ -79,7 +89,9 @@ internal class WifiEpochNegotiation(
             }
             WifiCheckpointFrames.writeCommand(wire.output, command)
             if (preparation is WifiPreferencePreparation.Ready) {
-                WifiPreferenceRound.Delivered(sendBody(direction, wire, preparation.manifest, directory))
+                val receipt = if (full == null) sendBody(direction, wire, preparation.manifest, directory)
+                    else WifiDeliveryFrames.sendRecoverable(wire.input, wire.output, preparation.manifest, store, directory, full)
+                WifiPreferenceRound.Delivered(receipt)
             } else {
                 WifiCheckpointFrames.requireConfirmed(wire.input)
                 if (preparation is WifiPreferencePreparation.Committed) {
@@ -96,7 +108,13 @@ internal class WifiEpochNegotiation(
     suspend fun acceptWorkspaceOwners(raw: Socket, directory: File): WifiPreferenceRound =
         acceptCheckpoint(raw, directory, Mode.OWNER_CHECKPOINT, store::applyWorkspaceOwners)
 
-    private suspend fun acceptCheckpoint(raw: Socket, directory: File, mode: Mode, apply: suspend (File) -> Unit): WifiPreferenceRound =
+    suspend fun acceptRecoverableWorkspaces(
+        raw: Socket, directory: File, full: WifiRoomCheckpointSnapshot,
+    ): WifiPreferenceRound = acceptCheckpoint(raw, directory, Mode.ROOM_CHECKPOINT, store::applyWorkspaceOwners, full)
+
+    private suspend fun acceptCheckpoint(
+        raw: Socket, directory: File, mode: Mode, apply: suspend (File) -> Unit, full: WifiRoomCheckpointSnapshot? = null,
+    ): WifiPreferenceRound =
         respondSession(raw, mode) { direction, wire ->
             val input = wire.input
             val output = wire.output
@@ -104,7 +122,8 @@ internal class WifiEpochNegotiation(
             WifiCheckpointFrames.writeCheckpoint(output, offered)
             val command = WifiCheckpointFrames.readCommand(input)
             if (command == WifiCheckpointCommand.SEND_BODY) {
-                val receipt = WifiDeliveryFrames.receive(input, direction, store, directory, apply)
+                val receipt = if (full == null) WifiDeliveryFrames.receive(input, direction, store, directory, apply)
+                    else WifiDeliveryFrames.receiveRecoverable(input, output, direction, store, directory, full)
                 WifiDeliveryFrames.writeReceipt(output, receipt)
                 WifiPreferenceRound.Delivered(receipt)
             } else {
@@ -140,14 +159,14 @@ internal class WifiEpochNegotiation(
     ): T = withContext(Dispatchers.IO) {
         pair.use(raw, true) { socket ->
             val wire = Wire(socket, pair.bindingId)
-            val sender = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.SEND, mode == Mode.OWNER_CHECKPOINT)
+            val sender = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.SEND, mode.owners)
             wire.header(capabilities, mode)
             wire.write(sender)
             wire.writeToken(reset)
             wire.flush()
             wire.requireCommon(capabilities, mode)
             val target = agree(sender, wire.read(), reset, mode)
-            if (mode == Mode.OWNER_CHECKPOINT && sender.active != null && sender.active != target) {
+            if (mode.owners && sender.active != null && sender.active != target) {
                 require(store.sender(sender.active).pending == null) { "Reconcile pending owner transfer before rebaseline" }
             }
             wire.writeToken(target.epoch)
@@ -166,7 +185,7 @@ internal class WifiEpochNegotiation(
             wire.requireCommon(capabilities, mode)
             val sender = wire.read()
             val reset = wire.readToken()
-            val receiver = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.RECEIVE, mode == Mode.OWNER_CHECKPOINT)
+            val receiver = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.RECEIVE, mode.owners)
             val target = agree(sender, receiver, reset, mode)
             wire.header(capabilities, mode)
             wire.write(receiver)
@@ -180,10 +199,14 @@ internal class WifiEpochNegotiation(
     }
 
     private fun agree(sender: WifiEpochState, receiver: WifiEpochState, reset: String?, mode: Mode): WifiDeliveryDirection {
-        val coverage = if (mode == Mode.OWNER_CHECKPOINT) WorkspaceOwnerJournal.COVERAGE else PREFERENCE_COVERAGE
+        val coverage = when (mode) {
+            Mode.ROOM_CHECKPOINT -> RECOVERABLE_WORKSPACE_COVERAGE
+            Mode.OWNER_CHECKPOINT -> WorkspaceOwnerJournal.COVERAGE
+            else -> PREFERENCE_COVERAGE
+        }
         for (active in listOfNotNull(sender.active, receiver.active)) {
-            val supported = if (mode == Mode.OWNER_CHECKPOINT) {
-                active.coverageVersion in 3..WorkspaceOwnerJournal.COVERAGE
+            val supported = if (mode.owners) {
+                active.coverageVersion in 3..coverage
             } else active.coverageVersion in 1..PREFERENCE_COVERAGE
             require(supported) {
                 "Active direction has incompatible Workspace coverage"
@@ -259,13 +282,17 @@ internal class WifiEpochNegotiation(
     }
 
     private enum class Mode(val bits: Int, val capability: Int = PREFERENCE_DELIVERY) {
-        NEGOTIATE(0), BODY(2), CHECKPOINT(6), OWNER_CHECKPOINT(4, OWNER_DELIVERY)
+        NEGOTIATE(0), BODY(2), CHECKPOINT(6), OWNER_CHECKPOINT(4, OWNER_DELIVERY),
+        ROOM_CHECKPOINT(4, ROOM_DELIVERY);
+
+        val owners get() = this == OWNER_CHECKPOINT || this == ROOM_CHECKPOINT
     }
 
     private companion object {
         const val MAGIC = 0x4641574e // FAWN
         const val PREFERENCE_DELIVERY = 8 // Manual conflict resolution and a fresh baseline for old cursors.
         const val OWNER_DELIVERY = 256
+        const val ROOM_DELIVERY = 512
         const val MODE_MASK = 6
     }
 }

@@ -23,6 +23,7 @@ internal class WifiDeliveryStore(
     private val sql get() = db.openHelper.writableDatabase
 
     suspend fun install() = db.withTransaction {
+        WorkspaceRejectionStore(sql).install()
         sql.installWorkspaceDependencyCapture()
         sql.execSQL(
             """CREATE TABLE IF NOT EXISTS wifi_delivery (
@@ -46,7 +47,12 @@ internal class WifiDeliveryStore(
         require(current == previous) { "Delivery direction changed during negotiation" }
         if (previous != null) {
             require(previous.epoch != direction.epoch) { "Rebaseline requires a fresh epoch" }
-            if (role == Role.SEND) clearBody(direction.bindingId)
+            if (role == Role.SEND) {
+                if (previous.coverageVersion >= WorkspaceOwnerJournal.COVERAGE) {
+                    require(readSender(previous).pending == null) { "Reconcile pending owner transfer before rebaseline" }
+                }
+                clearBody(direction.bindingId)
+            } else WorkspaceRejectionStore(sql).clear(direction.bindingId)
         }
         sql.execSQL(
             """INSERT OR REPLACE INTO wifi_delivery(binding,role,senderGen,receiverGen,coverage,epoch)
@@ -136,12 +142,20 @@ internal class WifiDeliveryStore(
         return prepare(direction, directory, remote)
     }
 
+    suspend fun prepareRecoverable(
+        direction: WifiDeliveryDirection, directory: File, remote: WifiDeliveryReceiver, full: WifiRoomCheckpointSnapshot,
+    ): WifiPreferencePreparation {
+        require(direction.coverageVersion == RECOVERABLE_WORKSPACE_COVERAGE)
+        return prepare(direction, directory, remote, full)
+    }
+
     private suspend fun prepare(
         direction: WifiDeliveryDirection, directory: File, remote: WifiDeliveryReceiver?,
+        full: WifiRoomCheckpointSnapshot? = null,
     ): WifiPreferencePreparation =
         db.withTransaction {
             val sender = readSender(direction)
-            val ownerCoverage = direction.coverageVersion == WorkspaceOwnerJournal.COVERAGE
+            val ownerCoverage = direction.coverageVersion == WorkspaceOwnerJournal.COVERAGE || full != null
             val history = windowFor(direction)
             require(history.generation == direction.senderGeneration) { "Obsolete capture generation" }
             val pending = sender.pending
@@ -165,9 +179,15 @@ internal class WifiDeliveryStore(
                 WifiDeliveryAction.NEGOTIATE_NEW_EPOCH -> WifiPreferencePreparation.RebaselineRequired
                 WifiDeliveryAction.FREEZE_BASELINE, WifiDeliveryAction.FREEZE_DELTA -> withWifiSnapshotSpool(directory) { file ->
                     val from = sender.acknowledgedThrough
-                    file.wifiSnapshotWriter().use { writer ->
-                        if (ownerCoverage) WorkspaceOwnerJournal(sql).writeImages(history, from, writer)
-                        else WorkspacePreferenceJournal(sql).writeImages(history, from, writer)
+                    if (full != null && from == null) return@withWifiSnapshotSpool freezeFull(sender, full, file)
+                    try {
+                        file.wifiSnapshotWriter().use { writer ->
+                            if (ownerCoverage) WorkspaceOwnerJournal(sql).writeImages(history, from, writer, full != null)
+                            else WorkspacePreferenceJournal(sql).writeImages(history, from, writer)
+                        }
+                    } catch (limit: WorkspaceFullRequired) {
+                        if (full == null) throw limit
+                        return@withWifiSnapshotSpool freezeFull(sender, full, file)
                     }
                     val manifest = WifiDeliveryManifest(direction, UUID.randomUUID().toString(), from,
                         history.head, persistBody(direction, file))
@@ -180,8 +200,44 @@ internal class WifiDeliveryStore(
 
     private fun windowFor(direction: WifiDeliveryDirection) = when (direction.coverageVersion) {
         PREFERENCE_COVERAGE -> WorkspacePreferenceJournal(sql).preferenceOnlyWindow()
-        WorkspaceOwnerJournal.COVERAGE -> WorkspaceOwnerJournal(sql).window()
+        WorkspaceOwnerJournal.COVERAGE, RECOVERABLE_WORKSPACE_COVERAGE -> WorkspaceOwnerJournal(sql).window()
         else -> error("Unsupported delivery coverage")
+    }
+
+    /** Called only after an authenticated rejection of the exact pending delta. */
+    suspend fun replaceRejected(
+        rejected: WifiDeliveryManifest, directory: File, full: WifiRoomCheckpointSnapshot,
+    ): WifiDeliveryManifest = db.withTransaction {
+        require(!rejected.isFullRoomImage && rejected.direction.coverageVersion == RECOVERABLE_WORKSPACE_COVERAGE)
+        val sender = readSender(rejected.direction)
+        require(sender.pending == rejected) { "Pending transfer changed before full recovery" }
+        withWifiSnapshotSpool(directory) { freezeFull(sender, full, it).manifest }
+    }
+
+    private suspend fun freezeFull(
+        sender: WifiDeliverySender, full: WifiRoomCheckpointSnapshot, file: File,
+    ): WifiPreferencePreparation.Ready {
+        val direction = sender.direction
+        check(sql.inTransaction() && direction.coverageVersion == RECOVERABLE_WORKSPACE_COVERAGE)
+        full.write(file)
+        val cut = windowFor(direction)
+        check(readSender(direction) == sender && cut.generation == direction.senderGeneration)
+        val from = sender.acknowledgedThrough
+        require((from ?: 0L) >= cut.lastUnprovenRemoval) { "Missing deletion evidence" }
+        // Full images do not need retained after-images. They always cover the entire current cut.
+        require(cut.head >= (sender.pending?.throughInclusive ?: 0L))
+        clearBody(direction.bindingId)
+        val manifest = WifiDeliveryManifest(direction, FULL_ROOM_PREFIX + UUID.randomUUID(), from, cut.head,
+            persistBody(direction, file))
+        saveManifest(manifest, Role.SEND)
+        return WifiPreferencePreparation.Ready(manifest)
+    }
+
+    suspend fun rejectForFull(manifest: WifiDeliveryManifest) = db.withTransaction {
+        require(readReceiver(manifest.direction).admit(manifest) is WifiDeliveryAdmission.Apply) {
+            "Receiver changed before rejecting delta"
+        }
+        WorkspaceRejectionStore(sql).reject(manifest)
     }
 
     suspend fun confirmIdle(remote: WifiDeliveryReceiver) = db.withTransaction {
@@ -261,26 +317,34 @@ internal class WifiDeliveryStore(
         manifest: WifiDeliveryManifest,
         directory: File,
         stage: suspend (File) -> Unit,
-        apply: suspend (File) -> Unit,
+        apply: (suspend (File) -> Unit)?,
+        full: WifiRoomCheckpointSnapshot? = null,
     ): WifiDeliveryReceipt = withWifiSnapshotSpool(directory) { spool ->
         check(!sql.inTransaction()) { "Receipt publication requires an outermost Room transaction" }
         stage(spool)
         val digest = withContext(Dispatchers.IO) { streamFile(spool) { _, _ -> } }
-        commitVerified(manifest, spool, digest, apply)
+        commitVerified(manifest, spool, digest, apply, full)
     }
 
     private suspend fun commitVerified(
         manifest: WifiDeliveryManifest,
         verified: File,
         digest: String,
-        apply: suspend (File) -> Unit,
+        apply: (suspend (File) -> Unit)?,
+        full: WifiRoomCheckpointSnapshot? = null,
     ): WifiDeliveryReceipt {
         require(digest == manifest.sha256) { "Received body digest mismatch" }
-        val receipt = try {
+        require(manifest.isFullRoomImage == (full != null))
+        suspend fun commit(promote: suspend () -> Unit): WifiDeliveryReceipt =
             db.withTransaction {
                 when (val admission = readReceiver(manifest.direction).admit(manifest)) {
                     is WifiDeliveryAdmission.Apply -> {
-                        apply(verified)
+                        if (manifest.direction.coverageVersion == RECOVERABLE_WORKSPACE_COVERAGE) {
+                            val rejected = WorkspaceRejectionStore(sql)
+                            requireWorkspaceCoverage(!rejected.rejected(manifest)) { "Full recovery already requested" }
+                            if (manifest.isFullRoomImage) rejected.clear(manifest.direction.bindingId)
+                        }
+                        promote()
                         saveManifest(manifest, Role.RECEIVE)
                         requireNotNull(admission.next.lastReceipt)
                     }
@@ -288,11 +352,14 @@ internal class WifiDeliveryStore(
                     is WifiDeliveryAdmission.Reject -> throw IllegalArgumentException("Rejected transfer: ${admission.reason}")
                 }
             }
+        val receipt = try {
+            if (full != null) full.withPreparedMerge(verified, ::commit)
+            else commit { requireNotNull(apply).invoke(verified) }
         } catch (review: WorkspaceReviewRequired) {
             WorkspaceLifecycleChoices(db).queue(review.conflicts)
             throw review
         }
-        if (manifest.direction.coverageVersion == WorkspaceOwnerJournal.COVERAGE) WorkspaceLifecycleChoices.changed()
+        if (manifest.direction.coverageVersion >= WorkspaceOwnerJournal.COVERAGE) WorkspaceLifecycleChoices.changed()
         return receipt
     }
 

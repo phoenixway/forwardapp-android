@@ -24,7 +24,7 @@ internal class WorkspacePresentationBudget {
             remaining -= it.placementId.length + it.containerId.length
             rows--
         }
-        require(remaining >= 0 && rows >= 0) { "H1 checkpoint exceeds review budget" }
+        requireWorkspaceCoverage(remaining >= 0 && rows >= 0) { "H1 checkpoint exceeds review budget" }
     }
 }
 

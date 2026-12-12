@@ -31,7 +31,7 @@ internal class WorkspaceLinkCheckpoint(private val db: AppDatabase) {
         sql.query("""SELECT EXISTS(SELECT 1 FROM managed_subject_conversions WHERE subjectId=?1),
             (SELECT digest FROM temp.incoming_subjects WHERE id=?1)""", arrayOf(id)).use { rows ->
             check(rows.moveToFirst())
-            require(rows.getInt(0) == 0) { "Converted semantic endpoint requires full exchange" }
+            requireWorkspaceCoverage(rows.getInt(0) == 0) { "Converted semantic endpoint requires full exchange" }
             if (!rows.isNull(1)) {
                 require(rows.getString(1) == digest) { "Inconsistent semantic endpoint within checkpoint" }
                 return false
