@@ -11,6 +11,18 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace
 import com.romankozak.forwardappmobile.sync.WifiJournalWindow
 import java.io.Writer
 
+private class RecordBudgetWriter(private val output: Writer) : Writer() {
+    private var count = 0
+    fun nextRecord() { count = 0 }
+    override fun write(buffer: CharArray, offset: Int, length: Int) {
+        count += length
+        require(count <= WORKSPACE_RECORD_CHARS) { "Workspace record exceeds write budget" }
+        output.write(buffer, offset, length)
+    }
+    override fun flush() = output.flush()
+    override fun close() = output.close()
+}
+
 /** Sender-only body for the standalone owner and preference scope. */
 internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
     fun window(): WifiJournalWindow {
@@ -37,7 +49,8 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         val ownerFilter = if (after == null) "" else
             " AND id IN (SELECT id FROM workspace_changes WHERE $range UNION $changedPrefs)"
         val ownerArgs = if (after == null) args else arrayOf<Any?>(after, history.head, after, history.head)
-        val json = gson.newJsonWriter(writer)
+        val budget = RecordBudgetWriter(writer)
+        val json = gson.newJsonWriter(budget)
         json.beginObject()
         json.name("workspaces").beginArray()
         sql.query("""SELECT id, nameOverride, descriptionOverride, roleCode, createdAt, updatedAt,
@@ -51,9 +64,11 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
                 val owner = WorkspaceEntity(id, rows.getString(1), rows.getString(2), rows.getString(3),
                     rows.getLong(4), rows.getLong(5), null, rows.getInt(6) != 0, rows.getLong(7),
                     rows.getString(8), null)
+                budget.nextRecord()
                 ownerAdapter.write(json, owner.toWorkspaceSnapshot())
             }
         }
+        budget.nextRecord()
         json.endArray()
         json.name("workspacePresentationPreferences").beginArray()
         val prefFilter = if (after == null) "" else " AND p.workspaceId IN ($changedPrefs)"
@@ -63,9 +78,11 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
             WHERE (w.provenance = 'STANDALONE' OR w.id IS NULL) $prefFilter ORDER BY p.workspaceId""", args).use { rows ->
             while (rows.moveToNext()) {
                 check(!rows.isNull(WorkspacePreferenceJournal.fields.size)) { "Preference has no Workspace owner" }
+                budget.nextRecord()
                 preferenceAdapter.write(json, rows.preferenceImage())
             }
         }
+        budget.nextRecord()
         json.endArray().endObject()
         json.flush()
     }

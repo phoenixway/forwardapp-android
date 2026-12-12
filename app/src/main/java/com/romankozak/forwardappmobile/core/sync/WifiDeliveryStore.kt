@@ -229,6 +229,13 @@ internal class WifiDeliveryStore(
             send(spool)
         }
 
+    suspend fun receiveWorkspaceOwners(
+        manifest: WifiDeliveryManifest, incoming: File, directory: File,
+    ): WifiDeliveryReceipt {
+        require(manifest.direction.coverageVersion == WorkspaceOwnerJournal.COVERAGE)
+        return receive(manifest, incoming, directory, db::applyWorkspaceOwnerBody)
+    }
+
     /** The exchange coordinator calls this outside a transaction. Only Room work belongs in apply. */
     suspend fun receive(
         manifest: WifiDeliveryManifest,

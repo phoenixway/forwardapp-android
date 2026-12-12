@@ -530,3 +530,23 @@ leaving scope. The acknowledged cursor is retained. The payload represents
 Workspace rows and preferences only. Placement and dependent lifecycle
 changes still require full delivery. The phone listener and the authenticated
 preference-only negotiation continue using their existing routes.
+
+### Receiver admission for coverage 3
+
+An explicitly registered receiver verifies the frozen body digest and the
+direction's manifest before applying the two ordered arrays. Admission reads
+one flat record at a time. The sender limits an encoded record to one
+million (1,048,576) UTF-16 code units and the reader allows bounded framing
+and read-ahead. A transaction-local SQLite table tracks exactly which owner
+IDs the packet supplied. An existing local owner alone cannot justify a
+preference. Duplicate IDs, malformed types, embedded topology, non-standalone
+identities and trailing input reject the transaction.
+
+Owner creation and same-lifecycle updates use the canonical revision/time
+ordering. Existing owner provenance must match. Divergence at the same
+revision and timestamp, and a live/deleted disagreement, require resolution
+before the receiver may acknowledge. Standalone tombstones can establish
+an already-deleted identity on first contact. Preference admission shares
+the canonical merge and conflict inbox. Owner and preference writes, their
+journal entries and the receipt commit together. Exact replay returns the
+stored receipt. The normal phone exchange still uses the full snapshot path.

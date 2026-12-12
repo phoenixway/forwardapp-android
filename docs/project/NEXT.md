@@ -46,8 +46,9 @@ Physical acceptance of the conflict notice, postponement and persisted
 selection is deferred. A1 build 61251641 predates manual conflict resolution.
 Room 211 installs shared local capture. Sender preparation can freeze standalone
 owners and preferences for an explicitly registered coverage-3 direction.
-Next, implement receiver admission with bounded parsing, owner validation,
-atomic apply and receipt replay for this body.
+Explicit coverage-3 receivers now verify and apply owner bodies with their
+receipts in Room. Next, exercise the scoped exchange over authenticated
+loopback with lost replies, restart and A→B→C relay.
 Concurrent lifecycle conflicts and dependent tombstones gate rollout. Phone delivery also needs confirmed
 certificate provisioning and listener integration. Device heap and LAN
 latency measurements remain pending.
