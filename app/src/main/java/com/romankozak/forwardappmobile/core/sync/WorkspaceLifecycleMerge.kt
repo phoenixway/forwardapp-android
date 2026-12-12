@@ -10,6 +10,13 @@ import com.romankozak.forwardappmobile.database.AppDatabase
 
 private val proofPattern = Regex("1:[0-9a-f]{64}:[0-9a-f]{64}:[0-9a-f]{64}")
 
+// The existing task and mission importers require a live owner even for historical records.
+internal fun androidx.sqlite.db.SupportSQLiteDatabase.hasPlanningOwnerReference(id: String): Boolean =
+    query("""SELECT EXISTS(
+        SELECT 1 FROM day_tasks WHERE project_workspace_id=?1
+        UNION ALL SELECT 1 FROM tactical_missions WHERE project_workspace_id=?1
+    )""", arrayOf(id)).use { it.moveToFirst() && it.getInt(0) != 0 }
+
 private fun String?.covers(winner: WorkspaceLifecycleBranch, other: WorkspaceLifecycleBranch): Boolean {
     if (this == null || !proofPattern.matches(this) || winner.owner.version <= other.owner.version) return false
     val hashes = split(':')
@@ -32,6 +39,11 @@ internal suspend fun AppDatabase.mergeWithWorkspaceReview(
             val proofs = choices.resolutions()
             val decisions = choices.pending()
             val pending = mutableListOf<WorkspaceLifecycleConflict>()
+            val planningOwners by lazy {
+                incoming.dayTasks.mapNotNullTo(hashSetOf()) { it.projectId }.also { ids ->
+                    incoming.tacticalMissions.mapNotNullTo(ids) { it.projectId }
+                }
+            }
             var current: SnapshotBundle? = null
             var planned = incoming
             val seen = hashSetOf<String>()
@@ -54,21 +66,23 @@ internal suspend fun AppDatabase.mergeWithWorkspaceReview(
                 val right = WorkspaceLifecycleBranch(incoming, remote)
                 val live = if (here.isDeleted) right else left
                 val dead = if (here.isDeleted) left else right
-                if (remote.lifecycleResolution.covers(right, left)) {
+                val blocked = live.blocked || remote.id in planningOwners ||
+                    openHelper.writableDatabase.hasPlanningOwnerReference(remote.id)
+                if ((!right.owner.isDeleted || !blocked) && remote.lifecycleResolution.covers(right, left)) {
                     accepted[remote.id] = requireNotNull(remote.lifecycleResolution)
                     continue
                 }
-                if (proofs[remote.id].covers(left, right)) {
+                if ((!left.owner.isDeleted || !blocked) && proofs[remote.id].covers(left, right)) {
                     planned = left.publishInto(planned, right, replay = true)
                     continue
                 }
                 val conflict = WorkspaceLifecycleConflict(
                     remote.id, live.fingerprint, dead.fingerprint, live.owner.nameOverride ?: remote.id,
                     dead.owner.nameOverride, here.isDeleted, live.contentCount, live.linkCount, live.placementCount,
-                    live.example, live.blocked,
+                    live.example, blocked,
                 )
                 val delete = decisions.singleOrNull { it.copy(choice = null) == conflict }?.choice
-                if (delete == null || (delete && live.blocked)) {
+                if (delete == null || (delete && blocked)) {
                     pending.add(conflict)
                     continue
                 }

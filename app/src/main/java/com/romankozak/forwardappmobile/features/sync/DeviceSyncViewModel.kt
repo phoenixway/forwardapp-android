@@ -3,6 +3,7 @@ package com.romankozak.forwardappmobile.features.sync
 import com.romankozak.forwardappmobile.R
 import com.romankozak.forwardappmobile.core.sync.WorkspaceLifecycleConflict
 import com.romankozak.forwardappmobile.core.sync.WorkspaceLifecycleChoices
+import com.romankozak.forwardappmobile.core.sync.WorkspaceReviewRequired
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceConflicts
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceConflict
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
@@ -221,7 +222,9 @@ class DeviceSyncViewModel @Inject constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            _state.update { it.copy(message = wifiSyncErrorMessage(error)) }
+            val message = if (error is WorkspaceReviewRequired) application.getString(R.string.sync_owner_pending)
+                else wifiSyncErrorMessage(error)
+            _state.update { it.copy(message = message) }
         }
     }
 }

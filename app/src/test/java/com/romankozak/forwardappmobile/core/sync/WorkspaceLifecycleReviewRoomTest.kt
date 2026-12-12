@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import com.romankozak.forwardappmobile.core.data.models.sync.toWorkspaceSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspaceInboxRecordSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.tactical.tactical.TacticalMissionSnapshot
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceCapabilityInstanceEntity
 import com.romankozak.forwardappmobile.data.orientation.SemanticDeletionRoomFixture
 import com.romankozak.forwardappmobile.data.orientation.storeCanonicalPayload
@@ -96,6 +97,29 @@ class WorkspaceLifecycleReviewRoomTest {
                     assertEquals(resolved.workspaceInboxRecords, third.export().workspaceInboxRecords)
                     assertEquals(resolved.hierarchyPlacements, third.export().hierarchyPlacements)
                 }
+            }
+        }
+    }
+
+    @Test fun newMissionAfterChoiceBlocksDeletionUntilOwnershipIsResolved() = runBlocking {
+        SemanticDeletionRoomFixture().use { local ->
+            SemanticDeletionRoomFixture().use { remote ->
+                local.seed(true)
+                remote.seed(false)
+                val incoming = remote.export()
+                assertTrue(runCatching { local.receive(incoming) }.exceptionOrNull() is WorkspaceReviewRequired)
+                val first = local.choices.pending().single()
+                assertTrue(local.choices.choose(first, true))
+                val mission = TacticalMissionSnapshot(1, "Linked", null, null, 50, "TODO", "HIGH", "workspace", null, null)
+                val withMission = incoming.copy(tacticalMissions = listOf(mission))
+                assertTrue(runCatching { local.receive(withMission) }.exceptionOrNull() is WorkspaceReviewRequired)
+                val updated = local.choices.pending().single()
+                assertTrue(updated.blocked)
+                assertNull(updated.choice)
+                assertFalse(local.choices.choose(updated, true))
+                assertTrue(local.choices.choose(updated, false))
+                local.receive(withMission)
+                assertFalse(local.export().workspaces!!.single().isDeleted)
             }
         }
     }

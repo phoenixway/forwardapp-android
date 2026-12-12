@@ -182,7 +182,10 @@ internal class WifiEpochNegotiation(
     private fun agree(sender: WifiEpochState, receiver: WifiEpochState, reset: String?, mode: Mode): WifiDeliveryDirection {
         val coverage = if (mode == Mode.OWNER_CHECKPOINT) WorkspaceOwnerJournal.COVERAGE else PREFERENCE_COVERAGE
         for (active in listOfNotNull(sender.active, receiver.active)) {
-            require((active.coverageVersion >= 3) == (mode == Mode.OWNER_CHECKPOINT)) {
+            val supported = if (mode == Mode.OWNER_CHECKPOINT) {
+                active.coverageVersion == 3 || active.coverageVersion == WorkspaceOwnerJournal.COVERAGE
+            } else active.coverageVersion in 1..PREFERENCE_COVERAGE
+            require(supported) {
                 "Active direction has incompatible Workspace coverage"
             }
         }

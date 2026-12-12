@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-12 - Review of standalone Workspace deletion conflicts
+
+Android full merge pauses on an unreviewed live/deleted disagreement.
+Device Sync stores an explicit choice for the next exchange of the same
+branches. The checkpoint prototype requires coverage 4 and limits that
+choice to owners without dependencies. Production phones retain full
+exchange. Physical acceptance is deferred.
+[Conflict contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#standalone-workspace-lifecycle-review)
+
 ## 2026-12-12 - Shared local sequence for Workspace owners and preferences
 
 Room 211 captures owner and preference images against one generation, head

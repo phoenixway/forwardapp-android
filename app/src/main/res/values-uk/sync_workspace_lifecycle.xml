@@ -4,7 +4,7 @@
     <string name="sync_owner_local_delete">На цьому пристрої «%1$s» видалено. На іншому є активна версія.</string>
     <string name="sync_owner_remote_delete">На іншому пристрої «%1$s» видалено. Тут є активна версія.</string>
     <string name="sync_owner_counts">В активній версії записів — %1$d, зв’язків і модулів — %2$d, розміщень — %3$d.</string>
-    <string name="sync_owner_children">Для видалення спершу перемістіть дочірні елементи.</string>
+    <string name="sync_owner_children">Видалення недоступне. Перевірте дочірні елементи, контейнери й прив’язані завдання та місії.</string>
     <string name="sync_owner_keep">Залишити активний простір і його вміст</string>
     <string name="sync_owner_delete">Видалити простір, його записи й зв’язки на обох пристроях</string>
     <string name="sync_owner_retry">Вибір діятиме під час наступної синхронізації, якщо обидві версії досі збігаються з переглянутими.</string>

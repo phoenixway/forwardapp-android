@@ -487,19 +487,12 @@ each direction after reconciling pending delivery under the previous epoch.
   atomically and include their versioned lifecycle evidence. Running the
   local delete command on the receiver could remove receiver-only edits.
   Keep these operations on full delivery while their closure is uncovered.
-* **Divergence.** The current full owner merger ranks version, then time.
-  Concurrent rename and delete at one version can therefore pick a live
-  row by clock order or leave peers split on an exact tie. Gate activation
-  on durable user resolution for divergent owner lifecycle states in both
-  merge paths. Retain both candidates, including their dependency changes,
-  until resolution. Several offline edits can also produce a higher live
-  revision on a branch that never observed the deletion. A higher counter
-  alone cannot establish a deliberate reinstatement. A scoped receiver
-  needs common-ancestor evidence for the change or a durable resolution
-  referencing the competing lifecycle revisions. Without either, preserve
-  both alternatives for user choice. A resolution must survive relay and
-  rebaseline so C can distinguish it from an ordinary edit.
-  The preference conflict inbox currently stores preference candidates only.
+* **Divergence.** The Android full and indexed merge paths require a
+  reviewed choice for opposite standalone owner lifecycle states unless an
+  exact resolution already covers the pair. A higher revision or newer
+  timestamp alone cannot establish that an edit observed a deletion.
+  The scoped receiver can apply this rule only when both sides have no
+  dependent rows.
 
 The Room contract test exercises the current owner and preference ingress
 with three databases, an empty receiver, a retained newer owner tombstone,
@@ -510,9 +503,9 @@ and on-wire negotiation of the expanded scope require separate coverage.
 The owner relay case and five preference capture regressions passed on
 `bd9e1cda5`. [Filtered app-prod CI](https://github.com/phoenixway/forwardapp-android/actions/runs/48969006163)
 
-### Sender preparation for standalone owners (coverage 3)
+### Sender preparation for standalone owners (coverage 4)
 
-An explicitly registered coverage-3 sender freezes a JSON object containing
+An explicitly registered coverage-4 sender freezes a JSON object containing
 `workspaces` followed by `workspacePresentationPreferences`. The baseline
 reads standalone owners including retained tombstones. A delta selects the
 union of changed owner IDs and the owner IDs of changed preferences. It
@@ -531,7 +524,7 @@ Workspace rows and preferences only. Placement and dependent lifecycle
 changes still require full delivery. The phone listener and the authenticated
 preference-only negotiation continue using their existing routes.
 
-### Receiver admission for coverage 3
+### Receiver admission for coverage 4
 
 An explicitly registered receiver verifies the frozen body digest and the
 direction's manifest before applying the two ordered arrays. Admission reads
@@ -553,8 +546,8 @@ stored receipt. The normal phone exchange still uses the full snapshot path.
 
 ### Authenticated Workspace checkpoint rounds
 
-The explicit Workspace round uses mode bits 4, capability bit 16 and
-coverage 3 in the epoch transcript. Both endpoints require the same mode,
+The explicit Workspace round uses mode bits 4, capability bit 32 and
+coverage 4 in the epoch transcript. Both endpoints require the same mode,
 capability and installed owner journal before registration. A preference-only
 checkpoint cannot claim an owner direction. Transitions between an existing
 owner direction and a preference direction require separate reconciliation.
@@ -565,3 +558,46 @@ recovers its receipt, then advances its own cursor. Network ingress uses the
 same atomic owner admission as verified file ingress. This entry point is
 available to the protocol harness. Production device provisioning and phone
 listener integration are pending.
+
+### Standalone Workspace lifecycle review
+
+Full Android Merge and indexed Wi-Fi ingress compare the two owner rows
+before any domain writes. Only a live/deleted disagreement loads the local
+dependency snapshot. Each branch includes the owner's bindings, capabilities,
+tags, Inbox, backlog, logs, problems and refs, connections, incoming and
+outgoing direction entries, H1 occurrences, linked appearances, scopes and
+container memberships. H1 retains structural authority. A live child,
+anchored container or day task or tactical mission requiring a live owner
+on either side prevents choosing deletion. Presentation preferences
+retain their own revision and conflict queue.
+
+An unresolved disagreement rolls back the whole receive transaction. The
+receiver then persists the fingerprints, names, counts, a preview and optional
+choice in local workspace_reviews. Both devices retain their respective
+sources. The home notice opens Device Sync. No option is preselected.
+Postponement leaves data and delivery cursors untouched. On the next exchange
+both reviewed branches must still match. Changed content requires fresh
+review even when the owner revision is unchanged.
+
+The choice creates an owner revision above both alternatives. Keep restores
+the active branch. Delete retires even the active peer's additional records.
+The existing domain writers validate the result. The transaction includes
+workspace_resolutions and, for checkpoint delivery, the receipt. Explicit
+Restore replaces local review state. Neither review previews nor choices are
+part of a snapshot.
+
+The optional lifecycleResolution field has the form
+`1:<live SHA-256>:<deleted SHA-256>:<result SHA-256>`. The branch digest
+uses the topology-neutral owner, structural blocking flag and ordered rows
+by family, excluding local ACK times and the resolution itself. A peer accepts
+a prior decision across opposite states only when the winner is newer and
+the resulting and losing branch fingerprints match. These hashes identify
+content. Peer authentication remains a transport responsibility.
+
+Coverage 4 requires an explicit boolean ownerOnly for each owner. Even
+retired dependencies count. The receiver also checks its own database.
+A linked lifecycle disagreement stops the scoped transfer without a receipt
+and requires a full exchange. Older scoped peers must upgrade and rebaseline
+after settling outstanding transfers. Production phones still use full
+delivery. Capturing and transporting dependent changes at a shared cut is
+required before activating scoped delivery on phones.

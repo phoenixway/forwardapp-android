@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceCapabilityInstanceEntity
 import com.romankozak.forwardappmobile.data.database.WORKSPACE_PREFERENCE_CAPTURE_FRESH_DATABASE_CALLBACK
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePresentationPreferencesRepository
 import com.romankozak.forwardappmobile.database.AppDatabase
@@ -93,6 +94,22 @@ class WorkspaceOwnerAdmissionRoomTest {
             }
         }
         assertEquals(WifiDeliveryReceipt(manifest), deliver(manifest))
+    }
+
+    @Test fun retiredSenderDependenciesRequireFullExchange() = runBlocking {
+        start()
+        a.workspaceDao().upsert(listOf(owner.copy(version = 3, isDeleted = true)))
+        a.orientationDao().upsertWorkspaceCapabilities(listOf(WorkspaceCapabilityInstanceEntity(
+            "inbox", "w", "INBOX", "default", 0, "ACTIVE", 1, "{}", 1, 2, null, true, 2,
+        )))
+        b.workspaceDao().upsert(listOf(owner))
+        val manifest = ready()
+        val error = runCatching { deliver(manifest) }.exceptionOrNull()
+        assertEquals("Workspace lifecycle requires full dependency exchange", error?.message)
+        assertEquals(owner, b.workspaceDao().getById("w"))
+        assertNull(target.receiver(direction).lastReceipt)
+        assertTrue(WorkspaceLifecycleChoices(b).pending().isEmpty())
+        assertEquals(manifest, sender.sender(direction).pending)
     }
 
     @Test fun divergentLifecycleRequiresEvidenceBeforeAcknowledgement() = runBlocking {

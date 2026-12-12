@@ -67,4 +67,4 @@ internal fun SupportSQLiteDatabase.hasWorkspaceDependencies(id: String): Boolean
         UNION ALL SELECT 1 FROM context_execution_logs WHERE workspaceId=?1
         UNION ALL SELECT 1 FROM workspace_direction_entries WHERE workspaceId=?1 OR targetWorkspaceId=?1
         UNION ALL SELECT 1 FROM workspace_problems WHERE workspaceId=?1
-    )""", arrayOf(id)).use { rows -> rows.moveToFirst() && rows.getInt(0) != 0 }
+    )""", arrayOf(id)).use { rows -> rows.moveToFirst() && rows.getInt(0) != 0 } || hasPlanningOwnerReference(id)

@@ -55,8 +55,9 @@ class WorkspaceLifecycleChoices @Inject constructor(private val db: AppDatabase)
                 PRIMARY KEY(id,live,deleted))""")
             for (row in conflicts) {
                 sql.execSQL("""DELETE FROM workspace_reviews WHERE id=? AND
-                    ((localDeleted=1 AND deleted!=?) OR (localDeleted=0 AND live!=?))""",
-                    arrayOf(row.id, row.deleted, row.live))
+                    ((localDeleted=1 AND deleted!=?) OR (localDeleted=0 AND live!=?) OR
+                     (live=? AND deleted=? AND (blocked!=? OR localDeleted!=?)))""",
+                    arrayOf<Any>(row.id, row.deleted, row.live, row.live, row.deleted, row.blocked, row.localDeleted))
                 sql.execSQL("INSERT OR IGNORE INTO workspace_reviews VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)",
                     arrayOf<Any?>(row.id, row.live, row.deleted, row.name, row.deletedName, row.localDeleted,
                         row.records, row.links, row.placements, row.example, row.blocked))
