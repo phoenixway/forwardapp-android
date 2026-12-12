@@ -21,32 +21,68 @@ internal class WorkspacePreferenceCaptureStore(private val sql: SupportSQLiteDat
                 showCheckboxes INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, version INTEGER NOT NULL
             )""",
         )
-        trigger("INSERT", "NEW", maxEntries, maxTextBytes)
-        val changed = WorkspacePreferenceJournal.fields.joinToString(" OR ") { "NEW.$it IS NOT OLD.$it" }
-        trigger("UPDATE", "NEW", maxEntries, maxTextBytes, " AND ($changed)")
-        trigger("DELETE", "OLD", maxEntries, maxTextBytes)
+        installTriggers("preference_capture", "workspace_presentation_preferences", "preference_changes",
+            WorkspacePreferenceJournal.fields, listOf("workspaceId", "defaultViewModeName"), maxEntries, maxTextBytes)
         beginGeneration(generation)
     }
 
-    private fun trigger(operation: String, row: String, maxEntries: Int, maxTextBytes: Int, guard: String = "") {
-        val fields = WorkspacePreferenceJournal.fields
+    /** Extend a 210 journal at one atomic boundary. Earlier sequences covered preferences only. */
+    fun addOwnerCoverage() {
+        check(sql.inTransaction())
+        sql.execSQL("""CREATE TABLE workspace_changes (
+            sequence INTEGER PRIMARY KEY, removed INTEGER NOT NULL, id TEXT NOT NULL,
+            nameOverride TEXT, descriptionOverride TEXT, roleCode TEXT, createdAt INTEGER NOT NULL,
+            updatedAt INTEGER NOT NULL, isDeleted INTEGER NOT NULL, version INTEGER NOT NULL,
+            provenance TEXT NOT NULL, sourceContextId TEXT
+        )""")
+        sql.execSQL("DELETE FROM preference_changes")
+        sql.execSQL("UPDATE capture_generation SET value = ?, floor = head", arrayOf(UUID.randomUUID().toString()))
+        sql.execSQL("""CREATE TRIGGER prune_workspace_capture AFTER UPDATE OF floor ON capture_generation
+            WHEN NEW.floor > OLD.floor BEGIN
+                DELETE FROM workspace_changes WHERE sequence <= NEW.floor;
+                DELETE FROM preference_changes WHERE sequence <= NEW.floor;
+            END""")
+        for (operation in listOf("INSERT", "UPDATE", "DELETE")) {
+            sql.execSQL("DROP TRIGGER preference_capture_$operation")
+        }
+        installTriggers("preference_capture", "workspace_presentation_preferences", "preference_changes",
+            WorkspacePreferenceJournal.fields, listOf("workspaceId", "defaultViewModeName"), 256, 4096)
+        val textFields = listOf("id", "nameOverride", "descriptionOverride", "roleCode", "provenance", "sourceContextId")
+        val fields = textFields + listOf("createdAt", "updatedAt", "isDeleted", "version")
+        installTriggers("workspace_capture", "workspaces", "workspace_changes", fields, textFields, 256, 4096)
+    }
+
+    private fun installTriggers(
+        prefix: String, source: String, history: String, fields: List<String>, textFields: List<String>,
+        maxEntries: Int, maxTextBytes: Int,
+    ) {
         val columns = fields.joinToString()
-        val values = fields.joinToString { "$row.$it" }
-        val removed = if (operation == "DELETE") 1 else 0
-        val bytes = "length(CAST($row.workspaceId AS BLOB)) + COALESCE(length(CAST($row.defaultViewModeName AS BLOB)), 0)"
-        val removal = if (operation == "DELETE") ", lastRemoval = head + 1" else ""
-        sql.execSQL(
-            """CREATE TRIGGER preference_capture_$operation AFTER $operation ON workspace_presentation_preferences
-                WHEN EXISTS (SELECT 1 FROM capture_generation)$guard
-                BEGIN
-                    UPDATE capture_generation SET head = head + 1,
-                        floor = CASE WHEN ($bytes) > $maxTextBytes THEN head + 1
-                                     ELSE MAX(floor, head + 1 - $maxEntries) END $removal;
-                    DELETE FROM preference_changes WHERE sequence <= (SELECT floor FROM capture_generation);
-                    INSERT INTO preference_changes (sequence, removed, $columns)
-                        SELECT head, $removed, $values FROM capture_generation WHERE head > floor;
-                END""",
-        )
+        val changed = fields.joinToString(" OR ") { "NEW.$it IS NOT OLD.$it" }
+        for (operation in listOf("INSERT", "UPDATE", "DELETE")) {
+            val row = if (operation == "DELETE") "OLD" else "NEW"
+            val values = fields.joinToString { "$row.$it" }
+            val bytes = textFields.joinToString(" + ") { "COALESCE(length(CAST($row.$it AS BLOB)), 0)" }
+            val guard = if (operation == "UPDATE") " AND ($changed)" else ""
+            val removed = if (operation == "DELETE") 1 else 0
+            val key = fields.first()
+            val removal = when (operation) {
+                "DELETE" -> ", lastRemoval = head + 1"
+                "UPDATE" -> ", lastRemoval = CASE WHEN OLD.$key IS NOT NEW.$key THEN head + 1 ELSE lastRemoval END"
+                else -> ""
+            }
+            sql.execSQL(
+                """CREATE TRIGGER ${prefix}_$operation AFTER $operation ON $source
+                    WHEN EXISTS (SELECT 1 FROM capture_generation)$guard
+                    BEGIN
+                        UPDATE capture_generation SET head = head + 1,
+                            floor = CASE WHEN ($bytes) > $maxTextBytes THEN head + 1
+                                         ELSE MAX(floor, head + 1 - $maxEntries) END $removal;
+                        DELETE FROM $history WHERE sequence <= (SELECT floor FROM capture_generation);
+                        INSERT INTO $history (sequence, removed, $columns)
+                            SELECT head, $removed, $values FROM capture_generation WHERE head > floor;
+                    END""",
+            )
+        }
     }
 
     fun suspendForReplacement() {

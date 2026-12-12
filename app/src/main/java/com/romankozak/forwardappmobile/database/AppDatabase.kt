@@ -239,7 +239,7 @@ import com.romankozak.forwardappmobile.data.workspace.WorkspaceBacklogEntryDao
         ActivityRecordFts::class,
         LegacyNoteFts::class,
     ],
-    version = 210,
+    version = 211,
     exportSchema = true,
 )
 @TypeConverters(Converters::class, DailyPlanConverters::class)

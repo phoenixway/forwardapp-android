@@ -20,6 +20,24 @@ an idle round. A row in this table does not establish complete write capture.
 | Chat and system | Conversations, messages, folders, AI insights and events, reminders, system apps, life management level statuses, life system states, recent projects | Runtime and background writers, sync ingress, and retention. Recent entries are filtered to the PROJECT discriminator. |
 | Settings | Envelope settings and Day management runtime state | Envelope settings are read outside the Room export snapshot and full peer merge does not restore them. Runtime state participates in peer merge through DataStore after Room commits. Resolve its retry and capture contract separately before an all-family idle claim. |
 
+## Production local capture on schema 211
+
+Owner and preference images use one sequence inside the committing Room
+transaction. Each table stores its own typed image. The combined budget is
+256 changes with up to 4096 UTF-8 text bytes per image. An oversized change
+expires the preceding range in both tables. Only a committed head is a cut.
+Capture covers all Workspace provenance values so a later sender can enforce
+the narrower standalone delivery contract. The metadata is
+`SEMANTIC_NOT_HIERARCHY`. The ACK timestamp is local.
+
+The 210 upgrade rotates the generation, keeps user rows as baseline and
+expires preference-only history. It retains any known physical removal
+barrier. A lifecycle tombstone carries the owner's revision and deletion
+flag. Physical removal records a barrier even when the image exceeds the
+budget. JSON replacement suspends both writers and rotates the generation
+atomically. The preference-only wire prototype uses coverage version 2 and
+rejects the expanded journal before deciding idle or freezing a body.
+
 ## Production local capture on schema 210
 
 Fresh creation and migration from 209 install the local capture tables and

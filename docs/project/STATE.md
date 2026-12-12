@@ -1,5 +1,11 @@
 # ForwardApp Project State
 
+## 2026-12-12 - Shared local sequence for Workspace owners and preferences
+
+Room 211 captures owner and preference images against one generation, head
+and retention floor. The phone still exchanges full snapshots.
+[Journal details](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md#production-local-capture-on-schema-211)
+
 ## 2026-12-12 - Room captures Workspace preference changes locally
 
 Room 210 installs a bounded local journal for Workspace presentation

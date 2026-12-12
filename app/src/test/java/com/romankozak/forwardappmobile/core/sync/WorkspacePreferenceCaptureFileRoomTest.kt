@@ -62,7 +62,7 @@ class WorkspacePreferenceCaptureFileRoomTest {
         }
         val generation = withOpenDatabase { db ->
             val journal = capture(db)
-            assertEquals(210, db.openHelper.readableDatabase.version)
+            assertEquals(211, db.openHelper.readableDatabase.version)
             db.openHelper.readableDatabase.query("SELECT count(*) FROM workspace_preference_conflicts").use {
                 assertTrue(it.moveToFirst())
                 assertEquals(0, it.getInt(0))
@@ -86,6 +86,91 @@ class WorkspacePreferenceCaptureFileRoomTest {
             assertEquals(generation, capture(db).generation())
             assertEquals(db.workspacePresentationPreferencesDao().getAll().single().toTransportSnapshot(), capture(db).entries().last().image)
             assertEquals(listOf(2L, 3L), capture(db).entries().map { it.image.version })
+        }
+    }
+
+    @Test fun upgradeOfPopulated210JournalStartsSharedCoverageAtExistingHead() = runBlocking {
+        CanonicalHierarchyMigrationFixtureHarness(context).createFromExportedSchema(name, 210) { sql ->
+            // Room's exported entity schema excludes the local journal installed by the 210 callback.
+            WorkspacePreferenceCaptureStore(sql).install("preference-only")
+            sql.execSQL("INSERT INTO workspaces(id,createdAt,updatedAt,isDeleted,version,provenance) VALUES ('original',1,1,0,1,'STANDALONE')")
+            sql.execSQL("INSERT INTO workspace_presentation_preferences(workspaceId,createdAt,updatedAt,version) VALUES ('original',2,2,1)")
+        }
+        withOpenDatabase { db ->
+            val sql = db.openHelper.writableDatabase
+            val journal = WorkspacePreferenceJournal(sql)
+            val start = journal.window()
+            assertNotEquals("preference-only", start.generation)
+            assertEquals(1L, start.head)
+            assertEquals(start.head, start.floor)
+            assertTrue(capture(db).entries().isEmpty())
+            assertTrue(runCatching { journal.preferenceOnlyWindow() }.isFailure)
+            val owner = requireNotNull(db.workspaceDao().getById(original.id))
+            db.withTransaction {
+                db.workspaceDao().upsert(listOf(owner.copy(nameOverride = "Edited", version = 2)))
+                repository(db).setDefaultViewMode(original.id, "LIST", 10)
+            }
+            val deleted = owner.copy(nameOverride = "Edited", isDeleted = true, version = 3)
+            db.workspaceDao().upsert(listOf(deleted))
+            db.workspaceDao().upsert(listOf(deleted.copy(syncedAt = 11)))
+            sql.query("SELECT sequence, nameOverride, isDeleted, removed FROM workspace_changes ORDER BY sequence").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(2L, it.getLong(0))
+                assertEquals("Edited", it.getString(1))
+                assertEquals(0, it.getInt(2))
+                assertTrue(it.moveToNext())
+                assertEquals(4L, it.getLong(0))
+                assertEquals(1, it.getInt(2))
+                assertEquals(0, it.getInt(3))
+                assertFalse(it.moveToNext())
+            }
+            assertEquals(3L, capture(db).entries().single().sequence)
+            assertEquals(4L, journal.window().head)
+        }
+    }
+
+    @Test fun interleavedWritesRetainOneWindowAndRollbackTogether() = runBlocking {
+        withOpenDatabase { db ->
+            seedOriginal(db)
+            val sql = db.openHelper.writableDatabase
+            val journal = WorkspacePreferenceJournal(sql)
+            fun editBoth() {
+                sql.execSQL("UPDATE workspaces SET version = version + 1 WHERE id = 'original'")
+                sql.execSQL("UPDATE workspace_presentation_preferences SET version = version + 1 WHERE workspaceId = 'original'")
+            }
+            db.withTransaction { repeat(128) { editBoth() } }
+            val boundary = journal.window()
+            assertEquals(258L, boundary.head)
+            assertEquals(2L, boundary.floor)
+            sql.query("SELECT sequence FROM workspace_changes UNION ALL SELECT sequence FROM preference_changes ORDER BY sequence").use { rows ->
+                for (sequence in 3L..258L) {
+                    assertTrue(rows.moveToNext())
+                    assertEquals(sequence, rows.getLong(0))
+                }
+                assertFalse(rows.moveToNext())
+            }
+            val failure = runCatching { db.withTransaction { editBoth(); error("rollback") } }
+            assertEquals("rollback", failure.exceptionOrNull()?.message)
+            assertEquals(boundary, journal.window())
+        }
+    }
+
+    @Test fun oversizedImageExpiresBothFamiliesAndPhysicalDeleteBlocksReplay() = runBlocking {
+        withOpenDatabase { db ->
+            seedOriginal(db)
+            val sql = db.openHelper.writableDatabase
+            val journal = WorkspacePreferenceJournal(sql)
+            assertEquals(2L, journal.window().head)
+            db.workspaceDao().upsert(listOf(original.copy(descriptionOverride = "x".repeat(4097))))
+            assertEquals(3L, journal.window().floor)
+            assertTrue(capture(db).entries().isEmpty())
+            sql.query("SELECT COUNT(*) FROM workspace_changes").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            sql.execSQL("DELETE FROM workspaces WHERE id = 'original'")
+            assertEquals(5L, journal.window().head)
+            assertEquals(journal.window().head, journal.window().lastUnprovenRemoval)
         }
     }
 

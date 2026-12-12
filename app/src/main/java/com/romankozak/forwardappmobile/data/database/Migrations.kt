@@ -198,5 +198,6 @@ val ALL_MIGRATIONS: Array<Migration> =
         MIGRATION_207_208,
         MIGRATION_208_209,
         MIGRATION_209_210,
+        MIGRATION_210_211,
 
     )

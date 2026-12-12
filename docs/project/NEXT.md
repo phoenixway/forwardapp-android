@@ -44,9 +44,9 @@ measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
 zero domain bytes; one edit carried one row (154 bytes in this fixture).
 Physical acceptance of the conflict notice, postponement and persisted
 selection is deferred. A1 build 61251641 predates manual conflict resolution.
-Room 210 installs the bounded local preference journal. The next data slice
-needs a common journal cut for standalone owner and preference changes.
-Exercise owner-only edits and expiry against the new owner delivery contract.
+Room 211 installs shared local capture. Next, freeze an owner-aware baseline
+and delta at one committed cut and verify owner dependencies when the owner
+was last changed before the retained window.
 Concurrent lifecycle conflicts and dependent tombstones gate rollout. Phone delivery also needs confirmed
 certificate provisioning and listener integration. Device heap and LAN
 latency measurements remain pending.

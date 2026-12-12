@@ -15,10 +15,17 @@ internal class WorkspacePreferenceJournal(private val sql: SupportSQLiteDatabase
             WifiJournalWindow(row.getString(0), row.getLong(1), row.getLong(2), row.getLong(3))
         }
 
+    fun preferenceOnlyWindow(): WifiJournalWindow {
+        val expanded = sql.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspace_changes'")
+            .use { it.moveToFirst() }
+        check(!expanded) { "Workspace journal requires owner-aware delivery coverage" }
+        return window()
+    }
+
     /** Emit at the same committed cut used to choose the manifest's sequence range. */
     fun writeImages(history: WifiJournalWindow, after: Long?, writer: Writer) {
         check(sql.inTransaction())
-        require(history == window()) { "Preference journal changed before freeze" }
+        require(history == preferenceOnlyWindow()) { "Preference journal changed before freeze" }
         require((after ?: 0L) >= history.lastUnprovenRemoval) { "Preference removal requires deletion evidence" }
         val rows = if (after == null) {
             sql.query("SELECT $columns FROM workspace_presentation_preferences ORDER BY workspaceId")

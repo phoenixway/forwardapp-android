@@ -455,7 +455,7 @@ row. Physical device acceptance requires an APK containing manual resolution.
 
 ## Planned coverage for standalone Workspace owners and preferences
 
-Room 210 tracks preference images. A direction with preference coverage v1
+Room 210 tracks preference images. A direction with preference coverage version 2
 can be idle while a Workspace was created, renamed or deleted. Introducing
 owners requires a new coverage version and a fresh mergeable baseline for
 each direction after reconciling pending delivery under the previous epoch.

@@ -12,8 +12,17 @@ val MIGRATION_209_210 = object : Migration(209, 210) {
     }
 }
 
+val MIGRATION_210_211 = object : Migration(210, 211) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        WorkspacePreferenceCaptureStore(db).addOwnerCoverage()
+    }
+}
+
 val WORKSPACE_PREFERENCE_CAPTURE_FRESH_DATABASE_CALLBACK = object : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
-        WorkspacePreferenceCaptureStore(db).install()
+        WorkspacePreferenceCaptureStore(db).apply {
+            install()
+            addOwnerCoverage()
+        }
     }
 }

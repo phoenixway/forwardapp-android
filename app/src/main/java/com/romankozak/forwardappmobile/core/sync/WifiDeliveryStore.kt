@@ -127,7 +127,7 @@ internal class WifiDeliveryStore(
             require(direction.coverageVersion == PREFERENCE_COVERAGE) { "Unsupported preference coverage" }
             val sender = readSender(direction)
             val capture = WorkspacePreferenceJournal(sql)
-            val history = capture.window()
+            val history = capture.preferenceOnlyWindow()
             require(history.generation == direction.senderGeneration) { "Obsolete capture generation" }
             val pending = sender.pending
             val action = if (remote == null) {
@@ -161,7 +161,7 @@ internal class WifiDeliveryStore(
         }
 
     suspend fun confirmIdle(remote: WifiDeliveryReceiver) = db.withTransaction {
-        val history = WorkspacePreferenceJournal(sql).window()
+        val history = WorkspacePreferenceJournal(sql).preferenceOnlyWindow()
         check(history.generation == remote.direction.senderGeneration &&
             readSender(remote.direction).isCaughtUp(remote.direction, remote.appliedThrough, history.head)) {
             "Local preference checkpoint changed during round"
