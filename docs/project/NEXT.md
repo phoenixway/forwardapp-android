@@ -44,11 +44,11 @@ measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
 zero domain bytes; one edit carried one row (154 bytes in this fixture).
 Physical acceptance of the conflict notice, postponement and persisted
 selection is deferred. A1 build 61251641 predates manual conflict resolution.
-The coverage-5 checkpoint prototype transfers capabilities, Inbox rows and
-root PRIMARY Workspace placements with the selected owners. Next, extend
-lifecycle coverage to tags and bindings, including the referenced semantic
-owners. Check cross-owner links, complex H1 placements and oversized branch
-recovery before enabling the route on phones. Phone delivery also needs confirmed
+Coverage 6 includes tags, bindings and referenced subjects, direction links
+and nested PRIMARY placements. Next, cover cross-owner deletion decisions
+involving inbound links and nested H1, plus linked appearances and container
+membership. Converted semantic targets and oversized branches still need
+full exchange. Phone delivery also needs confirmed
 certificate provisioning and listener integration. Device heap and LAN
 latency measurements remain pending.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)

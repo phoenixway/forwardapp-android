@@ -45,7 +45,7 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File) {
                     require(current.copy(syncedAt = null) == candidate) { "Divergent Workspace revision" }
                 }
             }
-            mergeWorkspaceSubjects(rows)
+            mergeWorkspaceSubjects(rows, links)
             val snapshot = candidate.toWorkspaceSnapshot().copy(lifecycleResolution = proof)
             val incoming = rows.copy(workspaces = listOf(snapshot))
             if ((current != null && current.isDeleted != candidate.isDeleted) || proof != null) {

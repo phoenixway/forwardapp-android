@@ -503,17 +503,18 @@ and on-wire negotiation of the expanded scope require separate coverage.
 The owner relay case and five preference capture regressions passed on
 `bd9e1cda5`. [Filtered app-prod CI](https://github.com/phoenixway/forwardapp-android/actions/runs/48969006163)
 
-### Workspace dependency delivery (coverage 5)
+### Workspace dependency delivery (coverage 6)
 
 The explicit checkpoint route installs a local dependency journal alongside
 Room 211 owner capture. Standalone Workspace properties, presentation
-preferences, capability instances, Inbox records and GENERAL root PRIMARY
-Workspace placements share one sequence. Capability and Inbox data retain
+preferences, capability instances, Inbox records, tags, bindings, referenced
+subjects, direction entries and GENERAL PRIMARY Workspace placements share
+one sequence. Capability and Inbox data retain
 their canonical V1 owners. H1 remains the canonical V2 structural authority.
 The local journal and transfer metadata are SEMANTIC_NOT_HIERARCHY.
 
 The baseline includes retained tombstones. A delta selects the union of
-Workspace IDs changed in the owner, preference and dependency journals
+Workspace IDs selected by the owner, preference, dependency and subject journals
 since the last confirmed sequence. A change confined to Inbox selects its
 owner even if the owner revision stayed constant. Each selected owner
 carries its complete supported branch so a receiver can compare both
@@ -526,7 +527,8 @@ removals and changes of dependency identity require deletion evidence.
 The body starts with `workspaces`, followed by
 `workspacePresentationPreferences`. Each Workspace object contains the
 topology-neutral owner fields, a boolean `lifecycleComplete` and mandatory
-arrays `capabilities`, `inbox`, and `placements`. Rows use the replicated
+arrays `capabilities`, `inbox`, `tags`, `bindings`, `directions`, `subjects`
+and `placements`. Rows use the replicated
 SQLite column names with JSON booleans for deletion and omit local ACKs.
 The writer limits each encoded Workspace to 1,048,576 UTF-16 code units
 and 2,048 dependency rows. The reader allows bounded framing and read-ahead.
@@ -539,10 +541,37 @@ It validates the complete hierarchy and presentation graph after staging
 placement changes. A failure rolls back the owner, dependencies, preferences,
 local journal and receipt. Exact replay returns the committed receipt.
 
+### Semantic and cross-owner references
+
+Tag identity is the Workspace ID and normalized tag. A winning versioned
+tag tombstone keeps its received revision during Workspace deletion.
+Bindings carry stable IDs and typed endpoints. Each branch supplies exactly
+the semantic subjects referenced by its bindings and direction entries,
+including retired edges. The subject projection carries common fields and
+either an Orientation subtype or a root Aspect subtype. A later subject
+edit selects every referencing owner. A temporary SQLite index of subject
+digests rejects inconsistent copies across branches of a single packet.
+Conversion history on either peer, Aspect ancestry and disagreements about
+semantic deletion require full exchange.
+
+The receiver validates the final set of live bindings after all owners
+have arrived. A reassignment can therefore retire the previous EMBODIES
+binding and create its successor in either packet order. Two live
+embodiments for the same subject or Workspace reject the whole transaction.
+The identity and liveness rules remain with the canonical semantic graph.
+
+Direction rows wait in a temporary SQLite table until all packet owners
+have landed. The canonical direction merger verifies each owner, capability
+and target by ID against the resulting database in bounded batches. PRIMARY
+Workspace placements may reference a parent that arrives later in the same
+packet. Missing endpoints, cycles, invalid parent references and duplicate
+primary placements roll back the entire packet. Linked appearances and
+container membership require full hierarchy exchange.
+
 ### Authenticated Workspace checkpoint rounds
 
-The explicit Workspace round uses mode bits 4, capability bit 64 and
-coverage 5 in the epoch transcript. Both endpoints require the same mode,
+The explicit Workspace round uses mode bits 4, capability bit 128 and
+coverage 6 in the epoch transcript. Both endpoints require the same mode,
 capability and installed owner journal before registration. A preference-only
 checkpoint cannot claim an owner direction. Transitions between an existing
 owner direction and a preference direction require separate reconciliation.
@@ -589,10 +618,10 @@ a prior decision across opposite states only when the winner is newer and
 the resulting and losing branch fingerprints match. These hashes identify
 content. Peer authentication remains a transport responsibility.
 
-Coverage 5 applies lifecycle review to the supported branch only when
+Coverage 6 applies lifecycle review to the supported branch only when
 the sender declares it complete and the receiver verifies its own scope.
-Additional references such as bindings, tags, missions, day tasks, other
-owned content and complex hierarchy relations require full exchange for
+Inbound direction links, missions, day tasks, other owned content and
+nested hierarchy relations require full exchange for
 a live/deleted disagreement. Earlier checkpoint protocols require a new
 baseline after any pending transfer is reconciled. Production phones
 continue to use full exchange.

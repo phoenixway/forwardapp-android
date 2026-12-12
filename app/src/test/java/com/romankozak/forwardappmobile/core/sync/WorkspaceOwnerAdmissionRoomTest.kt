@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.google.gson.JsonParser
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.AspectEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectConversionEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceBindingEntity
@@ -196,6 +198,57 @@ class WorkspaceOwnerAdmissionRoomTest {
         assertTrue(sender.acknowledge(deliver(ready())))
         assertTrue(b.workspaceTagRefDao().getAll().single().isDeleted)
         assertEquals(WifiPreferencePreparation.NoChanges, sender.prepareWorkspaceOwners(direction, tmp.root))
+    }
+
+    @Test fun localConversionBlocksAnOtherwiseNewerDeltaAndPreservesTheReceipt() = runBlocking {
+        start()
+        a.workspaceDao().upsert(listOf(owner))
+        seedBinding(a)
+        val receipt = deliver(ready())
+        assertTrue(sender.acknowledge(receipt))
+        val converted = subject.copy(version = 2, updatedAt = 2)
+        b.orientationDao().upsertManagedSubjects(listOf(converted))
+        b.managedSubjectConversionDao().insert(ManagedSubjectConversionEntity(
+            "s:ASPECT:ORIENTATION:1", "s", 1, "ASPECT", "ORIENTATION", "INTENT",
+            1, 2, null, 0, false, 2, 2, 1, null,
+        ))
+        val before = journal(b).window()
+        a.orientationDao().upsertManagedSubjects(listOf(subject.copy(title = "Stale history", version = 3)))
+        val delta = ready()
+        assertNotNull(delta.fromExclusive)
+        assertEquals("Converted semantic endpoint requires full exchange",
+            runCatching { deliver(delta) }.exceptionOrNull()?.message)
+        assertEquals(converted, b.orientationDao().getManagedSubject("s"))
+        assertEquals(before, journal(b).window())
+        assertEquals(receipt, target.receiver(direction).lastReceipt)
+    }
+
+    @Test fun sharedRootAspectMustHaveOneConsistentImageAcrossOwners() = runBlocking {
+        start()
+        a.workspaceDao().upsert(listOf(owner, owner.copy(id = "z")))
+        val aspect = AspectEntity("s", null, 7, false)
+        a.orientationDao().upsertManagedSubjects(listOf(subject.copy(subjectType = "ASPECT")))
+        a.orientationDao().upsertAspects(listOf(aspect))
+        a.orientationDao().upsertWorkspaceBindings(listOf(binding,
+            binding.copy(id = "support", workspaceId = "z", bindingType = "SUPPORTS", isPrimary = false)))
+        val manifest = ready()
+        val before = journal(b).window()
+        sender.withFrozenBody(manifest, tmp.root) { valid ->
+            val body = JsonParser.parseString(valid.readText()).asJsonObject
+            val second = body.getAsJsonArray("workspaces")[1].asJsonObject.getAsJsonArray("subjects")
+            second.single().asJsonObject.addProperty("version", 2)
+            val invalid = tmp.newFile().apply { writeText(body.toString()) }
+            assertEquals("Inconsistent semantic endpoint within checkpoint", runCatching {
+                target.receiveWorkspaceOwners(manifest.copy(sha256 = sha256Hex(invalid.readBytes())), invalid, tmp.root)
+            }.exceptionOrNull()?.message)
+        }
+        assertNull(b.orientationDao().getManagedSubject("s"))
+        assertTrue(b.workspaceDao().getAll().isEmpty())
+        assertEquals(before, journal(b).window())
+        assertNull(target.receiver(direction).lastReceipt)
+        assertTrue(sender.acknowledge(deliver(manifest)))
+        assertEquals(aspect, b.orientationDao().getAspect("s"))
+        assertEquals(2, b.orientationDao().getAllWorkspaceBindings().size)
     }
 
     @Test fun conflictingEmbodimentRollsBackTheWholePacket() = runBlocking {

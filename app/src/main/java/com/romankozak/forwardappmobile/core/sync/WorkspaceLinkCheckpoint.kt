@@ -19,7 +19,24 @@ internal class WorkspaceLinkCheckpoint(private val db: AppDatabase) {
 
     fun begin() {
         check(sql.inTransaction())
+        sql.execSQL("CREATE TEMP TABLE incoming_subjects(id TEXT PRIMARY KEY NOT NULL, digest TEXT NOT NULL)")
         sql.execSQL("CREATE TEMP TABLE incoming_directions(id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL)")
+    }
+
+    /** All references in one frozen packet must describe the same semantic revision. */
+    fun claimSubject(id: String, fields: Array<Any?>): Boolean {
+        val digest = sha256Hex(gson.toJson(fields).toByteArray())
+        sql.query("""SELECT EXISTS(SELECT 1 FROM managed_subject_conversions WHERE subjectId=?1),
+            (SELECT digest FROM temp.incoming_subjects WHERE id=?1)""", arrayOf(id)).use { rows ->
+            check(rows.moveToFirst())
+            require(rows.getInt(0) == 0) { "Converted semantic endpoint requires full exchange" }
+            if (!rows.isNull(1)) {
+                require(rows.getString(1) == digest) { "Inconsistent semantic endpoint within checkpoint" }
+                return false
+            }
+        }
+        sql.execSQL("INSERT INTO temp.incoming_subjects VALUES (?,?)", arrayOf(id, digest))
+        return true
     }
 
     suspend fun stage(plan: SnapshotBundle) {
@@ -51,7 +68,10 @@ internal class WorkspaceLinkCheckpoint(private val db: AppDatabase) {
             require(validateWorkspaceBindings(bindings.map { it.toBindingContract() }).isEmpty()) {
                 "Conflicting Workspace bindings"
             }
-            requireLiveSemanticEndpoints(dao.getAllManagedSubjects(), emptyList(), emptyList(), bindings, emptyList())
+            for (batch in bindings.chunked(256)) {
+                val subjects = dao.getManagedSubjectsByIds(batch.map { it.subjectId }.distinct())
+                requireLiveSemanticEndpoints(subjects, emptyList(), emptyList(), batch, emptyList())
+            }
         }
         val store = CanonicalWorkspaceDirectionEntrySyncStore(db, db.workspaceDirectionEntryDao(), db.workspaceDao(), dao)
         sql.query("SELECT body FROM temp.incoming_directions ORDER BY rowid").use { rows ->
@@ -71,5 +91,8 @@ internal class WorkspaceLinkCheckpoint(private val db: AppDatabase) {
         }
     }
 
-    fun close() = sql.execSQL("DROP TABLE IF EXISTS temp.incoming_directions")
+    fun close() {
+        sql.execSQL("DROP TABLE IF EXISTS temp.incoming_directions")
+        sql.execSQL("DROP TABLE IF EXISTS temp.incoming_subjects")
+    }
 }

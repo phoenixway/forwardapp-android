@@ -39,7 +39,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         require((after ?: 0L) >= history.lastUnprovenRemoval)
         require(after == null || after in history.floor until history.head)
 
-        val range = "sequence > ? AND sequence <= ?"
+        val range = "sequence > ?1 AND sequence <= ?2"
         val args: Array<Any?> = if (after == null) emptyArray() else arrayOf(after, history.head)
         if (after != null) {
             // The journal has after-images. An owner outside this scope could have left it.
@@ -53,7 +53,6 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
             AND id IN (SELECT id FROM workspace_changes WHERE $range UNION $changedPrefs UNION $changedDependencies
                 UNION SELECT workspaceId FROM workspace_bindings WHERE subjectId IN ($changedSubjects)
                 UNION SELECT workspaceId FROM workspace_direction_entries WHERE orientationId IN ($changedSubjects))"""
-        val ownerArgs = if (after == null) args else Array<Any?>(10) { if (it % 2 == 0) after else history.head }
         val resolutions = readWorkspaceResolutions(sql)
         val budget = RecordBudgetWriter(writer)
         val json = gson.newJsonWriter(budget)
@@ -61,7 +60,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         json.name("workspaces").beginArray()
         sql.query("""SELECT id, nameOverride, descriptionOverride, roleCode, createdAt, updatedAt,
             isDeleted, version, provenance, sourceContextId FROM workspaces
-            WHERE provenance = 'STANDALONE' $ownerFilter ORDER BY id""", ownerArgs).use { rows ->
+            WHERE provenance = 'STANDALONE' $ownerFilter ORDER BY id""", args).use { rows ->
             while (rows.moveToNext()) {
                 val id = rows.getString(0)
                 require(id.isNotBlank() && !SystemContexts.isSystem(ContextId(id)) && rows.isNull(9)) {

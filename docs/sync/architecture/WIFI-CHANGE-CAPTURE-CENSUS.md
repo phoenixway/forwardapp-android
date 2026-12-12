@@ -24,12 +24,17 @@ an idle round. A row in this table does not establish complete write capture.
 
 Installing the checkpoint store on an owner-aware database adds
 `workspace_dependency_changes`. Triggers on capability instances, Inbox
-records and Workspace placements store only the sequence and Workspace ID.
-They ignore local ACK timestamps. A shared floor prunes all three journals
+records, tag refs, bindings, direction entries and Workspace placements
+store only the sequence and Workspace ID. For referenced subjects and
+subtypes, `workspace_subject_changes` stores a subject ID once per write.
+Freeze joins the retained keys to bindings and directions at the same cut.
+Existing coverage-5 installations add these triggers when the checkpoint
+store opens and negotiate a fresh coverage-6 baseline.
+They ignore local ACK timestamps. A shared floor prunes all four journals
 to the latest 256 changes. An owner ID above 4096 bytes expires the retained
 range. Physical deletion or identity reassignment sets the removal barrier.
 Replacement suspends these triggers with the existing generation guard.
-[Delivery contract](WIFI-INCREMENTAL-DELIVERY.md#workspace-dependency-delivery-coverage-5)
+[Delivery contract](WIFI-INCREMENTAL-DELIVERY.md#workspace-dependency-delivery-coverage-6)
 
 ## Production local capture on schema 211
 

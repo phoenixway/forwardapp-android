@@ -1,12 +1,21 @@
 # ForwardApp Project State
 
+## 2026-12-12 - Semantic links and nested Workspace placements
+
+Coverage 6 extends the checkpoint prototype with tags, bindings, referenced
+Orientations and root Aspects, direction entries and nested PRIMARY
+Workspace placements. The receiver validates final binding uniqueness and
+defers cross-owner references until their targets are available. Production
+phones use full snapshots.
+[Coverage and limits](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#workspace-dependency-delivery-coverage-6)
+
 ## 2026-12-12 - Workspace dependencies in the checkpoint prototype
 
 Coverage 5 groups each changed standalone Workspace with its capabilities,
 Inbox and root PRIMARY placements. The receiver can now resolve lifecycle
 conflicts within that scope, including an offline Inbox addition.
 The phone listener uses full exchange.
-[Delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#workspace-dependency-delivery-coverage-5)
+[Delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#workspace-dependency-delivery-coverage-6)
 
 ## 2026-12-12 - Review of standalone Workspace deletion conflicts
 

@@ -93,14 +93,15 @@ internal fun SnapshotBundle.withWorkspaceSubjects(rows: List<DependencyRow>): Sn
 }
 
 /** Subtype conversions, taxonomy changes and semantic deletion require the complete semantic graph. */
-internal suspend fun AppDatabase.mergeWorkspaceSubjects(bundle: SnapshotBundle) {
+internal suspend fun AppDatabase.mergeWorkspaceSubjects(bundle: SnapshotBundle, links: WorkspaceLinkCheckpoint) {
     val dao = orientationDao()
     val orientations = bundle.orientations.orEmpty().associateBy { it.subjectId }
     val aspects = bundle.aspects.orEmpty().associateBy { it.subjectId }
     for (row in bundle.managedSubjects.orEmpty()) {
-        val old = dao.getManagedSubject(row.id)
         val orientation = orientations[row.id]
         val aspect = aspects[row.id]
+        if (!links.claimSubject(row.id, arrayOf(row, orientation, aspect))) continue
+        val old = dao.getManagedSubject(row.id)
         if (old != null) {
             require(old.subjectType == row.subjectType && old.createdAt == row.createdAt && old.isDeleted == row.isDeleted) {
                 "Semantic lifecycle requires full exchange"

@@ -32,11 +32,17 @@ interface OrientationDao {
     @Query("SELECT * FROM managed_subjects")
     suspend fun getAllManagedSubjects(): List<ManagedSubjectEntity>
 
+    @Query("SELECT * FROM managed_subjects WHERE id IN (:ids)")
+    suspend fun getManagedSubjectsByIds(ids: List<String>): List<ManagedSubjectEntity>
+
     @Query("SELECT * FROM managed_subjects WHERE id = :id LIMIT 1")
     suspend fun getManagedSubject(id: String): ManagedSubjectEntity?
 
     @Query("SELECT * FROM orientations")
     suspend fun getAllOrientations(): List<OrientationEntity>
+
+    @Query("SELECT * FROM orientations WHERE subjectId IN (:ids)")
+    suspend fun getOrientationsByIds(ids: List<String>): List<OrientationEntity>
 
     @Query("SELECT * FROM orientations WHERE subjectId = :id LIMIT 1")
     suspend fun getOrientation(id: String): OrientationEntity?

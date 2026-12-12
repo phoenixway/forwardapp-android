@@ -54,14 +54,15 @@ class CanonicalWorkspaceDirectionEntrySyncStore
                 "Canonical DIRECTION entry payload contains unsupported provenance"
             }
 
-            val localById = entryDao.getAll().associateBy { it.id }
-            val workspaceById = workspaceDao.getAll().associateBy { it.id }
-            val capabilityById =
-                orientationDao.getAllWorkspaceCapabilities().associateBy { it.id }
-            val subjectById =
-                orientationDao.getAllManagedSubjects().associateBy { it.id }
-            val orientationById =
-                orientationDao.getAllOrientations().associateBy { it.subjectId }
+            // A checkpoint batch must not materialize the entire local graph for a single link.
+            val workspaceIds = incoming.flatMap { listOfNotNull(it.workspaceId, it.targetWorkspaceId) }.distinct()
+            val subjectIds = incoming.mapNotNull { it.orientationId }.distinct().chunked(900)
+            val localById = incoming.map { it.id }.chunked(900).flatMap { entryDao.getByIds(it) }.associateBy { it.id }
+            val workspaceById = workspaceIds.chunked(900).flatMap { workspaceDao.getByIds(it) }.associateBy { it.id }
+            val capabilityById = incoming.map { it.capabilityInstanceId }.distinct().chunked(900)
+                .flatMap { orientationDao.getWorkspaceCapabilitiesByIds(it) }.associateBy { it.id }
+            val subjectById = subjectIds.flatMap { orientationDao.getManagedSubjectsByIds(it) }.associateBy { it.id }
+            val orientationById = subjectIds.flatMap { orientationDao.getOrientationsByIds(it) }.associateBy { it.subjectId }
 
             incoming.forEach { candidate ->
                 validateCanonicalCandidate(
