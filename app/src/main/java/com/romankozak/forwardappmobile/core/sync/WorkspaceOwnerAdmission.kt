@@ -14,7 +14,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.toWorkspaceEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.toWorkspaceSnapshot
 
 /** Called inside the same Room transaction as the committed receipt. */
-internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File) {
+internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File, includeDay: Boolean = false) {
     val sql = openHelper.writableDatabase
     check(sql.inTransaction())
     WorkspaceOwnerJournal(sql).window()
@@ -24,7 +24,10 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File) {
     val links = WorkspaceLinkCheckpoint(this)
     try {
         links.begin()
-        readWorkspaceOwnerBody(file, hierarchy::container, acceptOwner = { candidate, complete, blocked, proof, rows ->
+        val seen = mutableSetOf<Pair<String, String>>()
+        val day: (suspend (Map<String, Any?>) -> Unit)? =
+            if (includeDay) { row -> applyDayTextChange(row, seen) } else null
+        readWorkspaceOwnerBody(file, hierarchy::container, day, acceptOwner = { candidate, complete, blocked, proof, rows ->
             rows.validateWorkspaceDependencies(candidate)
             require(complete || proof == null)
             sql.execSQL("INSERT INTO temp.incoming_workspace_owners(id) VALUES (?)", arrayOf(candidate.id))

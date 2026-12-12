@@ -33,7 +33,11 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         return WorkspacePreferenceJournal(sql).window()
     }
 
-    fun writeImages(history: WifiJournalWindow, after: Long?, writer: Writer, fullOnIncomplete: Boolean = false) {
+    suspend fun writeImages(
+        history: WifiJournalWindow, after: Long?, writer: Writer,
+        checkpoint: com.romankozak.forwardappmobile.database.AppDatabase? = null,
+    ) {
+        val fullOnIncomplete = checkpoint != null
         check(sql.inTransaction())
         require(history == window())
         require((after ?: 0L) >= history.lastUnprovenRemoval)
@@ -111,6 +115,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         json.endArray()
         budget.nextRecord()
         sql.writeContainerChanges(json, args)
+        checkpoint?.writeDayTextChanges(requireNotNull(after), json, budget::nextRecord)
         json.endObject()
         json.flush()
     }

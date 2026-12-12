@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import android.content.Context
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
@@ -111,6 +112,7 @@ class WifiDayCheckpointRoomTest {
                     apply = null, full = receiver)
             }
             assertEquals(first.manifest, a.store.sender(direction).pending)
+            a.db.dayTaskDao().updateNotesIfLive("t259", "later", 2000L)
         }
         peers { a, b ->
             assertEquals(WifiPreferenceRound.Recovered(committed), round(a, b))
@@ -119,7 +121,88 @@ class WifiDayCheckpointRoomTest {
             assertEquals("Focus", b.db.dayFocusItemDao().getAllSync().single().title)
             assertEquals("Theme", b.db.canonicalDayThemeDao().getAllThemeDefinitionsSync().single().title)
             assertEquals(day.zone.id, b.db.dayPlanningScopeExtensionDao().get(day.scopeId)?.timeZoneId)
+            assertEquals(4096, b.db.dayTaskDao().getTaskById("t259")?.notes?.length)
+            val delta = delivered(a, b)
+            assertFalse(delta.isFullRoomImage)
+            assertEquals(committed.manifest.throughInclusive, delta.fromExclusive)
+            assertEquals("later", b.db.dayTaskDao().getTaskById("t259")?.notes)
             assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    private suspend fun delivered(a: WifiTestNode, b: WifiTestNode) =
+        (round(a, b) as WifiPreferenceRound.Delivered).receipt.manifest
+
+    @Test fun coalescesTaskAndPriorityEditsButThemeChangesUseFullMerge() = runBlocking {
+        peers { a, b ->
+            a.seed(1)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            a.db.dayTaskDao().updateNotesIfLive("t0", "intermediate", 2000L)
+            a.db.dayTaskDao().updateNotesIfLive("t0", "new notes", 3000L)
+            val priority = a.db.dayFocusItemDao().getAllSync().single()
+            a.db.dayFocusItemDao().update(priority.copy(title = "Renamed", version = 2, updatedAt = 3000L))
+            assertFalse(delivered(a, b).isFullRoomImage)
+            val task = requireNotNull(b.db.dayTaskDao().getTaskById("t0"))
+            assertEquals("new notes", task.notes)
+            assertEquals(2L, task.version)
+            assertEquals(listOf("p"), task.realizedDayFocusItemIds)
+            assertEquals("Renamed", b.db.dayFocusItemDao().getAllSync().single().title)
+            a.sql.execSQL("UPDATE day_tasks SET syncedAt=1234")
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+            val theme = a.db.canonicalDayThemeDao().getAllThemeDefinitionsSync().single()
+            a.db.canonicalDayThemeDao().upsertThemeDefinitions(listOf(
+                theme.copy(title = "New theme", updatedAt = 4000L, version = 2)))
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertEquals("New theme", b.db.canonicalDayThemeDao().getAllThemeDefinitionsSync().single().title)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun changedReceiverRejectsTheEntireBatchBeforeRecovery() = runBlocking {
+        peers { a, b ->
+            a.seed(2)
+            val baseline = delivered(a, b)
+            a.db.dayTaskDao().updateNotesIfLive("t0", "first", 2000L)
+            a.db.dayTaskDao().updateNotesIfLive("t1", "second", 2000L)
+            b.db.dayTaskDao().updateNotesIfLive("t1", "independent", 3000L)
+            val direction = baseline.direction
+            val next = a.store.prepareRecoverable(direction, tmp.root, b.store.receiver(direction), a.full())
+                as WifiPreferencePreparation.Ready
+            assertFalse(next.manifest.isFullRoomImage)
+            a.store.withFrozenBody(next.manifest, tmp.root) { file ->
+                val error = runCatching {
+                    b.store.receive(next.manifest, file, tmp.root, b.store::applyRoomDelta)
+                }.exceptionOrNull()
+                assertTrue(error.toString(), error is WorkspaceFullRequired)
+            }
+            assertEquals(baseline, b.store.receiver(direction).lastReceipt?.manifest)
+            assertEquals(4096, b.db.dayTaskDao().getTaskById("t0")?.notes?.length)
+            assertEquals("independent", b.db.dayTaskDao().getTaskById("t1")?.notes)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertEquals("first", b.db.dayTaskDao().getTaskById("t0")?.notes)
+            assertEquals("independent", b.db.dayTaskDao().getTaskById("t1")?.notes)
+        }
+    }
+
+    @Test fun dayHistoryIsBoundedTransactionalAndPhysicalDeletionBlocksDelivery() = runBlocking {
+        peers { a, b ->
+            a.seed(260)
+            val history = WorkspaceOwnerJournal(a.sql).window()
+            assertEquals(256L, history.head - history.floor)
+            a.sql.query("SELECT COUNT(*) FROM day_checkpoint_changes").use {
+                assertTrue(it.moveToFirst())
+                assertEquals(256, it.getInt(0))
+            }
+            val failure = runCatching {
+                a.db.withTransaction {
+                    a.sql.execSQL("DELETE FROM day_tasks WHERE id='t0'")
+                    error("rollback")
+                }
+            }
+            assertEquals("rollback", failure.exceptionOrNull()?.message)
+            assertEquals(history, WorkspaceOwnerJournal(a.sql).window())
+            a.sql.execSQL("DELETE FROM day_tasks WHERE id='t0'")
+            assertEquals(WifiPreferenceRound.DeletionEvidenceRequired, round(a, b))
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.sync
 
 import com.google.gson.GsonBuilder
+import com.romankozak.forwardappmobile.core.data.models.sync.COMPOSITION_PLANNING_FORMAT_VERSION
 import com.romankozak.forwardappmobile.core.data.models.sync.SettingsContent
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import com.romankozak.forwardappmobile.core.data.models.sync.SubjectConversionSnapshotAdapter
@@ -46,6 +47,14 @@ class WifiRoomCheckpointSnapshot(
     }
 
     private fun requireOwnerCoverage(snapshot: SnapshotBundle) {
+        require(snapshot.planningFormatVersion == COMPOSITION_PLANNING_FORMAT_VERSION &&
+            snapshot.planningScopes != null && snapshot.planningCommitments != null &&
+            snapshot.planningReferences != null && snapshot.planningCommitmentRelations != null &&
+            snapshot.dayPlanningScopeExtensions != null && snapshot.tacticalPlanningScopeExtensions != null &&
+            snapshot.strategicPlanningScopeExtensions != null && snapshot.themeDefinitions != null &&
+            snapshot.dayThemes != null && snapshot.dayThemeAssignmentDocuments != null) {
+            "Incomplete Day or Planning checkpoint snapshot"
+        }
         require(snapshot.dayManagementRuntimeState == null && snapshot.workspaces != null &&
             snapshot.workspacePresentationPreferences != null && snapshot.workspaceTagRefs != null &&
             snapshot.workspaceBindings != null && snapshot.workspaceCapabilityInstances != null &&

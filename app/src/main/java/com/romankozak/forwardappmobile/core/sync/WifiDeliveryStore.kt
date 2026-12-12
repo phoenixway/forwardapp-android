@@ -25,6 +25,7 @@ internal class WifiDeliveryStore(
     suspend fun install() = db.withTransaction {
         WorkspaceRejectionStore(sql).install()
         sql.installWorkspaceDependencyCapture()
+        sql.installDayCheckpointCapture()
         sql.execSQL(
             """CREATE TABLE IF NOT EXISTS wifi_delivery (
                 binding TEXT NOT NULL, role TEXT NOT NULL, senderGen TEXT NOT NULL, receiverGen TEXT NOT NULL,
@@ -182,8 +183,9 @@ internal class WifiDeliveryStore(
                     if (full != null && from == null) return@withWifiSnapshotSpool freezeFull(sender, full, file)
                     try {
                         file.wifiSnapshotWriter().use { writer ->
-                            if (ownerCoverage) WorkspaceOwnerJournal(sql).writeImages(history, from, writer, full != null)
-                            else WorkspacePreferenceJournal(sql).writeImages(history, from, writer)
+                            if (ownerCoverage) {
+                                WorkspaceOwnerJournal(sql).writeImages(history, from, writer, if (full != null) db else null)
+                            } else WorkspacePreferenceJournal(sql).writeImages(history, from, writer)
                         }
                     } catch (limit: WorkspaceFullRequired) {
                         if (full == null) throw limit
@@ -200,7 +202,11 @@ internal class WifiDeliveryStore(
 
     private fun windowFor(direction: WifiDeliveryDirection) = when (direction.coverageVersion) {
         PREFERENCE_COVERAGE -> WorkspacePreferenceJournal(sql).preferenceOnlyWindow()
-        WorkspaceOwnerJournal.COVERAGE, RECOVERABLE_WORKSPACE_COVERAGE -> WorkspaceOwnerJournal(sql).window()
+        WorkspaceOwnerJournal.COVERAGE -> WorkspaceOwnerJournal(sql).window()
+        RECOVERABLE_WORKSPACE_COVERAGE -> {
+            check(sql.hasCaptureTable("day_checkpoint_changes")) { "Day capture is missing" }
+            WorkspaceOwnerJournal(sql).window()
+        }
         else -> error("Unsupported delivery coverage")
     }
 
@@ -286,6 +292,8 @@ internal class WifiDeliveryStore(
             }
             send(spool)
         }
+
+    internal suspend fun applyRoomDelta(file: File) = db.applyWorkspaceOwnerBody(file, includeDay = true)
 
     internal suspend fun applyWorkspaceOwners(file: File) = db.applyWorkspaceOwnerBody(file)
 

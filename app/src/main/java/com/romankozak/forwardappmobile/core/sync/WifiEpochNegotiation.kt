@@ -110,7 +110,7 @@ internal class WifiEpochNegotiation(
 
     suspend fun acceptRecoverableWorkspaces(
         raw: Socket, directory: File, full: WifiRoomCheckpointSnapshot,
-    ): WifiPreferenceRound = acceptCheckpoint(raw, directory, Mode.ROOM_CHECKPOINT, store::applyWorkspaceOwners, full)
+    ): WifiPreferenceRound = acceptCheckpoint(raw, directory, Mode.ROOM_CHECKPOINT, store::applyRoomDelta, full)
 
     private suspend fun acceptCheckpoint(
         raw: Socket, directory: File, mode: Mode, apply: suspend (File) -> Unit, full: WifiRoomCheckpointSnapshot? = null,
@@ -292,7 +292,7 @@ internal class WifiEpochNegotiation(
         const val MAGIC = 0x4641574e // FAWN
         const val PREFERENCE_DELIVERY = 8 // Manual conflict resolution and a fresh baseline for old cursors.
         const val OWNER_DELIVERY = 256
-        const val ROOM_DELIVERY = 512
+        const val ROOM_DELIVERY = 1024
         const val MODE_MASK = 6
     }
 }

@@ -30,7 +30,7 @@ private class RowReader(private val source: Reader) : Reader() {
     override fun close() = source.close()
 }
 
-private val strings = setOf("hierarchyId", "title", "anchorPlacementId", "parentContainerId", "lifecycleResolution", "id", "nameOverride", "descriptionOverride", "roleCode", "provenance",
+private val strings = setOf("previous", "result", "family", "notes", "hierarchyId", "title", "anchorPlacementId", "parentContainerId", "lifecycleResolution", "id", "nameOverride", "descriptionOverride", "roleCode", "provenance",
     "sourceContextId", "parentWorkspaceId", "workspaceId", "defaultViewModeName")
 private val numbers = setOf("siblingOrder", "createdAt", "updatedAt", "version", "workspaceOrder", "syncedAt")
 private val ownerFields = setOf("lifecycleBlocked", "lifecycleResolution", "lifecycleComplete", "id", "nameOverride", "descriptionOverride", "roleCode", "createdAt", "updatedAt",
@@ -75,6 +75,7 @@ internal inline fun <reified T> Map<String, Any?>.required(name: String): T =
 internal suspend fun readWorkspaceOwnerBody(
     file: File,
     acceptContainer: (DependencyRow) -> Unit,
+    acceptDay: (suspend (Map<String, Any?>) -> Unit)?,
     acceptOwner: suspend (WorkspaceEntity, Boolean, Boolean, String?, SnapshotBundle) -> Unit,
     acceptPreference: suspend (WorkspacePresentationPreferencesSnapshot) -> Unit,
 ) {
@@ -112,6 +113,15 @@ internal suspend fun readWorkspaceOwnerBody(
         json.beginArray()
         while (json.hasNext()) acceptContainer(json.row(containerFields))
         json.endArray()
+        if (acceptDay != null) {
+            require(json.nextName() == "dayText")
+            json.beginArray()
+            while (json.hasNext()) {
+                source.nextRow()
+                acceptDay(json.row(dayTextFields))
+            }
+            json.endArray()
+        }
         json.endObject()
         require(json.peek() == JsonToken.END_DOCUMENT)
     }

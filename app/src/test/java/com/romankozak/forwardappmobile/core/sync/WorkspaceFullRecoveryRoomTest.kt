@@ -54,6 +54,11 @@ class WorkspaceFullRecoveryRoomTest {
         CanonicalWorkspaceInboxSyncStore(db, db.workspaceInboxRecordDao(), db.workspaceDao(), db.orientationDao())
 
     private suspend fun WifiTestNode.image(): SnapshotBundle = workspaceHierarchySnapshot(db).copy(
+        planningFormatVersion = com.romankozak.forwardappmobile.core.data.models.sync.COMPOSITION_PLANNING_FORMAT_VERSION,
+        planningScopes = emptyList(), planningCommitments = emptyList(), planningReferences = emptyList(),
+        planningCommitmentRelations = emptyList(), dayPlanningScopeExtensions = emptyList(),
+        tacticalPlanningScopeExtensions = emptyList(), strategicPlanningScopeExtensions = emptyList(),
+        themeDefinitions = emptyList(), dayThemes = emptyList(), dayThemeAssignmentDocuments = emptyList(),
         workspaces = db.workspaceDao().getAll().map { it.toWorkspaceSnapshot() },
         workspacePresentationPreferences = emptyList(), workspaceTagRefs = emptyList(),
         workspaceDirectionEntries = emptyList(), workspaceInboxRecords = inbox.loadAll(),

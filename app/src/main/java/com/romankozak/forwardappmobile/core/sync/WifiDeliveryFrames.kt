@@ -62,7 +62,7 @@ internal object WifiDeliveryFrames {
         if (manifest.isFullRoomImage) return receiveContent(input, manifest, store, directory, full = full)
         require(manifest.fromExclusive != null) { "First checkpoint requires a full Room image" }
         try {
-            return receiveContent(input, manifest, store, directory, store::applyWorkspaceOwners)
+            return receiveContent(input, manifest, store, directory, store::applyRoomDelta)
         } catch (limit: WorkspaceFullRequired) {
             // The apply transaction rolled back. Fence this exact transfer before replying.
             store.rejectForFull(manifest)
