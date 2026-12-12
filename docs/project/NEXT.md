@@ -39,9 +39,13 @@ change (`8a7a43b48`, run `48849362840`). Both Android merge paths now
 queue conflicting alternatives for user choice. App-prod compilation and all
 17 targeted tests passed on `29b8fc2a7`
 ([run 48900209570](https://github.com/phoenixway/forwardapp-android/actions/runs/48900209570)).
-Next, verify the conflict
-notice, comparison, postponement and resolution on updated Android devices;
-then measure the preference-scoped idle and one-edit rounds.
+The conflict notice and chooser passed two Compose cases; the two-peer
+measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
+zero domain bytes; one edit carried one row (154 bytes in this fixture).
+Next, verify the notice, postponement and persisted selection on an updated
+Android device. The installed A1 experimental release checked via Shizuku
+was 61251641, which predates manual conflict resolution. Device heap and
+LAN latency measurements remain separate from the host JVM readings.
 Phone deployment still needs
 confirmed certificate provisioning, listener integration and complete change
 coverage.

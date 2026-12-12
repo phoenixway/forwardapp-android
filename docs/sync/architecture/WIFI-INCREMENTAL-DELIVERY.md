@@ -423,3 +423,32 @@ without preserving alternatives. Preference coverage version 2 requires a
 fresh baseline on each upgraded direction. Its capability bit is 8, distinct
 from the former bit 1, so a mixed prototype pairing cannot report this
 coverage. Full Android sync already revisits the effective rows on each round.
+
+## Preference round measurement on the host JVM
+
+The file-backed two-peer fixture seeds 128 Workspace owners on each peer
+and 128 preference rows on the sender. After the baseline it alternates
+three idle rounds with three single checkbox edits on different Workspaces.
+Every round uses the existing TLS loopback exchange and a new connection.
+
+| Round | Control bytes, both directions | Body bytes | Received rows | Merge calls | End-to-end time | Sampled process heap peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial baseline | 703 | 19,713 | 128 | 1 | 302 ms | 123.2 MiB |
+| Idle, three rounds | 741 each | 0 | 0 | 0 | 90–93 ms | 124.4–128.4 MiB |
+| One edit, three rounds | 1,125 each | 154 each | 1 each | 1 each | 139–145 ms | 126.4–129.3 MiB |
+
+Both endpoints report bytes written to their application streams, including
+direction negotiation and receipt frames. The body count comes from the
+verified file passed to merge. Control bytes exclude that body and TLS/TCP
+overhead. The fixture checks the complete set of received Workspace IDs,
+delivery result and merge invocation count. The timer spans the connection,
+handshake, transfer and completion at both endpoints. Heap samples cover
+the shared Robolectric JVM, at the boundaries and approximately every 10 ms;
+they include other live objects and both peers. These figures describe this
+CI fixture, with no latency or heap threshold for Android phones.
+
+Two Compose tests also exercise the home notice's Review action and the
+Ukrainian conflict dialog at a 360 dp width. They verify postponement,
+reopening with no preselected variant, and submission of the chosen complete
+row. Physical device acceptance requires an APK containing manual resolution.
+[JUnit reports, including per-round readings](https://github.com/phoenixway/forwardapp-android/actions/runs/48965010196)
