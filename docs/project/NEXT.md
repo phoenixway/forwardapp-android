@@ -44,12 +44,11 @@ measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
 zero domain bytes; one edit carried one row (154 bytes in this fixture).
 Physical acceptance of the conflict notice, postponement and persisted
 selection is deferred. A1 build 61251641 predates manual conflict resolution.
-Room 211 installs shared local capture. Coverage 4 handles standalone
-owner review without dependents and retains receipt recovery and relay.
-Full Android Merge handles linked lifecycle conflicts through Device Sync.
-Next, capture and transport dependent changes with owner lifecycle records
-at one journal cut. Verify offline additions and linked tombstones across
-three peers before enabling this route on phones. Phone delivery also needs confirmed
+The coverage-5 checkpoint prototype transfers capabilities, Inbox rows and
+root PRIMARY Workspace placements with the selected owners. Next, extend
+lifecycle coverage to tags and bindings, including the referenced semantic
+owners. Check cross-owner links, complex H1 placements and oversized branch
+recovery before enabling the route on phones. Phone delivery also needs confirmed
 certificate provisioning and listener integration. Device heap and LAN
 latency measurements remain pending.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)

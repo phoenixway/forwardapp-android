@@ -116,5 +116,17 @@ internal fun SupportSQLiteDatabase.workspaceDependencyRows(id: String): Workspac
             }
         }
     }
+    requireIndependentWorkspaceRoots(id)
     return result
+}
+
+/** A null placement parent also represents an occurrence inside a Big Picture container. */
+internal fun SupportSQLiteDatabase.requireIndependentWorkspaceRoots(id: String) {
+    val coupled = query("""SELECT 1 FROM hierarchy_placements p
+        WHERE p.hierarchyId='GENERAL' AND p.targetType='WORKSPACE' AND p.targetId=?
+        AND (EXISTS(SELECT 1 FROM big_picture_memberships m WHERE m.placementId=p.id)
+          OR EXISTS(SELECT 1 FROM hierarchy_placement_linked_appearances l WHERE l.placementId=p.id)
+          OR EXISTS(SELECT 1 FROM hierarchy_placement_group_scopes g WHERE g.placementId=p.id))
+        LIMIT 1""", arrayOf(id)).use { it.moveToFirst() }
+    require(!coupled) { "Workspace placement requires full hierarchy exchange" }
 }

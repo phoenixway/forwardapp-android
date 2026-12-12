@@ -152,6 +152,31 @@ class WorkspaceOwnerAdmissionRoomTest {
             HierarchyTargetRef(HierarchyTargetType.WORKSPACE, owner.id), H1StructuralParent.Root, now = 10)
     }
 
+    @Test fun invalidFinalHierarchyRollsBackAllDependencyWritesAndReceipt() = runBlocking {
+        start()
+        seed()
+        val manifest = ready()
+        val before = journal(b).window()
+        sender.withFrozenBody(manifest, tmp.root) { valid ->
+            val body = JsonParser.parseString(valid.readText()).asJsonObject
+            val branch = body.getAsJsonArray("workspaces").single { it.asJsonObject["id"].asString == "w" }.asJsonObject
+            val roots = branch.getAsJsonArray("placements")
+            val extra = roots.single().asJsonObject.deepCopy()
+            extra.addProperty("id", "another-primary")
+            roots.add(extra)
+            val invalid = tmp.newFile().apply { writeText(body.toString()) }
+            val digest = MessageDigest.getInstance("SHA-256").digest(invalid.readBytes()).joinToString("") { "%02x".format(it) }
+            assertTrue(runCatching { target.receiveWorkspaceOwners(manifest.copy(sha256 = digest), invalid, tmp.root) }.isFailure)
+        }
+        assertTrue(b.workspaceDao().getAll().isEmpty())
+        assertTrue(b.orientationDao().getAllWorkspaceCapabilities().isEmpty())
+        assertTrue(b.workspaceInboxRecordDao().getAll().isEmpty())
+        assertTrue(b.hierarchyPlacementDao().getAll().isEmpty())
+        assertEquals(before, journal(b).window())
+        assertNull(target.receiver(direction).lastReceipt)
+        assertTrue(sender.acknowledge(deliver(manifest)))
+    }
+
     @Test fun dependencyAloneFreezesOnlyItsOwnerAndRetryPreservesTheCut() = runBlocking {
         start()
         seed()
@@ -190,7 +215,8 @@ class WorkspaceOwnerAdmissionRoomTest {
         val baseline = deliver(ready())
         assertTrue(sender.acknowledge(baseline))
         b.workspaceInboxRecordDao().upsert(listOf(note.copy(id = "offline", text = "Offline", recordOrder = 1)))
-        database().use { c ->
+        val c = database()
+        try {
             val third = store(c)
             third.install()
             val bc = WifiDeliveryDirection("b-c", journal(b).window().generation, journal(c).window().generation,
@@ -231,6 +257,8 @@ class WorkspaceOwnerAdmissionRoomTest {
                 assertNotNull(WorkspaceLifecycleChoices(db).resolutions()["w"])
             }
             assertEquals(WifiPreferencePreparation.NoChanges, target.prepareWorkspaceOwners(bc, tmp.root))
+        } finally {
+            c.close()
         }
     }
 }

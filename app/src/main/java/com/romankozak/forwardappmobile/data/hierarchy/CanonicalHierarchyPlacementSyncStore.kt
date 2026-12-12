@@ -71,18 +71,7 @@ class CanonicalHierarchyPlacementSyncStore(
 
             candidates.forEach { candidate ->
                 val local = localById[candidate.id]
-                val winner =
-                    when {
-                        local == null -> candidate
-                        candidate.version > local.version -> candidate
-                        candidate.version < local.version -> null
-                        candidate.sameTransportSemanticState(local) -> null
-                        else ->
-                            throw HierarchyPlacementMergeConflictException(
-                                "Equal-version hierarchy placement divergence for ${candidate.id.value}",
-                            )
-                    }
-
+                val winner = placementWinner(local, candidate)
                 winner?.copy(syncedAt = null)?.let { accepted ->
                     prospective[accepted.id] = accepted
                     winners += accepted
@@ -94,6 +83,23 @@ class CanonicalHierarchyPlacementSyncStore(
                 dao.upsertAll(winners.map { it.toHierarchyPlacementEntity() })
             }
         }
+    }
+
+    /** Caller validates the final graph after all owners and before committing the receipt. */
+    internal suspend fun stageWorkspaceRoots(rows: List<HierarchyPlacementSnapshot>) {
+        check(database.openHelper.writableDatabase.inTransaction())
+        val winners = rows.mapNotNull { row ->
+            val candidate = row.toHierarchyPlacementTransportStrict()
+            require(candidate.target.type == HierarchyTargetType.WORKSPACE &&
+                candidate.placementKind == PlacementKind.PRIMARY && candidate.parentPlacementId == null)
+            val local = dao.getById(row.id)?.toHierarchyPlacementStrict()
+            if (local != null) {
+                requireStablePlacementIdentity(local, candidate)
+                require(local.parentPlacementId == null) { "Nested Workspace requires full hierarchy exchange" }
+            }
+            placementWinner(local, candidate)?.copy(syncedAt = null)?.toHierarchyPlacementEntity()
+        }
+        if (winners.isNotEmpty()) dao.upsertAll(winners)
     }
 
     /**
@@ -238,6 +244,15 @@ internal fun HierarchyPlacement.toTransportSnapshot(): HierarchyPlacementSnapsho
         isDeleted = isDeleted,
         version = version,
     )
+
+private fun placementWinner(local: HierarchyPlacement?, candidate: HierarchyPlacement): HierarchyPlacement? =
+    when {
+        local == null || candidate.version > local.version -> candidate
+        candidate.version < local.version || candidate.sameTransportSemanticState(local) -> null
+        else -> throw HierarchyPlacementMergeConflictException(
+            "Equal-version hierarchy placement divergence for ${candidate.id.value}",
+        )
+    }
 
 private fun requireStablePlacementIdentity(
     local: HierarchyPlacement,

@@ -4,6 +4,7 @@ import com.romankozak.forwardappmobile.database.AppDatabase
 import java.io.File
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import com.romankozak.forwardappmobile.data.hierarchy.CanonicalHierarchyPlacementSyncStore
+import com.romankozak.forwardappmobile.data.hierarchy.container.BigPicturePresentationRepository
 import com.romankozak.forwardappmobile.data.orientation.mergeByFreshness
 import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceInboxSyncStore
 import com.romankozak.forwardappmobile.shared.core.models.orientation.WorkspaceCapabilityState
@@ -20,12 +21,16 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File) {
     WorkspaceOwnerJournal(sql).window()
     // The connection-local table bounds JVM memory and enforces evidence within this exact body.
     sql.execSQL("CREATE TEMP TABLE incoming_workspace_owners(id TEXT PRIMARY KEY NOT NULL, used INTEGER NOT NULL DEFAULT 0)")
+    var validateHierarchy = false
     try {
         readWorkspaceOwnerBody(file, acceptOwner = { candidate, complete, proof, rows ->
             rows.validateWorkspaceDependencies(candidate)
             require(complete || proof == null)
             sql.execSQL("INSERT INTO temp.incoming_workspace_owners(id) VALUES (?)", arrayOf(candidate.id))
             val current = workspaceDao().getById(candidate.id)
+            if (!rows.hierarchyPlacements.isNullOrEmpty() || (current != null && current.isDeleted != candidate.isDeleted)) {
+                validateHierarchy = true
+            }
             if (current != null) {
                 require(current.provenance == "STANDALONE" && current.sourceContextId == null) { "Workspace provenance conflict" }
                 if (current.isDeleted != candidate.isDeleted) {
@@ -53,6 +58,10 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File) {
             }
             mergeWorkspacePresentationPreferences(listOf(preference))
         })
+        if (validateHierarchy) {
+            CanonicalHierarchyPlacementSyncStore(this).requireCurrentHierarchyValid()
+            BigPicturePresentationRepository(this).requireCurrentUnifiedStructuralGraphValid()
+        }
     } finally {
         sql.execSQL("DROP TABLE temp.incoming_workspace_owners")
     }
@@ -105,8 +114,9 @@ private suspend fun AppDatabase.applyWorkspaceBranch(current: WorkspaceEntity?, 
         CanonicalWorkspaceInboxSyncStore(this, workspaceInboxRecordDao(), workspaceDao(), orientationDao())
             .mergeIncoming(plan.workspaceInboxRecords)
     }
-    if (!plan.hierarchyPlacements.isNullOrEmpty()) {
-        CanonicalHierarchyPlacementSyncStore(this).mergeIncoming(plan.hierarchyPlacements)
+    plan.hierarchyPlacements?.takeIf { it.isNotEmpty() }?.let {
+        openHelper.writableDatabase.requireIndependentWorkspaceRoots(owner.id)
+        CanonicalHierarchyPlacementSyncStore(this).stageWorkspaceRoots(it)
     }
 }
 
@@ -116,10 +126,7 @@ internal fun SupportSQLiteDatabase.hasExternalWorkspaceDependencies(id: String):
         SELECT 1 FROM hierarchy_placements p WHERE p.targetType='WORKSPACE' AND p.targetId=?1 AND (
             p.parentPlacementId IS NOT NULL OR p.placementKind!='PRIMARY'
             OR EXISTS(SELECT 1 FROM hierarchy_placements c WHERE c.parentPlacementId=p.id AND c.isDeleted=0)
-            OR EXISTS(SELECT 1 FROM big_picture_containers b WHERE b.anchorPlacementId=p.id AND b.isDeleted=0)
-            OR EXISTS(SELECT 1 FROM big_picture_memberships m WHERE m.placementId=p.id)
-            OR EXISTS(SELECT 1 FROM hierarchy_placement_linked_appearances l WHERE l.placementId=p.id)
-            OR EXISTS(SELECT 1 FROM hierarchy_placement_group_scopes g WHERE g.placementId=p.id))
+            OR EXISTS(SELECT 1 FROM big_picture_containers b WHERE b.anchorPlacementId=p.id AND b.isDeleted=0))
         UNION ALL SELECT 1 FROM workspace_bindings WHERE workspaceId=?1
         UNION ALL SELECT 1 FROM workspace_tag_refs WHERE workspaceId=?1
         UNION ALL SELECT 1 FROM workspace_backlog_entries WHERE workspaceId=?1

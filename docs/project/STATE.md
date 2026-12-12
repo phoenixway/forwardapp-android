@@ -1,11 +1,18 @@
 # ForwardApp Project State
 
+## 2026-12-12 - Workspace dependencies in the checkpoint prototype
+
+Coverage 5 groups each changed standalone Workspace with its capabilities,
+Inbox and root PRIMARY placements. The receiver can now resolve lifecycle
+conflicts within that scope, including an offline Inbox addition.
+The phone listener uses full exchange.
+[Delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#workspace-dependency-delivery-coverage-5)
+
 ## 2026-12-12 - Review of standalone Workspace deletion conflicts
 
 Android full merge pauses on an unreviewed live/deleted disagreement.
 Device Sync stores an explicit choice for the next exchange of the same
-branches. The checkpoint prototype requires coverage 4 and limits that
-choice to owners without dependencies. Production phones retain full
+branches. The earlier coverage-4 prototype limited that choice to owners without dependencies. Production phones retain full
 exchange. Physical acceptance is deferred.
 [Conflict contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#standalone-workspace-lifecycle-review)
 

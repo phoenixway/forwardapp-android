@@ -20,6 +20,17 @@ an idle round. A row in this table does not establish complete write capture.
 | Chat and system | Conversations, messages, folders, AI insights and events, reminders, system apps, life management level statuses, life system states, recent projects | Runtime and background writers, sync ingress, and retention. Recent entries are filtered to the PROJECT discriminator. |
 | Settings | Envelope settings and Day management runtime state | Envelope settings are read outside the Room export snapshot and full peer merge does not restore them. Runtime state participates in peer merge through DataStore after Room commits. Resolve its retry and capture contract separately before an all-family idle claim. |
 
+## Explicit Workspace delivery on schema 211
+
+Installing the checkpoint store on an owner-aware database adds
+`workspace_dependency_changes`. Triggers on capability instances, Inbox
+records and Workspace placements store only the sequence and Workspace ID.
+They ignore local ACK timestamps. A shared floor prunes all three journals
+to the latest 256 changes. An owner ID above 4096 bytes expires the retained
+range. Physical deletion or identity reassignment sets the removal barrier.
+Replacement suspends these triggers with the existing generation guard.
+[Delivery contract](WIFI-INCREMENTAL-DELIVERY.md#workspace-dependency-delivery-coverage-5)
+
 ## Production local capture on schema 211
 
 Owner and preference images use one sequence inside the committing Room

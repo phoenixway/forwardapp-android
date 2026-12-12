@@ -491,8 +491,8 @@ each direction after reconciling pending delivery under the previous epoch.
   reviewed choice for opposite standalone owner lifecycle states unless an
   exact resolution already covers the pair. A higher revision or newer
   timestamp alone cannot establish that an edit observed a deletion.
-  The scoped receiver can apply this rule only when both sides have no
-  dependent rows.
+  The scoped receiver can apply this rule when the complete lifecycle
+  evidence on both sides fits the negotiated coverage.
 
 The Room contract test exercises the current owner and preference ingress
 with three databases, an empty receiver, a retained newer owner tombstone,
@@ -503,51 +503,46 @@ and on-wire negotiation of the expanded scope require separate coverage.
 The owner relay case and five preference capture regressions passed on
 `bd9e1cda5`. [Filtered app-prod CI](https://github.com/phoenixway/forwardapp-android/actions/runs/48969006163)
 
-### Sender preparation for standalone owners (coverage 4)
+### Workspace dependency delivery (coverage 5)
 
-An explicitly registered coverage-4 sender freezes a JSON object containing
-`workspaces` followed by `workspacePresentationPreferences`. The baseline
-reads standalone owners including retained tombstones. A delta selects the
-union of changed owner IDs and the owner IDs of changed preferences. It
-reads their current canonical images from the same Room transaction that
-fixes the manifest head. This supplies owner evidence even after an owner's
-last journal image expires. Only preferences changed in the acknowledged
-range appear in a delta. Each array is ordered by owner ID.
+The explicit checkpoint route installs a local dependency journal alongside
+Room 211 owner capture. Standalone Workspace properties, presentation
+preferences, capability instances, Inbox records and GENERAL root PRIMARY
+Workspace placements share one sequence. Capability and Inbox data retain
+their canonical V1 owners. H1 remains the canonical V2 structural authority.
+The local journal and transfer metadata are SEMANTIC_NOT_HIERARCHY.
 
-The sender streams rows to the bounded spool and commits its digest, bytes
-and pending manifest together. Retry uses the stored bytes. A physical
-removal barrier or expired cursor uses the existing delivery decision.
-A delta containing a changed non-standalone owner fails preparation because
-the after-image alone cannot distinguish an unrelated write from an owner
-leaving scope. The acknowledged cursor is retained. The payload represents
-Workspace rows and preferences only. Placement and dependent lifecycle
-changes still require full delivery. The phone listener and the authenticated
-preference-only negotiation continue using their existing routes.
+The baseline includes retained tombstones. A delta selects the union of
+Workspace IDs changed in the owner, preference and dependency journals
+since the last confirmed sequence. A change confined to Inbox selects its
+owner even if the owner revision stayed constant. Each selected owner
+carries its complete supported branch so a receiver can compare both
+versions for lifecycle review. Preferences follow in a separate array and
+only changed preferences appear in a delta. All rows, the head, digest,
+frozen bytes and manifest refer to one Room transaction. Retry reuses
+the exact bytes. An expired cursor requires a fresh baseline. Physical
+removals and changes of dependency identity require deletion evidence.
 
-### Receiver admission for coverage 4
+The body starts with `workspaces`, followed by
+`workspacePresentationPreferences`. Each Workspace object contains the
+topology-neutral owner fields, a boolean `lifecycleComplete` and mandatory
+arrays `capabilities`, `inbox`, and `placements`. Rows use the replicated
+SQLite column names with JSON booleans for deletion and omit local ACKs.
+The writer limits each encoded Workspace to 1,048,576 UTF-16 code units
+and 2,048 dependency rows. The reader allows bounded framing and read-ahead.
+Oversized branches require full exchange.
 
-An explicitly registered receiver verifies the frozen body digest and the
-direction's manifest before applying the two ordered arrays. Admission reads
-one flat record at a time. The sender limits an encoded record to one
-million (1,048,576) UTF-16 code units and the reader allows bounded framing
-and read-ahead. A transaction-local SQLite table tracks exactly which owner
-IDs the packet supplied. An existing local owner alone cannot justify a
-preference. Duplicate IDs, malformed types, embedded topology, non-standalone
-identities and trailing input reject the transaction.
-
-Owner creation and same-lifecycle updates use the canonical revision/time
-ordering. Existing owner provenance must match. Divergence at the same
-revision and timestamp, and a live/deleted disagreement, require resolution
-before the receiver may acknowledge. Standalone tombstones can establish
-an already-deleted identity on first contact. Preference admission shares
-the canonical merge and conflict inbox. Owner and preference writes, their
-journal entries and the receipt commit together. Exact replay returns the
-stored receipt. The normal phone exchange still uses the full snapshot path.
+The receiver validates identities, immutable ownership, capability type,
+Inbox references and placement structure. A temporary table rejects
+duplicate owners and preferences lacking evidence in the same body.
+It validates the complete hierarchy and presentation graph after staging
+placement changes. A failure rolls back the owner, dependencies, preferences,
+local journal and receipt. Exact replay returns the committed receipt.
 
 ### Authenticated Workspace checkpoint rounds
 
-The explicit Workspace round uses mode bits 4, capability bit 32 and
-coverage 4 in the epoch transcript. Both endpoints require the same mode,
+The explicit Workspace round uses mode bits 4, capability bit 64 and
+coverage 5 in the epoch transcript. Both endpoints require the same mode,
 capability and installed owner journal before registration. A preference-only
 checkpoint cannot claim an owner direction. Transitions between an existing
 owner direction and a preference direction require separate reconciliation.
@@ -594,10 +589,10 @@ a prior decision across opposite states only when the winner is newer and
 the resulting and losing branch fingerprints match. These hashes identify
 content. Peer authentication remains a transport responsibility.
 
-Coverage 4 requires an explicit boolean ownerOnly for each owner. Even
-retired dependencies count. The receiver also checks its own database.
-A linked lifecycle disagreement stops the scoped transfer without a receipt
-and requires a full exchange. Older scoped peers must upgrade and rebaseline
-after settling outstanding transfers. Production phones still use full
-delivery. Capturing and transporting dependent changes at a shared cut is
-required before activating scoped delivery on phones.
+Coverage 5 applies lifecycle review to the supported branch only when
+the sender declares it complete and the receiver verifies its own scope.
+Additional references such as bindings, tags, missions, day tasks, other
+owned content and complex hierarchy relations require full exchange for
+a live/deleted disagreement. Earlier checkpoint protocols require a new
+baseline after any pending transfer is reconciled. Production phones
+continue to use full exchange.
