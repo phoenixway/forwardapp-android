@@ -33,13 +33,7 @@ class WorkspaceLifecycleChoices @Inject constructor(private val db: AppDatabase)
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table),
     ).use { it.moveToFirst() }
 
-    internal fun resolutions(): Map<String, String> {
-        if (!exists("workspace_resolutions")) return emptyMap()
-        return sql.query("""SELECT r.id, r.proof FROM workspace_resolutions r JOIN workspaces w ON w.id=r.id
-            WHERE w.version=r.revision AND w.isDeleted=r.deleted AND w.provenance='STANDALONE'""").use { rows ->
-            buildMap { while (rows.moveToNext()) put(rows.getString(0), rows.getString(1)) }
-        }
-    }
+    internal fun resolutions() = readWorkspaceResolutions(sql)
 
     internal fun remember(id: String, revision: Long, deleted: Boolean, proof: String) {
         check(sql.inTransaction())
@@ -47,7 +41,7 @@ class WorkspaceLifecycleChoices @Inject constructor(private val db: AppDatabase)
             id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
             revision INTEGER NOT NULL, deleted INTEGER NOT NULL, proof TEXT NOT NULL)""")
         sql.execSQL("INSERT OR REPLACE INTO workspace_resolutions VALUES (?,?,?,?)",
-            arrayOf(id, revision, if (deleted) 1 else 0, proof))
+            arrayOf<Any>(id, revision, if (deleted) 1 else 0, proof))
         if (exists("workspace_reviews")) sql.execSQL("DELETE FROM workspace_reviews WHERE id=?", arrayOf(id))
     }
 
@@ -64,7 +58,7 @@ class WorkspaceLifecycleChoices @Inject constructor(private val db: AppDatabase)
                     ((localDeleted=1 AND deleted!=?) OR (localDeleted=0 AND live!=?))""",
                     arrayOf(row.id, row.deleted, row.live))
                 sql.execSQL("INSERT OR IGNORE INTO workspace_reviews VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL)",
-                    arrayOf(row.id, row.live, row.deleted, row.name, row.deletedName, row.localDeleted,
+                    arrayOf<Any?>(row.id, row.live, row.deleted, row.name, row.deletedName, row.localDeleted,
                         row.records, row.links, row.placements, row.example, row.blocked))
             }
         }
@@ -90,7 +84,7 @@ class WorkspaceLifecycleChoices @Inject constructor(private val db: AppDatabase)
         val saved = db.withTransaction {
             if (row !in pending() || (delete && row.blocked)) return@withTransaction false
             sql.execSQL("UPDATE workspace_reviews SET choice=? WHERE id=? AND live=? AND deleted=?",
-                arrayOf(if (delete) 1 else 0, row.id, row.live, row.deleted))
+                arrayOf<Any>(if (delete) 1 else 0, row.id, row.live, row.deleted))
             true
         }
         changed()
@@ -100,5 +94,14 @@ class WorkspaceLifecycleChoices @Inject constructor(private val db: AppDatabase)
     internal companion object {
         private val changes = MutableStateFlow(0L)
         fun changed() = changes.update { it + 1 }
+    }
+}
+
+internal fun readWorkspaceResolutions(sql: androidx.sqlite.db.SupportSQLiteDatabase): Map<String, String> {
+    if (!sql.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspace_resolutions'")
+            .use { it.moveToFirst() }) return emptyMap()
+    return sql.query("""SELECT r.id, r.proof FROM workspace_resolutions r JOIN workspaces w ON w.id=r.id
+        WHERE w.version=r.revision AND w.isDeleted=r.deleted AND w.provenance='STANDALONE'""").use { rows ->
+        buildMap { while (rows.moveToNext()) put(rows.getString(0), rows.getString(1)) }
     }
 }

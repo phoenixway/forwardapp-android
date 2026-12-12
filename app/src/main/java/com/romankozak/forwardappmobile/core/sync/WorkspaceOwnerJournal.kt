@@ -49,6 +49,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         val ownerFilter = if (after == null) "" else
             " AND id IN (SELECT id FROM workspace_changes WHERE $range UNION $changedPrefs)"
         val ownerArgs = if (after == null) args else arrayOf<Any?>(after, history.head, after, history.head)
+        val resolutions = readWorkspaceResolutions(sql)
         val budget = RecordBudgetWriter(writer)
         val json = gson.newJsonWriter(budget)
         json.beginObject()
@@ -65,7 +66,9 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
                     rows.getLong(4), rows.getLong(5), null, rows.getInt(6) != 0, rows.getLong(7),
                     rows.getString(8), null)
                 budget.nextRecord()
-                ownerAdapter.write(json, owner.toWorkspaceSnapshot())
+                val snapshot = owner.toWorkspaceSnapshot().copy(lifecycleResolution = resolutions[id],
+                    ownerOnly = !sql.hasWorkspaceDependencies(id))
+                ownerAdapter.write(json, snapshot)
             }
         }
         budget.nextRecord()
@@ -88,7 +91,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
     }
 
     companion object {
-        const val COVERAGE = 3
+        const val COVERAGE = 4
         private val gson = Gson()
         private val ownerAdapter = gson.getAdapter(WorkspaceSnapshot::class.java)
         private val preferenceAdapter = gson.getAdapter(WorkspacePresentationPreferencesSnapshot::class.java)

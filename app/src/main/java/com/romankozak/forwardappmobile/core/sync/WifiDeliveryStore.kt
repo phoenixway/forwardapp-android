@@ -275,17 +275,24 @@ internal class WifiDeliveryStore(
         apply: suspend (File) -> Unit,
     ): WifiDeliveryReceipt {
         require(digest == manifest.sha256) { "Received body digest mismatch" }
-        return db.withTransaction {
-            when (val admission = readReceiver(manifest.direction).admit(manifest)) {
-                is WifiDeliveryAdmission.Apply -> {
-                    apply(verified)
-                    saveManifest(manifest, Role.RECEIVE)
-                    requireNotNull(admission.next.lastReceipt)
+        val receipt = try {
+            db.withTransaction {
+                when (val admission = readReceiver(manifest.direction).admit(manifest)) {
+                    is WifiDeliveryAdmission.Apply -> {
+                        apply(verified)
+                        saveManifest(manifest, Role.RECEIVE)
+                        requireNotNull(admission.next.lastReceipt)
+                    }
+                    is WifiDeliveryAdmission.Replay -> admission.receipt
+                    is WifiDeliveryAdmission.Reject -> throw IllegalArgumentException("Rejected transfer: ${admission.reason}")
                 }
-                is WifiDeliveryAdmission.Replay -> admission.receipt
-                is WifiDeliveryAdmission.Reject -> throw IllegalArgumentException("Rejected transfer: ${admission.reason}")
             }
+        } catch (review: WorkspaceReviewRequired) {
+            WorkspaceLifecycleChoices(db).queue(review.conflicts)
+            throw review
         }
+        if (manifest.direction.coverageVersion == WorkspaceOwnerJournal.COVERAGE) WorkspaceLifecycleChoices.changed()
+        return receipt
     }
 
     suspend fun acknowledge(receipt: WifiDeliveryReceipt): Boolean = db.withTransaction {

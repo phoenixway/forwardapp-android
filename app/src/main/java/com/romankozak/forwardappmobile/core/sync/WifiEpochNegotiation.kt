@@ -182,7 +182,7 @@ internal class WifiEpochNegotiation(
     private fun agree(sender: WifiEpochState, receiver: WifiEpochState, reset: String?, mode: Mode): WifiDeliveryDirection {
         val coverage = if (mode == Mode.OWNER_CHECKPOINT) WorkspaceOwnerJournal.COVERAGE else PREFERENCE_COVERAGE
         for (active in listOfNotNull(sender.active, receiver.active)) {
-            require((active.coverageVersion == WorkspaceOwnerJournal.COVERAGE) == (mode == Mode.OWNER_CHECKPOINT)) {
+            require((active.coverageVersion >= 3) == (mode == Mode.OWNER_CHECKPOINT)) {
                 "Active direction has incompatible Workspace coverage"
             }
         }
@@ -262,7 +262,7 @@ internal class WifiEpochNegotiation(
     private companion object {
         const val MAGIC = 0x4641574e // FAWN
         const val PREFERENCE_DELIVERY = 8 // Manual conflict resolution and a fresh baseline for old cursors.
-        const val OWNER_DELIVERY = 16
+        const val OWNER_DELIVERY = 32
         const val MODE_MASK = 6
     }
 }

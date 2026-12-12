@@ -16,7 +16,6 @@ internal class WorkspaceLifecycleBranch(bundle: SnapshotBundle, val owner: Works
     val blocked = bundle.hierarchyPlacements.orEmpty().any {
         !it.isDeleted && it.parentPlacementId in placements && it.id !in placements
     } || bundle.bigPicturePresentation?.containers.orEmpty().any { !it.isDeleted && it.anchorPlacementId in placements }
-    private val preference = bundle.workspacePresentationPreferences.orEmpty().singleOrNull { it.workspaceId == id }
     private val workspaceBindings = bundle.workspaceBindings.orEmpty()
         .filter { it.workspaceId == id }.map { it.copy(syncedAt = null) }.sortedBy { it.id }
     private val workspaceCapabilityInstances = bundle.workspaceCapabilityInstances.orEmpty()
@@ -66,7 +65,6 @@ internal class WorkspaceLifecycleBranch(bundle: SnapshotBundle, val owner: Works
             digest.update(0.toByte())
         }
         add(owner.copy(syncedAt = null, lifecycleResolution = null))
-        add(preference)
         add(blocked)
         add(workspaceBindings.size)
         workspaceBindings.forEach(::add)

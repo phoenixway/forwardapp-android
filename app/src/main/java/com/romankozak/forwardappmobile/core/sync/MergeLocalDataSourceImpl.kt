@@ -232,7 +232,6 @@ class MergeLocalDataSourceImpl
         private suspend fun workspaceDependencies(): SnapshotBundle {
             val problems = canonicalWorkspaceProblemSyncStore.loadAll()
             return workspaceHierarchySnapshot(db).copy(
-                workspacePresentationPreferences = db.workspacePresentationPreferencesDao().getAll().map { it.toTransportSnapshot() },
                 workspaceBindings = db.orientationDao().getAllWorkspaceBindings(),
                 workspaceCapabilityInstances = db.orientationDao().getAllWorkspaceCapabilities(),
                 workspaceTagRefs = canonicalWorkspaceTagTransportStore.loadAll(),

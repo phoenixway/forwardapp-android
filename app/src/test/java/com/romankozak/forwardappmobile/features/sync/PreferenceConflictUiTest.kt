@@ -9,6 +9,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceConflict
+import com.romankozak.forwardappmobile.core.sync.WorkspaceLifecycleConflict
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -21,6 +22,27 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class, qualifiers = "uk-w360dp-h800dp")
 class PreferenceConflictUiTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun workspaceDeletionRequiresExplicitChoiceAndAllowsPostponing() {
+        val conflict = WorkspaceLifecycleConflict("w", "live", "deleted", "Лікування", "Курс",
+            false, 1, 0, 1, "Запис", false)
+        val choices = mutableListOf<Boolean>()
+        ui.setContent {
+            MaterialTheme { DeviceSyncWorkspaceConflict(conflict) { _, delete -> choices.add(delete) } }
+        }
+        val open = "Конфлікт робочого простору · Лікування"
+        val apply = "Застосувати вибране"
+        ui.onNodeWithText(open).performClick()
+        ui.onNodeWithText(apply).assertIsNotEnabled()
+        ui.onNodeWithText("Видалити простір, його записи й зв’язки на обох пристроях").performScrollTo().performClick()
+        ui.onNodeWithText("Вирішити пізніше").performClick()
+        ui.runOnIdle { assertTrue(choices.isEmpty()) }
+        ui.onNodeWithText(open).performClick()
+        ui.onNodeWithText(apply).assertIsNotEnabled()
+        ui.onNodeWithText("Залишити активний простір і його вміст").performScrollTo().performClick()
+        ui.onNodeWithText(apply).performClick()
+        ui.runOnIdle { assertEquals(listOf(false), choices) }
+    }
 
     @Test fun pendingConflictOffersReviewFromHome() {
         val pending = mutableStateOf<Boolean?>(null)

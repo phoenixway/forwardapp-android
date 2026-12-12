@@ -22,11 +22,13 @@ internal suspend fun AppDatabase.mergeWithWorkspaceReview(
     dependencies: suspend () -> SnapshotBundle,
     apply: suspend (SnapshotBundle) -> Unit,
 ) {
+    val nested = openHelper.writableDatabase.inTransaction()
     val choices = WorkspaceLifecycleChoices(this)
     val accepted = mutableMapOf<String, String>()
     try {
         withTransaction {
-            val local = workspaceDao().getAll().associateBy { it.id }
+            val ids = incoming.workspaces.orEmpty().filter { it.provenance == "STANDALONE" }.map { it.id }
+            val local = ids.chunked(900).flatMap { workspaceDao().getByIds(it) }.associateBy { it.id }
             val proofs = choices.resolutions()
             val decisions = choices.pending()
             val pending = mutableListOf<WorkspaceLifecycleConflict>()
@@ -39,7 +41,11 @@ internal suspend fun AppDatabase.mergeWithWorkspaceReview(
                 val remote = raw.withoutEmbeddedWorkspaceTopology()
                 val here = local[remote.id]
                 if (here == null || here.isDeleted == remote.isDeleted) {
-                    remote.lifecycleResolution?.takeIf { proofPattern.matches(it) }?.let { accepted[remote.id] = it }
+                    remote.lifecycleResolution?.takeIf { proofPattern.matches(it) }?.let {
+                        if (it.substringAfterLast(':') == WorkspaceLifecycleBranch(incoming, remote).fingerprint) {
+                            accepted[remote.id] = it
+                        }
+                    }
                     continue
                 }
                 require(here.provenance == "STANDALONE" && here.sourceContextId == null)
@@ -85,8 +91,8 @@ internal suspend fun AppDatabase.mergeWithWorkspaceReview(
         }
     } catch (review: WorkspaceReviewRequired) {
         // Publish only the review rows after rollback, never partial domain changes.
-        choices.queue(review.conflicts)
+        if (!nested) choices.queue(review.conflicts)
         throw review
     }
-    if (accepted.isNotEmpty()) WorkspaceLifecycleChoices.changed()
+    if (!nested && accepted.isNotEmpty()) WorkspaceLifecycleChoices.changed()
 }

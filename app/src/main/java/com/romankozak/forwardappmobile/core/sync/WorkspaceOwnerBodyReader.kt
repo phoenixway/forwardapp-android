@@ -29,10 +29,10 @@ private class RowReader(private val source: Reader) : Reader() {
     override fun close() = source.close()
 }
 
-private val strings = setOf("id", "nameOverride", "descriptionOverride", "roleCode", "provenance",
+private val strings = setOf("lifecycleResolution", "id", "nameOverride", "descriptionOverride", "roleCode", "provenance",
     "sourceContextId", "parentWorkspaceId", "workspaceId", "defaultViewModeName")
 private val numbers = setOf("createdAt", "updatedAt", "version", "workspaceOrder", "syncedAt")
-private val ownerFields = setOf("id", "nameOverride", "descriptionOverride", "roleCode", "createdAt", "updatedAt",
+private val ownerFields = setOf("lifecycleResolution", "ownerOnly", "id", "nameOverride", "descriptionOverride", "roleCode", "createdAt", "updatedAt",
     "version", "provenance", "isDeleted", "workspaceOrder", "sourceContextId", "parentWorkspaceId", "syncedAt")
 private val preferenceFields = WorkspacePreferenceJournal.fields.toSet()
 
@@ -60,7 +60,7 @@ private inline fun <reified T> Map<String, Any?>.required(name: String): T =
 
 internal suspend fun readWorkspaceOwnerBody(
     file: File,
-    acceptOwner: suspend (WorkspaceEntity) -> Unit,
+    acceptOwner: suspend (WorkspaceEntity, Boolean, String?) -> Unit,
     acceptPreference: suspend (WorkspacePresentationPreferencesSnapshot) -> Unit,
 ) {
     RowReader(InputStreamReader(file.inputStream(), Charsets.UTF_8.newDecoder())).use { source ->
@@ -77,7 +77,8 @@ internal suspend fun readWorkspaceOwnerBody(
             require(row["parentWorkspaceId"] == null && row.required<Long>("workspaceOrder") == 0L && row["syncedAt"] == null)
             acceptOwner(WorkspaceEntity(id, row["nameOverride"] as String?, row["descriptionOverride"] as String?,
                 row["roleCode"] as String?, row.required("createdAt"), row.required("updatedAt"), null,
-                row.required("isDeleted"), row.required("version"), "STANDALONE", null))
+                row.required("isDeleted"), row.required("version"), "STANDALONE", null),
+                row.required("ownerOnly"), row["lifecycleResolution"] as String?)
         }
         json.endArray()
         require(json.nextName() == "workspacePresentationPreferences")

@@ -7,6 +7,10 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceCapabilityInstanceEntity
 import com.romankozak.forwardappmobile.data.orientation.SemanticDeletionRoomFixture
 import com.romankozak.forwardappmobile.data.orientation.storeCanonicalPayload
+import com.romankozak.forwardappmobile.data.hierarchy.container.H1StructuralParent
+import com.romankozak.forwardappmobile.shared.core.domain.hierarchy.HierarchyTargetRef
+import com.romankozak.forwardappmobile.shared.core.domain.hierarchy.HierarchyTargetType
+import com.romankozak.forwardappmobile.shared.core.domain.hierarchy.PlacementId
 import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceInboxSyncStore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -47,10 +51,14 @@ class WorkspaceLifecycleReviewRoomTest {
         if (!deleted) inbox.mergeIncoming(listOf(WorkspaceInboxRecordSnapshot(
             "new", "workspace", "inbox", "Only on B", 1, 2, 2, 1, false,
         )))
+        if (!deleted) h1.addAppearance(HierarchyTargetRef(HierarchyTargetType.WORKSPACE, "workspace"),
+            H1StructuralParent.Root, now = 20, id = PlacementId("appearance"))
     }
 
     @Test fun keepPublishesLiveBranchAndRestoresIncomingInbox() = runBlocking { exercise(false, true) }
     @Test fun deleteIncludesOfflineContentAndReplaysWithoutResurrection() = runBlocking { exercise(true, false) }
+    @Test fun keepLocalAgainstRemoteDeletion() = runBlocking { exercise(false, false) }
+    @Test fun confirmLocalDeletionAgainstIncomingEdits() = runBlocking { exercise(true, true) }
 
     private suspend fun exercise(delete: Boolean, localDeleted: Boolean) {
         SemanticDeletionRoomFixture().use { local ->
@@ -62,6 +70,7 @@ class WorkspaceLifecycleReviewRoomTest {
                 assertTrue(runCatching { local.receive(other) }.exceptionOrNull() is WorkspaceReviewRequired)
                 val review = local.choices.pending().single()
                 assertEquals(1, review.records)
+                assertEquals(1, review.placements)
                 assertEquals("Only on B", review.example)
                 assertEquals(before.workspaces, local.export().workspaces)
                 assertTrue(local.choices.choose(review, delete))
@@ -74,6 +83,7 @@ class WorkspaceLifecycleReviewRoomTest {
                 assertTrue(resolved.workspaces!!.single().version > 4)
                 assertNotNull(resolved.workspaces!!.single().lifecycleResolution)
                 assertEquals(delete, resolved.workspaceInboxRecords!!.single().isDeleted)
+                assertEquals(delete, resolved.hierarchyPlacements!!.single().isDeleted)
                 assertTrue(local.choices.pending().isEmpty())
                 remote.receive(resolved)
                 assertEquals(resolved.workspaces, remote.export().workspaces)
@@ -84,6 +94,7 @@ class WorkspaceLifecycleReviewRoomTest {
                     third.receive(remote.export())
                     assertEquals(resolved.workspaces, third.export().workspaces)
                     assertEquals(resolved.workspaceInboxRecords, third.export().workspaceInboxRecords)
+                    assertEquals(resolved.hierarchyPlacements, third.export().hierarchyPlacements)
                 }
             }
         }
