@@ -7,23 +7,20 @@ import com.romankozak.forwardappmobile.core.data.models.entities.orientation.Wor
 internal suspend fun AppDatabase.mergeWorkspacePresentationPreferences(
     incoming: List<com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot>?,
 ) {
-    if (incoming == null) return
-
-    val workspaceIds =
-        workspaceDao()
-            .getAll()
-            .asSequence()
-            .mapTo(hashSetOf()) { it.id }
-
-    require(incoming.map { it.workspaceId }.distinct().size == incoming.size) {
+    if (incoming.isNullOrEmpty()) return
+    val ids = incoming.map { it.workspaceId }
+    require(ids.distinct().size == ids.size) {
         "Workspace presentation preferences payload contains duplicate Workspace ids"
+    }
+    // Validate the complete owner set before applying any preference.
+    for (batch in ids.chunked(900)) {
+        val present = workspaceDao().existingIds(batch).toHashSet()
+        require(present.size == batch.size) {
+            "Workspace presentation preferences target missing Workspace ${batch.first { it !in present }}"
+        }
     }
 
     incoming.forEach { candidate ->
-        require(candidate.workspaceId in workspaceIds) {
-            "Workspace presentation preferences target missing Workspace ${candidate.workspaceId}"
-        }
-
         val local =
             workspacePresentationPreferencesDao()
                 .getRaw(candidate.workspaceId)

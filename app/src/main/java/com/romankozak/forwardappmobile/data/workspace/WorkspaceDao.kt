@@ -19,6 +19,9 @@ interface WorkspaceDao {
     @Query("SELECT * FROM workspaces WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<String>): List<WorkspaceEntity>
 
+    @Query("SELECT id FROM workspaces WHERE id IN (:ids)")
+    suspend fun existingIds(ids: List<String>): List<String>
+
     @Query("SELECT * FROM workspaces WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): WorkspaceEntity?
 

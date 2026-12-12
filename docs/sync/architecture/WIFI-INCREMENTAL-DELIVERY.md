@@ -452,3 +452,51 @@ Ukrainian conflict dialog at a 360 dp width. They verify postponement,
 reopening with no preselected variant, and submission of the chosen complete
 row. Physical device acceptance requires an APK containing manual resolution.
 [JUnit reports, including per-round readings](https://github.com/phoenixway/forwardapp-android/actions/runs/48965010196)
+
+## Planned coverage for standalone Workspace owners and preferences
+
+Room 210 tracks preference images. A direction with preference coverage v1
+can be idle while a Workspace was created, renamed or deleted. Introducing
+owners requires a new coverage version and a fresh mergeable baseline for
+each direction after reconciling pending delivery under the previous epoch.
+
+* **Authority.** The Workspace row owns identity, provenance, properties
+  and the versioned lifecycle flag. Preference rows are keyed by Workspace
+  ID. Both are SEMANTIC_NOT_HIERARCHY. Canonical V2 H1 owns placement.
+  Use the current topology-neutral Workspace projection and exclude the
+  local acknowledgement timestamp when detecting replicated changes.
+  Context-backed and reserved system identities require their existing
+  lifecycle and bootstrap contracts.
+* **First contact.** Freeze owners (including retained tombstones) and
+  preferences at one transaction boundary. Validate provenance and IDs,
+  apply owner winners before preferences and commit the complete operation
+  with its receipt. Omitted preferences preserve local values. An orphan
+  rejects the transaction. Both directions merge their initial snapshots.
+* **Later changes.** Capture owner-only edits, accepted remote winners and
+  preference changes at a common committed cut. Emit the effective owner
+  evidence needed by each changed preference. Relay through B from its own
+  committed state. A replay or a local ACK alone creates no journal entry.
+* **Deletion.** A retained higher-revision owner tombstone survives journal
+  pruning and travels in the next baseline to an offline C. The preference
+  can remain stored and is hidden by the live-owner query. A physical
+  cascade with no durable ownership evidence cannot authorize a remote
+  delete. Hold the cursor for that scope.
+* **Closure.** Standalone creation can also create a primary H1 occurrence.
+  The deletion command retires appearances, bindings, capabilities, tags,
+  direction links and owned content. Capture the actual changed records
+  atomically and include their versioned lifecycle evidence. Running the
+  local delete command on the receiver could remove receiver-only edits.
+  Keep these operations on full delivery while their closure is uncovered.
+* **Divergence.** The current full owner merger ranks version, then time.
+  Concurrent rename and delete at one version can therefore pick a live
+  row by clock order or leave peers split on an exact tie. Gate activation
+  on durable user resolution for divergent owner lifecycle states in both
+  merge paths. Retain both candidates, including their dependency changes,
+  until resolution. Record a new revision and relay the chosen outcome.
+  The preference conflict inbox currently stores preference candidates only.
+
+The Room contract test exercises the current owner and preference ingress
+with three databases, an empty receiver, a retained newer owner tombstone,
+a stale replay and A closed before the last delivery. The test supplies
+owner rows directly. Command-level lifecycle capture, cross-family closure
+and on-wire negotiation of the expanded scope require separate coverage.
