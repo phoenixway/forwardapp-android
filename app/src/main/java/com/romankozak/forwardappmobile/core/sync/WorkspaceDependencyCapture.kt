@@ -5,14 +5,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 /** Only installed for the explicit checkpoint route. Earlier epochs must rebaseline. */
 internal fun SupportSQLiteDatabase.installWorkspaceDependencyCapture() {
     check(inTransaction())
-    if (!hasCaptureTable("workspace_changes") || hasCaptureTable("workspace_dependency_changes")) return
-    execSQL("""CREATE TABLE workspace_dependency_changes(
+    if (!hasCaptureTable("workspace_changes") || hasCaptureTable("workspace_subject_changes")) return
+    val upgrading = hasCaptureTable("workspace_dependency_changes")
+    execSQL("""CREATE TABLE IF NOT EXISTS workspace_dependency_changes(
         sequence INTEGER PRIMARY KEY, workspaceId TEXT NOT NULL)""")
-    execSQL("""CREATE TRIGGER prune_workspace_dependency_capture AFTER UPDATE OF floor ON capture_generation
+    execSQL("""CREATE TRIGGER IF NOT EXISTS prune_workspace_dependency_capture AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM workspace_dependency_changes WHERE sequence <= NEW.floor;
         END""")
     for (family in WorkspaceDependencyFamily.entries) {
+        if (family == WorkspaceDependencyFamily.SUBJECTS) continue
+        if (upgrading && family in setOf(WorkspaceDependencyFamily.CAPABILITIES, WorkspaceDependencyFamily.INBOX,
+                WorkspaceDependencyFamily.PLACEMENTS)) continue
         val changed = family.fields.joinToString(" OR ") { "NEW.$it IS NOT OLD.$it" }
         val key = family.ownerColumn
         val placement = family == WorkspaceDependencyFamily.PLACEMENTS
@@ -24,7 +28,7 @@ internal fun SupportSQLiteDatabase.installWorkspaceDependencyCapture() {
                 else -> " AND $row.targetType='WORKSPACE'"
             }
             val guard = if (operation == "UPDATE") " AND ($changed)" else ""
-            val identity = "OLD.id IS NOT NEW.id OR OLD.$key IS NOT NEW.$key" +
+            val identity = "OLD.${family.key} IS NOT NEW.${family.key} OR OLD.$key IS NOT NEW.$key" +
                 if (placement) " OR OLD.targetType IS NOT NEW.targetType" else ""
             val removal = when (operation) {
                 "DELETE" -> ", lastRemoval=head+1"
@@ -42,6 +46,7 @@ internal fun SupportSQLiteDatabase.installWorkspaceDependencyCapture() {
                 END""")
         }
     }
+    installWorkspaceSubjectCapture()
 }
 
 internal fun SupportSQLiteDatabase.hasCaptureTable(name: String) =

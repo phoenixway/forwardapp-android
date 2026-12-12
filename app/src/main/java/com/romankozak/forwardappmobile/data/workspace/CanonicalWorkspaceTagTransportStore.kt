@@ -20,15 +20,18 @@ class CanonicalWorkspaceTagTransportStore
             database.workspaceTagRefDao().getChangedSince(timestamp)
 
         suspend fun mergeIncoming(incoming: List<WorkspaceTagRefEntity>?) {
-            if (incoming == null) return
+            if (incoming.isNullOrEmpty()) return
             database.withTransaction {
                 val keys = incoming.map { it.workspaceId to it.normalizedTag }
                 require(keys.size == keys.distinct().size) {
                     "Canonical Workspace tag payload contains duplicate logical membership rows"
                 }
 
-                val workspaces = database.workspaceDao().getAll().associateBy { it.id }
-                val local = database.workspaceTagRefDao().getAll().associateBy { it.workspaceId to it.normalizedTag }
+                val ids = incoming.map { it.workspaceId }.distinct()
+                val workspaces = ids.chunked(900).flatMap { database.workspaceDao().getByIds(it) }.associateBy { it.id }
+                val tags = database.workspaceTagRefDao()
+                val localRows = if (ids.size == 1) tags.getAllForWorkspace(ids.single()) else tags.getAll()
+                val local = localRows.associateBy { it.workspaceId to it.normalizedTag }
                 val admitted = incoming.map { candidate ->
                     require(candidate.workspaceId.isNotBlank()) { "Workspace tag owner must not be blank" }
                     require(
@@ -49,7 +52,10 @@ class CanonicalWorkspaceTagTransportStore
                         "Workspace tag references missing Workspace: ${candidate.workspaceId}"
                     }
                     val current = local[candidate.workspaceId to candidate.normalizedTag]
-                    if (workspace.isDeleted && (!candidate.isDeleted || current?.isDeleted == false)) {
+                    val staleDeletion = current != null && !current.isDeleted &&
+                        (candidate.version < current.version ||
+                            (candidate.version == current.version && candidate.updatedAt < current.updatedAt))
+                    if (workspace.isDeleted && (!candidate.isDeleted || staleDeletion)) {
                         // Older backups and Workspace deletion paths could leave a live tag
                         // on a deleted owner. Preserve its identity as a winning tombstone.
                         val latestVersion = maxOf(candidate.version, current?.version ?: 0L)

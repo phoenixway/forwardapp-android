@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.core.sync
 
 import com.romankozak.forwardappmobile.database.AppDatabase
 import java.io.File
+import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceTagTransportStore
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import com.romankozak.forwardappmobile.data.hierarchy.CanonicalHierarchyPlacementSyncStore
 import com.romankozak.forwardappmobile.data.hierarchy.container.BigPicturePresentationRepository
@@ -22,7 +23,9 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File) {
     // The connection-local table bounds JVM memory and enforces evidence within this exact body.
     sql.execSQL("CREATE TEMP TABLE incoming_workspace_owners(id TEXT PRIMARY KEY NOT NULL, used INTEGER NOT NULL DEFAULT 0)")
     var validateHierarchy = false
+    val links = WorkspaceLinkCheckpoint(this)
     try {
+        links.begin()
         readWorkspaceOwnerBody(file, acceptOwner = { candidate, complete, proof, rows ->
             rows.validateWorkspaceDependencies(candidate)
             require(complete || proof == null)
@@ -42,14 +45,15 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File) {
                     require(current.copy(syncedAt = null) == candidate) { "Divergent Workspace revision" }
                 }
             }
+            mergeWorkspaceSubjects(rows)
             val snapshot = candidate.toWorkspaceSnapshot().copy(lifecycleResolution = proof)
             val incoming = rows.copy(workspaces = listOf(snapshot))
             if ((current != null && current.isDeleted != candidate.isDeleted) || proof != null) {
                 mergeWithWorkspaceReview(incoming, { sql.workspaceDependencyRows(candidate.id).snapshot(candidate.id) }) {
-                    applyWorkspaceBranch(current, it)
+                    applyWorkspaceBranch(current, it, links)
                 }
             } else {
-                applyWorkspaceBranch(current, incoming)
+                applyWorkspaceBranch(current, incoming, links)
             }
         }, acceptPreference = { preference ->
             sql.compileStatement("UPDATE temp.incoming_workspace_owners SET used=1 WHERE id=? AND used=0").use { statement ->
@@ -58,11 +62,13 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File) {
             }
             mergeWorkspacePresentationPreferences(listOf(preference))
         })
+        links.finish()
         if (validateHierarchy) {
             CanonicalHierarchyPlacementSyncStore(this).requireCurrentHierarchyValid()
             BigPicturePresentationRepository(this).requireCurrentUnifiedStructuralGraphValid()
         }
     } finally {
+        links.close()
         sql.execSQL("DROP TABLE temp.incoming_workspace_owners")
     }
 }
@@ -83,18 +89,28 @@ internal fun SnapshotBundle.validateWorkspaceDependencies(owner: WorkspaceEntity
             "Missing INBOX capability in Workspace branch"
         }
     }
+    require(workspaceBindings.orEmpty().all { it.workspaceId == owner.id && (!owner.isDeleted || it.isDeleted) })
+    require(workspaceTagRefs.orEmpty().all { it.workspaceId == owner.id && (!owner.isDeleted || it.isDeleted) })
+    for (link in workspaceDirectionEntries.orEmpty()) {
+        require(link.workspaceId == owner.id && (!owner.isDeleted || link.isDeleted))
+        require(capabilities[link.capabilityInstanceId]?.capabilityType == WorkspaceCapabilityType.DIRECTION.name)
+    }
     for (placement in hierarchyPlacements.orEmpty()) {
         require(placement.targetId == owner.id && (!owner.isDeleted || placement.isDeleted))
     }
 }
 
-private suspend fun AppDatabase.applyWorkspaceBranch(current: WorkspaceEntity?, plan: SnapshotBundle) {
+private suspend fun AppDatabase.applyWorkspaceBranch(
+    current: WorkspaceEntity?, plan: SnapshotBundle, links: WorkspaceLinkCheckpoint,
+) {
     val owner = requireNotNull(plan.workspaces).single().toWorkspaceEntity()
     plan.validateWorkspaceDependencies(owner)
     if (current == null || owner.version > current.version ||
         (owner.version == current.version && owner.updatedAt > current.updatedAt)) {
         workspaceDao().upsert(listOf(owner))
     }
+    CanonicalWorkspaceTagTransportStore(this).mergeIncoming(plan.workspaceTagRefs)
+    links.stage(plan)
     val incoming = plan.workspaceCapabilityInstances.orEmpty()
     if (incoming.isNotEmpty()) {
         val existing = incoming.map { it.id }.chunked(900).flatMap { orientationDao().getWorkspaceCapabilitiesByIds(it) }
@@ -115,8 +131,8 @@ private suspend fun AppDatabase.applyWorkspaceBranch(current: WorkspaceEntity?, 
             .mergeIncoming(plan.workspaceInboxRecords)
     }
     plan.hierarchyPlacements?.takeIf { it.isNotEmpty() }?.let {
-        openHelper.writableDatabase.requireIndependentWorkspaceRoots(owner.id)
-        CanonicalHierarchyPlacementSyncStore(this).stageWorkspaceRoots(it)
+        openHelper.writableDatabase.requireIndependentWorkspacePlacements(owner.id)
+        CanonicalHierarchyPlacementSyncStore(this).stageWorkspacePlacements(it)
     }
 }
 
@@ -127,11 +143,9 @@ internal fun SupportSQLiteDatabase.hasExternalWorkspaceDependencies(id: String):
             p.parentPlacementId IS NOT NULL OR p.placementKind!='PRIMARY'
             OR EXISTS(SELECT 1 FROM hierarchy_placements c WHERE c.parentPlacementId=p.id AND c.isDeleted=0)
             OR EXISTS(SELECT 1 FROM big_picture_containers b WHERE b.anchorPlacementId=p.id AND b.isDeleted=0))
-        UNION ALL SELECT 1 FROM workspace_bindings WHERE workspaceId=?1
-        UNION ALL SELECT 1 FROM workspace_tag_refs WHERE workspaceId=?1
         UNION ALL SELECT 1 FROM workspace_backlog_entries WHERE workspaceId=?1
         UNION ALL SELECT 1 FROM workspace_connections WHERE workspaceId=?1
         UNION ALL SELECT 1 FROM context_execution_logs WHERE workspaceId=?1
-        UNION ALL SELECT 1 FROM workspace_direction_entries WHERE workspaceId=?1 OR targetWorkspaceId=?1
+        UNION ALL SELECT 1 FROM workspace_direction_entries WHERE targetWorkspaceId=?1
         UNION ALL SELECT 1 FROM workspace_problems WHERE workspaceId=?1
     )""", arrayOf(id)).use { rows -> rows.moveToFirst() && rows.getInt(0) != 0 } || hasPlanningOwnerReference(id)

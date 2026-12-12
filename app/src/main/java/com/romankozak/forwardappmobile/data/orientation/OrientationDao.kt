@@ -163,6 +163,9 @@ interface OrientationDao {
     @Query("SELECT * FROM workspace_bindings")
     suspend fun getAllWorkspaceBindings(): List<WorkspaceBindingEntity>
 
+    @Query("SELECT * FROM workspace_bindings WHERE id IN (:ids)")
+    suspend fun getWorkspaceBindingsByIds(ids: List<String>): List<WorkspaceBindingEntity>
+
     @Query("SELECT * FROM workspace_bindings ORDER BY workspaceId, bindingOrder")
     fun observeWorkspaceBindings(): Flow<List<WorkspaceBindingEntity>>
 

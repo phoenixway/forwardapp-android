@@ -86,16 +86,15 @@ class CanonicalHierarchyPlacementSyncStore(
     }
 
     /** Caller validates the final graph after all owners and before committing the receipt. */
-    internal suspend fun stageWorkspaceRoots(rows: List<HierarchyPlacementSnapshot>) {
+    internal suspend fun stageWorkspacePlacements(rows: List<HierarchyPlacementSnapshot>) {
         check(database.openHelper.writableDatabase.inTransaction())
         val winners = rows.mapNotNull { row ->
             val candidate = row.toHierarchyPlacementTransportStrict()
             require(candidate.target.type == HierarchyTargetType.WORKSPACE &&
-                candidate.placementKind == PlacementKind.PRIMARY && candidate.parentPlacementId == null)
+                candidate.placementKind == PlacementKind.PRIMARY)
             val local = dao.getById(row.id)?.toHierarchyPlacementStrict()
             if (local != null) {
                 requireStablePlacementIdentity(local, candidate)
-                require(local.parentPlacementId == null) { "Nested Workspace requires full hierarchy exchange" }
             }
             placementWinner(local, candidate)?.copy(syncedAt = null)?.toHierarchyPlacementEntity()
         }

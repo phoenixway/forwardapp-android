@@ -87,7 +87,7 @@ class CanonicalWorkspaceBindingRepository
                         version = 1L,
                     )
                 val final =
-                    (all.associateBy { it.id } + (target.id to target)).values.map { it.toContract() }
+                    (all.associateBy { it.id } + (target.id to target)).values.map { it.toBindingContract() }
                 require(validateWorkspaceBindings(final).isEmpty()) {
                     "Workspace bindings violate DOMAIN-CONTRACT v1"
                 }
@@ -115,7 +115,7 @@ class CanonicalWorkspaceBindingRepository
         }
     }
 
-private fun WorkspaceBindingEntity.toContract() =
+internal fun WorkspaceBindingEntity.toBindingContract() =
     WorkspaceBinding(
         id = id,
         createdAt = createdAt,

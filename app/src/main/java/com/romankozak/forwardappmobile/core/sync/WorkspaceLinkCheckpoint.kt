@@ -1,0 +1,75 @@
+package com.romankozak.forwardappmobile.core.sync
+
+import com.google.gson.Gson
+import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspaceDirectionEntrySnapshot
+import com.romankozak.forwardappmobile.data.orientation.mergeByFreshness
+import com.romankozak.forwardappmobile.data.orientation.requireLiveSemanticEndpoints
+import com.romankozak.forwardappmobile.data.orientation.toBindingContract
+import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceDirectionEntrySyncStore
+import com.romankozak.forwardappmobile.database.AppDatabase
+import com.romankozak.forwardappmobile.shared.core.domain.orientation.validateWorkspaceBindings
+
+/** A target Workspace may appear later in the packet. Keep deferred links in transaction-local SQLite. */
+internal class WorkspaceLinkCheckpoint(private val db: AppDatabase) {
+    private val sql = db.openHelper.writableDatabase
+    private val dao = db.orientationDao()
+    private val gson = Gson()
+    private var checkBindings = false
+
+    fun begin() {
+        check(sql.inTransaction())
+        sql.execSQL("CREATE TEMP TABLE incoming_directions(id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL)")
+    }
+
+    suspend fun stage(plan: SnapshotBundle) {
+        for (entry in plan.workspaceDirectionEntries.orEmpty()) {
+            sql.execSQL("INSERT INTO temp.incoming_directions VALUES (?,?)", arrayOf(entry.id, gson.toJson(entry)))
+        }
+        val incoming = plan.workspaceBindings.orEmpty()
+        if (incoming.isEmpty()) return
+        checkBindings = true
+        val existing = incoming.map { it.id }.chunked(900).flatMap { dao.getWorkspaceBindingsByIds(it) }
+        val byId = existing.associateBy { it.id }
+        for (binding in incoming) {
+            val local = byId[binding.id] ?: continue
+            require(local.workspaceId == binding.workspaceId && local.subjectId == binding.subjectId &&
+                local.bindingType == binding.bindingType && local.createdAt == binding.createdAt) {
+                "Workspace binding identity changed"
+            }
+            if (local.version == binding.version && local.updatedAt == binding.updatedAt) {
+                require(local.copy(syncedAt = null) == binding) { "Divergent Workspace binding revision" }
+            }
+        }
+        val winners = mergeByFreshness(existing, incoming, { it.id }, { it.version }, { it.updatedAt }, { it.isDeleted })
+        if (winners.isNotEmpty()) dao.upsertWorkspaceBindings(winners)
+    }
+
+    suspend fun finish() {
+        if (checkBindings) {
+            val bindings = dao.getAllWorkspaceBindings()
+            require(validateWorkspaceBindings(bindings.map { it.toBindingContract() }).isEmpty()) {
+                "Conflicting Workspace bindings"
+            }
+            requireLiveSemanticEndpoints(dao.getAllManagedSubjects(), emptyList(), emptyList(), bindings, emptyList())
+        }
+        val store = CanonicalWorkspaceDirectionEntrySyncStore(db, db.workspaceDirectionEntryDao(), db.workspaceDao(), dao)
+        sql.query("SELECT body FROM temp.incoming_directions ORDER BY rowid").use { rows ->
+            val batch = mutableListOf<WorkspaceDirectionEntrySnapshot>()
+            var chars = 0
+            while (rows.moveToNext()) {
+                val json = rows.getString(0)
+                if (batch.size >= 256 || chars + json.length > WORKSPACE_RECORD_CHARS) {
+                    store.mergeIncoming(batch)
+                    batch.clear()
+                    chars = 0
+                }
+                batch.add(gson.fromJson(json, WorkspaceDirectionEntrySnapshot::class.java))
+                chars += json.length
+            }
+            store.mergeIncoming(batch)
+        }
+    }
+
+    fun close() = sql.execSQL("DROP TABLE IF EXISTS temp.incoming_directions")
+}

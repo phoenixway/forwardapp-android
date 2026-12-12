@@ -4,6 +4,11 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.google.gson.JsonParser
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceBindingEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceDirectionEntryEntity
+import com.romankozak.forwardappmobile.data.hierarchy.container.H1TypedNode
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceInboxRecordEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceTagRefEntity
 import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementLifecycleCoordinator
@@ -108,7 +113,9 @@ class WorkspaceOwnerAdmissionRoomTest {
     @Test fun retiredSenderDependenciesRequireFullExchange() = runBlocking {
         start()
         a.workspaceDao().upsert(listOf(owner.copy(version = 3, isDeleted = true)))
-        a.workspaceTagRefDao().upsert(listOf(WorkspaceTagRefEntity("w", "offline", 1, 2, null, true, 2)))
+        a.workspaceDao().upsert(listOf(owner.copy(id = "source")))
+        a.orientationDao().upsertWorkspaceCapabilities(listOf(directionCapability.copy(workspaceId = "source")))
+        a.workspaceDirectionEntryDao().upsert(listOf(link.copy(workspaceId = "source", targetWorkspaceId = "w", isDeleted = true)))
         b.workspaceDao().upsert(listOf(owner))
         val manifest = ready()
         val error = runCatching { deliver(manifest) }.exceptionOrNull()
@@ -142,6 +149,13 @@ class WorkspaceOwnerAdmissionRoomTest {
     private val capability = WorkspaceCapabilityInstanceEntity(
         "inbox", "w", "INBOX", "default", 0, "ACTIVE", 1, "{}", 1, 2, null, false, 1,
     )
+    private val directionCapability = capability.copy(id = "direction", capabilityType = "DIRECTION")
+    private val link = WorkspaceDirectionEntryEntity(
+        "edge", "w", "direction", null, "z", "Target", 1, "CANONICAL_ONLY", 1, 1, null, false, 1,
+    )
+    private val tag = WorkspaceTagRefEntity("w", "offline", 1, 2, null, false, 1)
+    private val subject = ManagedSubjectEntity("s", "ORIENTATION", "Meaning", null, 1, 1, null, false, 1)
+    private val binding = WorkspaceBindingEntity("b", "w", "s", "EMBODIES", true, 0, 1, 1, null, false, 1)
     private val note = WorkspaceInboxRecordEntity("note", "w", "inbox", "Initial", 0, 1, 2, null, false, 1)
 
     private suspend fun seed() = a.withTransaction {
@@ -150,6 +164,70 @@ class WorkspaceOwnerAdmissionRoomTest {
         a.workspaceInboxRecordDao().upsert(listOf(note))
         H1StructuralMutationCoordinator(a).addAppearance(
             HierarchyTargetRef(HierarchyTargetType.WORKSPACE, owner.id), H1StructuralParent.Root, now = 10)
+    }
+
+    private suspend fun seedBinding(db: AppDatabase) {
+        db.orientationDao().upsertManagedSubjects(listOf(subject))
+        db.orientationDao().upsertOrientations(listOf(OrientationEntity("s", "INTENT", null, "UNSET")))
+        db.orientationDao().upsertWorkspaceBindings(listOf(binding))
+    }
+
+    @Test fun semanticEditAndBindingMoveTravelWithTagsWithoutOwnerEdits() = runBlocking {
+        start()
+        a.workspaceDao().upsert(listOf(owner, owner.copy(id = "a")))
+        seedBinding(a)
+        a.workspaceTagRefDao().upsert(listOf(tag))
+        assertTrue(sender.acknowledge(deliver(ready())))
+        assertEquals(subject, b.orientationDao().getManagedSubject("s"))
+        assertEquals("INTENT", b.orientationDao().getOrientation("s")?.kind)
+        assertEquals(binding, b.orientationDao().getAllWorkspaceBindings().single())
+        assertEquals(tag, b.workspaceTagRefDao().getAll().single())
+        val renamed = subject.copy(title = "Edited", version = 2)
+        a.orientationDao().upsertManagedSubjects(listOf(renamed))
+        val edit = ready()
+        assertNotNull(edit.fromExclusive)
+        assertTrue(sender.acknowledge(deliver(edit)))
+        assertEquals(renamed, b.orientationDao().getManagedSubject("s"))
+        a.orientationDao().upsertWorkspaceBindings(listOf(binding.copy(isDeleted = true, version = 2),
+            binding.copy(id = "first", workspaceId = "a")))
+        assertTrue(sender.acknowledge(deliver(ready())))
+        assertEquals("a", b.orientationDao().getLiveEmbodimentBindings().single().workspaceId)
+        a.workspaceTagRefDao().upsert(listOf(tag.copy(isDeleted = true, version = 2)))
+        assertTrue(sender.acknowledge(deliver(ready())))
+        assertTrue(b.workspaceTagRefDao().getAll().single().isDeleted)
+        assertEquals(WifiPreferencePreparation.NoChanges, sender.prepareWorkspaceOwners(direction, tmp.root))
+    }
+
+    @Test fun conflictingEmbodimentRollsBackTheWholePacket() = runBlocking {
+        start()
+        a.workspaceDao().upsert(listOf(owner))
+        seedBinding(a)
+        b.workspaceDao().upsert(listOf(owner.copy(id = "existing")))
+        b.orientationDao().upsertManagedSubjects(listOf(subject))
+        b.orientationDao().upsertOrientations(listOf(OrientationEntity("s", "INTENT", null, "UNSET")))
+        b.orientationDao().upsertWorkspaceBindings(listOf(binding.copy(id = "other", workspaceId = "existing")))
+        val cut = journal(b).window()
+        assertEquals("Conflicting Workspace bindings", runCatching { deliver(ready()) }.exceptionOrNull()?.message)
+        assertNull(b.workspaceDao().getById("w"))
+        assertEquals(cut, journal(b).window())
+        assertNull(target.receiver(direction).lastReceipt)
+    }
+
+    @Test fun nestedPlacementAndDirectionCanReferenceALaterOwner() = runBlocking {
+        start()
+        a.workspaceDao().upsert(listOf(owner, owner.copy(id = "z")))
+        val h1 = H1StructuralMutationCoordinator(a)
+        val parent = h1.addAppearance(HierarchyTargetRef(HierarchyTargetType.WORKSPACE, "z"), H1StructuralParent.Root)
+        val child = h1.addAppearance(HierarchyTargetRef(HierarchyTargetType.WORKSPACE, "w"),
+            H1StructuralParent.Node(H1TypedNode.Occurrence(parent.value)))
+        a.orientationDao().upsertWorkspaceCapabilities(listOf(directionCapability))
+        a.workspaceDirectionEntryDao().upsert(listOf(link))
+        assertTrue(sender.acknowledge(deliver(ready())))
+        assertEquals(parent.value, b.hierarchyPlacementDao().getById(child.value)?.parentPlacementId)
+        assertEquals(link, b.workspaceDirectionEntryDao().getById("edge"))
+        a.workspaceDirectionEntryDao().upsert(listOf(link.copy(labelOverride = "Renamed", version = 2)))
+        assertTrue(sender.acknowledge(deliver(ready())))
+        assertEquals("Renamed", b.workspaceDirectionEntryDao().getById("edge")?.labelOverride)
     }
 
     @Test fun invalidFinalHierarchyRollsBackAllDependencyWritesAndReceipt() = runBlocking {
@@ -215,6 +293,8 @@ class WorkspaceOwnerAdmissionRoomTest {
         val baseline = deliver(ready())
         assertTrue(sender.acknowledge(baseline))
         b.workspaceInboxRecordDao().upsert(listOf(note.copy(id = "offline", text = "Offline", recordOrder = 1)))
+        b.workspaceTagRefDao().upsert(listOf(tag))
+        seedBinding(b)
         val c = database()
         try {
             val third = store(c)
@@ -251,6 +331,9 @@ class WorkspaceOwnerAdmissionRoomTest {
                 assertEquals(delete, db.workspaceDao().getById("w")?.isDeleted)
                 assertEquals(delete, db.orientationDao().getAllWorkspaceCapabilities().single().isDeleted)
                 assertEquals(delete, db.hierarchyPlacementDao().getAll().single().isDeleted)
+                assertEquals(delete, db.workspaceTagRefDao().getAll().single().isDeleted)
+                assertEquals(delete, db.orientationDao().getAllWorkspaceBindings().single().isDeleted)
+                assertEquals(subject, db.orientationDao().getManagedSubject("s"))
                 assertEquals(delete, db.workspaceInboxRecordDao().getById("offline")?.isDeleted)
                 assertEquals(delete, db.workspaceInboxRecordDao().getById("note")?.isDeleted)
                 assertTrue(WorkspaceLifecycleChoices(db).pending().isEmpty())

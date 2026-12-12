@@ -26,7 +26,8 @@ private class RecordBudgetWriter(private val output: Writer) : Writer() {
 /** Sender-only body for the standalone owner and preference scope. */
 internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
     fun window(): WifiJournalWindow {
-        check(sql.hasCaptureTable("workspace_changes") && sql.hasCaptureTable("workspace_dependency_changes")) {
+        check(sql.hasCaptureTable("workspace_changes") && sql.hasCaptureTable("workspace_dependency_changes") &&
+            sql.hasCaptureTable("workspace_subject_changes")) {
             "Owner capture is missing"
         }
         return WorkspacePreferenceJournal(sql).window()
@@ -47,9 +48,12 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         }
         val changedPrefs = "SELECT workspaceId FROM preference_changes WHERE $range"
         val changedDependencies = "SELECT workspaceId FROM workspace_dependency_changes WHERE $range"
-        val ownerFilter = if (after == null) "" else
-            " AND id IN (SELECT id FROM workspace_changes WHERE $range UNION $changedPrefs UNION $changedDependencies)"
-        val ownerArgs = if (after == null) args else arrayOf<Any?>(after, history.head, after, history.head, after, history.head)
+        val changedSubjects = "SELECT subjectId FROM workspace_subject_changes WHERE $range"
+        val ownerFilter = if (after == null) "" else """
+            AND id IN (SELECT id FROM workspace_changes WHERE $range UNION $changedPrefs UNION $changedDependencies
+                UNION SELECT workspaceId FROM workspace_bindings WHERE subjectId IN ($changedSubjects)
+                UNION SELECT workspaceId FROM workspace_direction_entries WHERE orientationId IN ($changedSubjects))"""
+        val ownerArgs = if (after == null) args else Array<Any?>(10) { if (it % 2 == 0) after else history.head }
         val resolutions = readWorkspaceResolutions(sql)
         val budget = RecordBudgetWriter(writer)
         val json = gson.newJsonWriter(budget)
@@ -101,7 +105,7 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
     }
 
     companion object {
-        const val COVERAGE = 5
+        const val COVERAGE = 6
         private val gson = Gson()
         private val ownerAdapter = gson.getAdapter(WorkspaceSnapshot::class.java)
         private val preferenceAdapter = gson.getAdapter(WorkspacePresentationPreferencesSnapshot::class.java)
