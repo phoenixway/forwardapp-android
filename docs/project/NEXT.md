@@ -42,13 +42,13 @@ queue conflicting alternatives for user choice. App-prod compilation and all
 The conflict notice and chooser passed two Compose cases; the two-peer
 measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
 zero domain bytes; one edit carried one row (154 bytes in this fixture).
-Next, verify the notice, postponement and persisted selection on an updated
-Android device. The installed A1 experimental release checked via Shizuku
-was 61251641, which predates manual conflict resolution. Device heap and
-LAN latency measurements remain separate from the host JVM readings.
-Phone deployment still needs
-confirmed certificate provisioning, listener integration and complete change
-coverage.
+Physical acceptance of the conflict notice, postponement and persisted
+selection is deferred. A1 build 61251641 predates manual conflict resolution.
+Room 210 installs the bounded local preference journal. The next data slice
+needs Workspace owner closure and replayable lifecycle evidence before sparse
+preference delivery can be enabled. Phone delivery also needs confirmed
+certificate provisioning and listener integration. Device heap and LAN
+latency measurements remain pending.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)
 [Export census and prototype scope](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
 

@@ -39,9 +39,9 @@ class Migration205To206PlanningCompositionRoomTest {
         }).build()
         try {
             FrameworkSQLiteOpenHelperFactory().create(config).use { it.writableDatabase }
-            val room = Room.databaseBuilder(context, AppDatabase::class.java, name).allowMainThreadQueries().addMigrations(MIGRATION_205_206, MIGRATION_206_207, MIGRATION_207_208, MIGRATION_208_209).build()
+            val room = Room.databaseBuilder(context, AppDatabase::class.java, name).allowMainThreadQueries().addMigrations(MIGRATION_205_206, MIGRATION_206_207, MIGRATION_207_208, MIGRATION_208_209, MIGRATION_209_210).build()
             try {
-                assertEquals(209, room.openHelper.readableDatabase.version)
+                assertEquals(210, room.openHelper.readableDatabase.version)
                 runBlocking {
                     assertEquals("Preserved", room.orientationDao().getManagedSubject("subject")!!.title)
                     assertTrue(room.planningCommitmentRelationDao().getAll().isEmpty())

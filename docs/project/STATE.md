@@ -1,5 +1,12 @@
 # ForwardApp Project State
 
+## 2026-12-12 - Room captures Workspace preference changes locally
+
+Room 210 installs a bounded local journal for Workspace presentation
+preferences on creation and upgrade. JSON replacement rotates the journal
+generation in the Room transaction. Android peer exchange still sends full
+snapshots. [Capture contract](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md#production-local-capture-on-schema-210)
+
 ## 2026-12-12 - Manual resolution for tied Workspace preferences
 
 Room 209 stores divergent equal-revision preference candidates on the

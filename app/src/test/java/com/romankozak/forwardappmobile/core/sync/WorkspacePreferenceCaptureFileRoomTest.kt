@@ -2,16 +2,14 @@ package com.romankozak.forwardappmobile.core.sync
 
 import android.content.Context
 import androidx.room.Room
-import androidx.room.RoomDatabase
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.*
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
 import com.romankozak.forwardappmobile.data.database.HIERARCHY_ESTABLISHMENT_FRESH_DATABASE_CALLBACK
-import com.romankozak.forwardappmobile.data.database.MIGRATION_208_209
-import com.romankozak.forwardappmobile.data.database.MIGRATION_207_208
+import com.romankozak.forwardappmobile.data.database.ALL_MIGRATIONS
+import com.romankozak.forwardappmobile.data.database.WORKSPACE_PREFERENCE_CAPTURE_FRESH_DATABASE_CALLBACK
 import com.romankozak.forwardappmobile.data.hierarchy.CanonicalHierarchyMigrationFixtureHarness
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePresentationPreferencesRepository
 import com.romankozak.forwardappmobile.database.AppDatabase
@@ -57,14 +55,14 @@ class WorkspacePreferenceCaptureFileRoomTest {
         }
     }
 
-    @Test fun upgradeFrom207PreservesBaselineAndCapturesOnlySubsequentWrites() = runBlocking {
-        CanonicalHierarchyMigrationFixtureHarness(context).createFromExportedSchema(name, 207) { sql ->
+    @Test fun upgradeFrom209CapturesLocalAndRemoteWinnersOnceAcrossReopen() = runBlocking {
+        CanonicalHierarchyMigrationFixtureHarness(context).createFromExportedSchema(name, 209) { sql ->
             sql.execSQL("INSERT INTO workspaces(id, createdAt, updatedAt, isDeleted, version, provenance) VALUES ('original',1,1,0,1,'STANDALONE')")
             sql.execSQL("INSERT INTO workspace_presentation_preferences(workspaceId, createdAt, updatedAt, version, defaultViewModeName) VALUES ('original',2,2,1,'BEFORE')")
         }
         val generation = withOpenDatabase { db ->
             val journal = capture(db)
-            assertEquals(209, db.openHelper.readableDatabase.version)
+            assertEquals(210, db.openHelper.readableDatabase.version)
             db.openHelper.readableDatabase.query("SELECT count(*) FROM workspace_preference_conflicts").use {
                 assertTrue(it.moveToFirst())
                 assertEquals(0, it.getInt(0))
@@ -72,12 +70,22 @@ class WorkspacePreferenceCaptureFileRoomTest {
             assertEquals("BEFORE", db.workspacePresentationPreferencesDao().getAll().single().defaultViewModeName)
             assertTrue(journal.entries().isEmpty())
             repository(db).setDefaultViewMode(original.id, "AFTER", 20)
+            val local = db.workspacePresentationPreferencesDao().getAll().single().toTransportSnapshot()
+            val remote = local.copy(version = local.version + 1, updatedAt = 24, showCheckboxes = true)
+            db.withTransaction {
+                db.mergeWorkspacePresentationPreferences(listOf(remote))
+            }
+            db.withTransaction {
+                db.mergeWorkspacePresentationPreferences(listOf(remote))
+                db.mergeWorkspacePresentationPreferences(listOf(local))
+                db.workspacePresentationPreferencesDao().markSyncedIfVersionMatches(original.id, remote.version, 25)
+            }
             journal.generation()
         }
         withOpenDatabase { db ->
             assertEquals(generation, capture(db).generation())
-            assertEquals(db.workspacePresentationPreferencesDao().getAll().single().toTransportSnapshot(), capture(db).entries().single().image)
-            assertEquals(2L, capture(db).entries().single().image.version)
+            assertEquals(db.workspacePresentationPreferencesDao().getAll().single().toTransportSnapshot(), capture(db).entries().last().image)
+            assertEquals(listOf(2L, 3L), capture(db).entries().map { it.image.version })
         }
     }
 
@@ -122,24 +130,13 @@ class WorkspacePreferenceCaptureFileRoomTest {
         }
     }
 
-    private fun open(): AppDatabase {
-        // Install the prototype using the two distinct entry points available to a future rollout.
-        val fresh = object : RoomDatabase.Callback() {
-            override fun onCreate(db: SupportSQLiteDatabase) = install(db)
-        }
-        val upgrade = object : Migration(207, 208) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                MIGRATION_207_208.migrate(db)
-                install(db)
-            }
-        }
-        return Room.databaseBuilder(context, AppDatabase::class.java, name)
+    private fun open(): AppDatabase =
+        Room.databaseBuilder(context, AppDatabase::class.java, name)
             .addCallback(HIERARCHY_ESTABLISHMENT_FRESH_DATABASE_CALLBACK)
-            .addCallback(fresh).addMigrations(upgrade, MIGRATION_208_209).allowMainThreadQueries().build()
-    }
-
-    private fun install(sql: SupportSQLiteDatabase) =
-        WorkspacePreferenceCapture(sql).install(UUID.randomUUID().toString())
+            .addCallback(WORKSPACE_PREFERENCE_CAPTURE_FRESH_DATABASE_CALLBACK)
+            .addMigrations(*ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
 
     private fun capture(db: AppDatabase) = WorkspacePreferenceCapture(db.openHelper.writableDatabase)
 

@@ -7,6 +7,7 @@ import androidx.room.Room
 import com.romankozak.forwardappmobile.data.dao.LegacyNoteDao
 import com.romankozak.forwardappmobile.data.dao.ScriptDao
 import com.romankozak.forwardappmobile.data.database.ALL_MIGRATIONS
+import com.romankozak.forwardappmobile.data.database.WORKSPACE_PREFERENCE_CAPTURE_FRESH_DATABASE_CALLBACK
 import com.romankozak.forwardappmobile.data.database.HIERARCHY_ESTABLISHMENT_FRESH_DATABASE_CALLBACK
 import com.romankozak.forwardappmobile.data.entitybrowser.CanonicalEntityCatalogDao
 import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementDao
@@ -71,6 +72,7 @@ object DatabaseModule {
             "forward_app_database",
         ).addMigrations(*ALL_MIGRATIONS)
             .addCallback(HIERARCHY_ESTABLISHMENT_FRESH_DATABASE_CALLBACK)
+            .addCallback(WORKSPACE_PREFERENCE_CAPTURE_FRESH_DATABASE_CALLBACK)
             .build()
     }
 

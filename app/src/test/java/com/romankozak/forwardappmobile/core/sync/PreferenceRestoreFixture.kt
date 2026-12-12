@@ -12,7 +12,6 @@ import com.romankozak.forwardappmobile.sync.SyncFileService
 import com.romankozak.forwardappmobile.sync.datasource.FullBackupLocalDataSource
 import io.mockk.mockk
 import java.io.File
-import java.util.UUID
 
 internal fun writePreferenceBackup(
     file: File,
@@ -38,9 +37,7 @@ internal fun writePreferenceBackup(
 }
 
 internal fun preferenceRestoreService(context: Context, db: AppDatabase, local: FullBackupLocalDataSource, failLate: Boolean): SyncFileService {
-    val journal = WorkspacePreferenceCapture(db.openHelper.writableDatabase)
     val writer = object : CanonicalSnapshotTransactionWriter {
-        override fun beforeClear() = journal.suspendForReplacement()
 
         override suspend fun apply(bundle: SnapshotBundle) {
             db.workspaceDao().upsert(requireNotNull(bundle.workspaces).map { it.toWorkspaceEntity() })
@@ -48,7 +45,6 @@ internal fun preferenceRestoreService(context: Context, db: AppDatabase, local: 
         }
 
         override fun afterValidation() {
-            journal.beginGeneration(UUID.randomUUID().toString())
             if (failLate) error("injected failure after generation rotation")
         }
     }

@@ -20,7 +20,22 @@ an idle round. A row in this table does not establish complete write capture.
 | Chat and system | Conversations, messages, folders, AI insights and events, reminders, system apps, life management level statuses, life system states, recent projects | Runtime and background writers, sync ingress, and retention. Recent entries are filtered to the PROJECT discriminator. |
 | Settings | Envelope settings and Day management runtime state | Envelope settings are read outside the Room export snapshot and full peer merge does not restore them. Runtime state participates in peer merge through DataStore after Room commits. Resolve its retry and capture contract separately before an all-family idle claim. |
 
-## First shadow capture candidate
+## Production local capture on schema 210
+
+Fresh creation and migration from 209 install the local capture tables and
+triggers. The tables are SQLite metadata outside Room's entity schema and
+outside snapshot export. Existing rows supply the baseline. Only later
+changes are journaled. The default window retains up to 256 entries with at
+most 4096 UTF-8 bytes of variable-length text per entry. An oversized image
+advances the floor so an incomplete range cannot be used as a delta.
+
+JSON replacement suspends capture before clearing tables and starts a new
+generation after validation. The data replacement, history reset and
+generation commit together. The journal and generation are
+`SEMANTIC_NOT_HIERARCHY`. They do not confer any lifecycle or topology
+authority. Android peer exchange continues to use the full exporter.
+
+## First shadow capture candidate (prototype design)
 
 Use `workspacePresentationPreferences`. Its canonical table has one row per
 Workspace. The transport mapper includes the three preference fields, owner,
