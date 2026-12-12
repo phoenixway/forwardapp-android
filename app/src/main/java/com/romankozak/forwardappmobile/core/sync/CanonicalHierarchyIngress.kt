@@ -36,3 +36,10 @@ internal suspend fun admitCanonicalHierarchyStreams(db: AppDatabase, bundle: Sna
     presentation.requireCurrentUnifiedStructuralGraphValid()
     GroupScopeCoverageStore(db).validateCurrent()
 }
+
+internal suspend fun workspaceHierarchySnapshot(db: AppDatabase) = SnapshotBundle(
+    hierarchyPlacements = CanonicalHierarchyPlacementSyncStore(db).loadAll(),
+    hierarchyPlacementGroupScopes = CanonicalHierarchyPlacementGroupScopeSyncStore(db).loadAll(),
+    hierarchyPlacementLinkedAppearances = CanonicalHierarchyPlacementLinkedAppearanceSyncStore(db).loadAll(),
+    bigPicturePresentation = BigPicturePresentationRepository(db).snapshot(),
+)

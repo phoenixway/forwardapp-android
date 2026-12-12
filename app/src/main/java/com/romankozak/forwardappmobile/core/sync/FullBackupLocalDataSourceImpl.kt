@@ -500,6 +500,7 @@ class FullBackupLocalDataSourceImpl
                     )
                 }
 
+            val resolutions = WorkspaceLifecycleChoices(db).resolutions()
             val canonicalWorkspaceProblems = canonicalWorkspaceProblemSyncStore.loadAll()
             val canonicalOrientation = loadCanonicalOrientationSnapshotFields()
 
@@ -579,7 +580,7 @@ class FullBackupLocalDataSourceImpl
                 workspaces =
                     db.workspaceDao()
                         .getAll()
-                        .map { it.toWorkspaceSnapshot().withoutEmbeddedWorkspaceTopology() },
+                        .map { it.toWorkspaceSnapshot().copy(lifecycleResolution = resolutions[it.id]) },
                 workspacePresentationPreferences =
                     db.workspacePresentationPreferencesDao()
                         .getAll()

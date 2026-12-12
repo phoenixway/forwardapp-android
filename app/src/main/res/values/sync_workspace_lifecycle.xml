@@ -1,0 +1,13 @@
+<resources>
+    <string name="sync_owner_pending">Review a Workspace deletion before syncing again.</string>
+    <string name="sync_owner_title">Workspace conflict · %1$s</string>
+    <string name="sync_owner_local_delete">You deleted “%1$s” here. The other device has an active copy.</string>
+    <string name="sync_owner_remote_delete">The other device deleted “%1$s”. This device has an active copy.</string>
+    <string name="sync_owner_counts">Active copy · %1$d records, %2$d links and features, %3$d placements</string>
+    <string name="sync_owner_children">Move child items first to allow deletion.</string>
+    <string name="sync_owner_keep">Keep the active Workspace and its contents</string>
+    <string name="sync_owner_delete">Delete the Workspace, its records and links on both devices</string>
+    <string name="sync_owner_retry">The next sync will apply your choice if both versions still match.</string>
+    <string name="sync_owner_will_keep">Keep on next sync · Change choice</string>
+    <string name="sync_owner_will_delete">Delete on next sync · Change choice</string>
+</resources>

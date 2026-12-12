@@ -245,6 +245,7 @@ class SnapshotRestoreLocalDataSourceImpl
                 if (captureInstalled) capture.beginGeneration()
                 writer.afterValidation()
             }
+            WorkspaceLifecycleChoices.changed()
             bundle.dayManagementRuntimeState?.let { dayManagementRuntimeRepository.importSnapshot(it) }
         }
 

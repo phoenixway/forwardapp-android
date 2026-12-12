@@ -1,6 +1,8 @@
 package com.romankozak.forwardappmobile.features.sync
 
 import com.romankozak.forwardappmobile.R
+import com.romankozak.forwardappmobile.core.sync.WorkspaceLifecycleConflict
+import com.romankozak.forwardappmobile.core.sync.WorkspaceLifecycleChoices
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceConflicts
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceConflict
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
@@ -26,6 +28,7 @@ import java.util.UUID
 import javax.inject.Inject
 
 data class DeviceSyncUiState(
+    val workspaceConflicts: List<WorkspaceLifecycleConflict> = emptyList(),
     val preferenceConflicts: List<WorkspacePreferenceConflict> = emptyList(),
     val peers: List<WifiAutoSyncPeer> = emptyList(),
     val autoSyncEnabled: Boolean = false,
@@ -53,6 +56,7 @@ class DeviceSyncViewModel @Inject constructor(
     private val application: Application,
     private val diagnosticsService: SyncDiagnosticsService,
     private val conflicts: WorkspacePreferenceConflicts,
+    private val lifecycleChoices: WorkspaceLifecycleChoices,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DeviceSyncUiState())
     val state = _state.asStateFlow()
@@ -62,6 +66,7 @@ class DeviceSyncViewModel @Inject constructor(
     val shareIntent = _shareIntent.asStateFlow()
 
     init {
+        viewModelScope.launch { lifecycleChoices.observe().collect { rows -> _state.update { it.copy(workspaceConflicts = rows) } } }
         viewModelScope.launch { conflicts.observe().collect { rows -> _state.update { it.copy(preferenceConflicts = rows) } } }
         viewModelScope.launch {
             settings.ensureWifiSyncServerKey()
@@ -78,6 +83,17 @@ class DeviceSyncViewModel @Inject constructor(
         viewModelScope.launch { journal.eventsFlow.collect { entries -> _events.value = entries } }
         viewModelScope.launch { wifiPeerExchanges.states.collect { phases -> _state.update { it.copy(exchangePhases = phases) } } }
         refreshLocalAddress()
+    }
+
+    fun chooseWorkspace(row: WorkspaceLifecycleConflict, delete: Boolean) = viewModelScope.launch {
+        val message = try {
+            if (lifecycleChoices.choose(row, delete)) R.string.sync_preference_resolved else R.string.sync_preference_stale
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            R.string.sync_preference_failed
+        }
+        _state.update { it.copy(message = application.getString(message)) }
     }
 
     fun choosePreference(conflict: WorkspacePreferenceConflict, chosen: WorkspacePresentationPreferencesSnapshot) =

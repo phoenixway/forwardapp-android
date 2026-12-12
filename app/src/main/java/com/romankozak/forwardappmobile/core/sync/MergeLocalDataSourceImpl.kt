@@ -203,7 +203,9 @@ class MergeLocalDataSourceImpl
 
         override suspend fun applySnapshotBundle(bundle: SnapshotBundle) {
             requireCanonicalMergeIngress(bundle)
-            if (bundle.planningReferences != null || bundle.planningFormatVersion != null ||
+            if (bundle.workspaces.orEmpty().any { it.provenance == "STANDALONE" }) {
+                db.mergeWithWorkspaceReview(bundle, ::workspaceDependencies) { applyCanonicalSnapshotBundle(it) }
+            } else if (bundle.planningReferences != null || bundle.planningFormatVersion != null ||
                 bundle.managedSubjects?.any { it.isDeleted } == true) {
                 // A new item, participation and its SOURCE must be admitted as one persisted unit.
                 db.withTransaction { applyCanonicalSnapshotBundle(bundle) }
@@ -212,12 +214,12 @@ class MergeLocalDataSourceImpl
 
         override suspend fun applyIndexedSnapshot(bundle: SnapshotBundle, prepare: suspend () -> Unit) {
             requireCanonicalMergeIngress(bundle)
-            db.withTransaction {
+            db.mergeWithWorkspaceReview(bundle, ::workspaceDependencies) { admitted ->
                 kotlinx.coroutines.withContext(IndexedWifiTransaction()) {
                     markSnapshotMergeStep(SnapshotMergeStep.PREPARE)
                     prepare()
                     markSnapshotMergeStep(SnapshotMergeStep.VALIDATE_AND_PLAN)
-                    applyCanonicalSnapshotBundle(bundle.copy(dayManagementRuntimeState = null))
+                    applyCanonicalSnapshotBundle(admitted.copy(dayManagementRuntimeState = null))
                     markSnapshotMergeStep(SnapshotMergeStep.FINALIZE)
                     prepare()
                 }
@@ -225,6 +227,24 @@ class MergeLocalDataSourceImpl
             bundle.dayManagementRuntimeState?.let {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { dayManagementRuntimeRepository.mergeSnapshot(it) }
             }
+        }
+
+        private suspend fun workspaceDependencies(): SnapshotBundle {
+            val problems = canonicalWorkspaceProblemSyncStore.loadAll()
+            return workspaceHierarchySnapshot(db).copy(
+                workspacePresentationPreferences = db.workspacePresentationPreferencesDao().getAll().map { it.toTransportSnapshot() },
+                workspaceBindings = db.orientationDao().getAllWorkspaceBindings(),
+                workspaceCapabilityInstances = db.orientationDao().getAllWorkspaceCapabilities(),
+                workspaceTagRefs = canonicalWorkspaceTagTransportStore.loadAll(),
+                workspaceProblems = problems.problems,
+                workspaceProblemWorkspaceRefs = problems.workspaceRefs,
+                workspaceProblemAttachmentRefs = problems.attachmentRefs,
+                workspaceDirectionEntries = canonicalWorkspaceDirectionEntrySyncStore.loadAll(),
+                canonicalExecutionLogs = canonicalExecutionLogSyncStore.loadAll(),
+                workspaceInboxRecords = canonicalWorkspaceInboxSyncStore.loadAll(),
+                workspaceConnections = canonicalWorkspaceConnectionSyncStore.loadAll(),
+                workspaceBacklogEntries = canonicalWorkspaceBacklogSyncStore.loadAll(),
+            )
         }
 
         override suspend fun applySelectiveSnapshotBundle(bundle: SnapshotBundle) {

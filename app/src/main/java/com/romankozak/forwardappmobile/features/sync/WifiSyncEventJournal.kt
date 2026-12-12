@@ -131,6 +131,7 @@ class WifiSyncEventJournal @Inject constructor(@ApplicationContext private val c
     private fun safeErrorDetail(error: Throwable): String {
         val message = error.message.orEmpty()
         return when {
+            error is com.romankozak.forwardappmobile.core.sync.WorkspaceReviewRequired -> "Узгодьте видалення робочого простору на екрані синхронізації"
             error is TimeoutCancellationException -> "Перевищено час очікування"
             error is CancellationException -> "Операцію перервано"
             message.contains("timeout", ignoreCase = true) -> "Перевищено час очікування"

@@ -17,9 +17,12 @@ import com.romankozak.forwardappmobile.R
 import com.romankozak.forwardappmobile.data.workspace.WorkspacePreferenceConflicts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import com.romankozak.forwardappmobile.core.sync.WorkspaceLifecycleChoices
+import kotlinx.coroutines.flow.map
 
 @HiltViewModel
-class PreferenceConflictNoticeViewModel @Inject constructor(conflicts: WorkspacePreferenceConflicts) : ViewModel() {
+class PreferenceConflictNoticeViewModel @Inject constructor(conflicts: WorkspacePreferenceConflicts, lifecycle: WorkspaceLifecycleChoices) : ViewModel() {
+    val ownerPending = lifecycle.observe().map { rows -> rows.any { it.choice == null } }
     val hasPending = conflicts.hasPending()
 }
 
@@ -27,13 +30,19 @@ class PreferenceConflictNoticeViewModel @Inject constructor(conflicts: Workspace
 internal fun PreferenceConflictNotice(host: SnackbarHostState, onReview: () -> Unit) {
     val model: PreferenceConflictNoticeViewModel = hiltViewModel()
     val pending by model.hasPending.collectAsStateWithLifecycle<Boolean?>(initialValue = null)
+    val ownerPending by model.ownerPending.collectAsStateWithLifecycle(initialValue = false)
     PreferenceConflictNotice(pending, host, onReview)
+    ConflictNotice(ownerPending, host, onReview, R.string.sync_owner_pending)
 }
 
 @Composable
-internal fun PreferenceConflictNotice(pending: Boolean?, host: SnackbarHostState, onReview: () -> Unit) {
+internal fun PreferenceConflictNotice(pending: Boolean?, host: SnackbarHostState, onReview: () -> Unit) =
+    ConflictNotice(pending, host, onReview, R.string.sync_preference_pending)
+
+@Composable
+private fun ConflictNotice(pending: Boolean?, host: SnackbarHostState, onReview: () -> Unit, messageId: Int) {
     var notified by rememberSaveable { mutableStateOf(false) }
-    val message = stringResource(R.string.sync_preference_pending)
+    val message = stringResource(messageId)
     val review = stringResource(R.string.sync_preference_review)
     LaunchedEffect(pending) {
         if (pending == false) notified = false

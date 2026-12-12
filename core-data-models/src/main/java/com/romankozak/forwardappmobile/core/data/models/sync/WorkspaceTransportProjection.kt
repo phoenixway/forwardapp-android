@@ -35,6 +35,7 @@ fun WorkspaceSnapshot.withoutEmbeddedWorkspaceTopology(): WorkspaceSnapshot {
         version = version,
         provenance = normalizedProvenance,
         sourceContextId = normalizedSourceContextId,
+        lifecycleResolution = lifecycleResolution,
     )
 }
 

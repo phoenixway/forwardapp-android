@@ -81,6 +81,9 @@ fun DeviceSyncScreen(onBack: () -> Unit, viewModel: DeviceSyncViewModel = hiltVi
     }) }) { insets ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(insets),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)) {
+            itemsIndexed(state.workspaceConflicts, key = { _, row -> "lifecycle:${row.live}:${row.deleted}" }) { _, row ->
+                DeviceSyncWorkspaceConflict(row, viewModel::chooseWorkspace)
+            }
             itemsIndexed(state.preferenceConflicts, key = { _, row -> "preference-conflict:${row.workspaceId}" }) { _, row ->
                 DeviceSyncPreferenceConflict(row, viewModel::choosePreference)
             }
