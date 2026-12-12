@@ -1,0 +1,125 @@
+package com.romankozak.forwardappmobile.core.sync
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
+import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
+import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
+import com.romankozak.forwardappmobile.core.data.models.entities.day_management.ThemeDefinitionEntity
+import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayPlanningAdapter
+import com.romankozak.forwardappmobile.data.planning.day.PersonalPlanningDay
+import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceProblemSyncStore
+import com.romankozak.forwardappmobile.database.AppDatabase
+import com.romankozak.forwardappmobile.sync.*
+import com.romankozak.forwardappmobile.sync.datasource.CanonicalWorkspaceProblemSyncPayload
+import io.mockk.coEvery
+import io.mockk.mockk
+import io.mockk.mockkClass
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.SQLiteMode
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [32])
+@SQLiteMode(SQLiteMode.Mode.NATIVE)
+class WifiDayCheckpointRoomTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val prefix = UUID.randomUUID().toString()
+    private val day = PersonalPlanningDay(LocalDate.parse("2030-03-31"), ZoneId.of("Europe/Kyiv"))
+    private val aId by lazy { wifiTestIdentity(tmp.root, "a") }
+    private val bId by lazy { wifiTestIdentity(tmp.root, "b") }
+    private val ab by lazy { aId.confirm(bId.certificate) }
+    private val ba by lazy { bId.confirm(aId.certificate) }
+
+    @After fun cleanup() { listOf("A", "B").forEach { context.deleteDatabase(prefix + it) } }
+
+    private suspend fun peers(block: suspend (WifiTestNode, WifiTestNode) -> Unit) {
+        WifiTestNode.open(context, prefix + "A", true).use { a ->
+            WifiTestNode.open(context, prefix + "B", true).use { b -> block(a, b) }
+        }
+    }
+
+    // Actual export, Day DAOs, Planning stores and indexed merge. Unrelated feature services
+    // and activation of legacy data are doubles, as in the other Room merge fixtures.
+    private fun WifiTestNode.full(): WifiRoomCheckpointSnapshot {
+        val problems = mockk<CanonicalWorkspaceProblemSyncStore>()
+        coEvery { problems.loadAll() } returns CanonicalWorkspaceProblemSyncPayload()
+        val constructor = FullBackupLocalDataSourceImpl::class.java.declaredConstructors.single { !it.isSynthetic }
+        val arguments = constructor.parameterTypes.map { type ->
+            when (type) {
+                AppDatabase::class.java -> db
+                CanonicalWorkspaceProblemSyncStore::class.java -> problems
+                else -> AppDatabase::class.java.methods.firstOrNull {
+                    it.parameterCount == 0 && it.returnType == type
+                }?.invoke(db) ?: mockkClass(type.kotlin, relaxed = true)
+            }
+        }
+        val backup = constructor.newInstance(*arguments.toTypedArray()) as FullBackupLocalDataSourceImpl
+        return WifiRoomCheckpointSnapshot(backup, createRoomMergeSubject(db))
+    }
+
+    private suspend fun WifiTestNode.seed(count: Int) {
+        CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(),
+            mockk(relaxed = true)).createOrUpdate(day.start, null, 1000L, day.zone)
+        db.dayFocusItemDao().insertAll(listOf(DayFocusItem(id = "p", dayPlanId = day.scopeId,
+            title = "Focus", createdAt = 1000L, updatedAt = 1000L)))
+        db.canonicalDayThemeDao().upsertThemeDefinitions(listOf(
+            ThemeDefinitionEntity("theme", "Theme", 42L, "key", "", false, false, 1000L, 1000L, null, 1L, false)))
+        db.dayTaskDao().insertTasks(List(count) { index ->
+            DayTask(id = "t$index", dayPlanId = day.scopeId, title = "Task $index", priority = TaskPriority.MEDIUM,
+                createdAt = 1000L, updatedAt = 1000L, notes = "x".repeat(4096), realizedDayFocusItemIds = listOf("p"))
+        })
+    }
+
+    private suspend fun round(a: WifiTestNode, b: WifiTestNode): WifiPreferenceRound {
+        val source = a.full()
+        val target = b.full()
+        val (left, right) = wifiLoopback(
+            { WifiEpochNegotiation(a.store, ab).exchangeRecoverableWorkspaces(it, tmp.root, source) },
+            { WifiEpochNegotiation(b.store, ba).acceptRecoverableWorkspaces(it, tmp.root, target) },
+        )
+        if (left.isFailure && right.isFailure) left.exceptionOrNull()?.addSuppressed(right.exceptionOrNull()!!)
+        return left.getOrThrow().also { assertEquals(it, right.getOrThrow()) }
+    }
+
+    @Test fun multiPageDayBaselineSurvivesLostReplyAndBothDatabasesReopening() = runBlocking {
+        lateinit var committed: WifiDeliveryReceipt
+        peers { a, b ->
+            val direction = WifiDeliveryDirection(ab.bindingId, WorkspaceOwnerJournal(a.sql).window().generation,
+                WorkspaceOwnerJournal(b.sql).window().generation, RECOVERABLE_WORKSPACE_COVERAGE, "initial")
+            a.store.register(direction, WifiDeliveryStore.Role.SEND)
+            b.store.register(direction, WifiDeliveryStore.Role.RECEIVE)
+            a.seed(260)
+            val first = a.store.prepareRecoverable(direction, tmp.root, b.store.receiver(direction), a.full())
+                as WifiPreferencePreparation.Ready
+            assertTrue(first.manifest.isFullRoomImage)
+            val receiver = b.full()
+            committed = a.store.withFrozenBody(first.manifest, tmp.root) { file ->
+                assertTrue(file.length() > 1024 * 1024)
+                b.store.receiveStream(first.manifest, tmp.root, stage = { file.copyTo(it, overwrite = true) },
+                    apply = null, full = receiver)
+            }
+            assertEquals(first.manifest, a.store.sender(direction).pending)
+        }
+        peers { a, b ->
+            assertEquals(WifiPreferenceRound.Recovered(committed), round(a, b))
+            assertEquals(260, b.db.dayTaskDao().getAllTasksSync().size)
+            assertEquals(listOf("p"), b.db.dayTaskDao().getTaskById("t259")?.realizedDayFocusItemIds)
+            assertEquals("Focus", b.db.dayFocusItemDao().getAllSync().single().title)
+            assertEquals("Theme", b.db.canonicalDayThemeDao().getAllThemeDefinitionsSync().single().title)
+            assertEquals(day.zone.id, b.db.dayPlanningScopeExtensionDao().get(day.scopeId)?.timeZoneId)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+}
