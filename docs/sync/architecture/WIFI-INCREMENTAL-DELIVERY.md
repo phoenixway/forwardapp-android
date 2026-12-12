@@ -492,7 +492,13 @@ each direction after reconciling pending delivery under the previous epoch.
   row by clock order or leave peers split on an exact tie. Gate activation
   on durable user resolution for divergent owner lifecycle states in both
   merge paths. Retain both candidates, including their dependency changes,
-  until resolution. Record a new revision and relay the chosen outcome.
+  until resolution. Several offline edits can also produce a higher live
+  revision on a branch that never observed the deletion. A higher counter
+  alone cannot establish a deliberate reinstatement. A scoped receiver
+  needs common-ancestor evidence for the change or a durable resolution
+  referencing the competing lifecycle revisions. Without either, preserve
+  both alternatives for user choice. A resolution must survive relay and
+  rebaseline so C can distinguish it from an ordinary edit.
   The preference conflict inbox currently stores preference candidates only.
 
 The Room contract test exercises the current owner and preference ingress
@@ -500,3 +506,6 @@ with three databases, an empty receiver, a retained newer owner tombstone,
 a stale replay and A closed before the last delivery. The test supplies
 owner rows directly. Command-level lifecycle capture, cross-family closure
 and on-wire negotiation of the expanded scope require separate coverage.
+
+The owner relay case and five preference capture regressions passed on
+`bd9e1cda5`. [Filtered app-prod CI](https://github.com/phoenixway/forwardapp-android/actions/runs/48969006163)
