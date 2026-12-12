@@ -53,6 +53,10 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
             AND id IN (SELECT id FROM workspace_changes WHERE $range UNION $changedPrefs UNION $changedDependencies
                 UNION SELECT workspaceId FROM workspace_bindings WHERE subjectId IN ($changedSubjects)
                 UNION SELECT workspaceId FROM workspace_direction_entries WHERE orientationId IN ($changedSubjects))"""
+        // In recoverable mode a changed dependency of a non-standalone owner cannot be
+        // filtered away and acknowledged as an empty delta.
+        val scope = if (fullOnIncomplete) "1=1" else "provenance = 'STANDALONE'"
+        if (fullOnIncomplete) sql.requireRepresentableAnchors(ownerFilter, args)
         val resolutions = readWorkspaceResolutions(sql)
         val presentationBudget = WorkspacePresentationBudget()
         val budget = RecordBudgetWriter(writer)
@@ -61,8 +65,9 @@ internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
         json.name("workspaces").beginArray()
         sql.query("""SELECT id, nameOverride, descriptionOverride, roleCode, createdAt, updatedAt,
             isDeleted, version, provenance, sourceContextId FROM workspaces
-            WHERE provenance = 'STANDALONE' $ownerFilter ORDER BY id""", args).use { rows ->
+            WHERE $scope $ownerFilter ORDER BY id""", args).use { rows ->
             while (rows.moveToNext()) {
+                requireWorkspaceCoverage(rows.getString(8) == "STANDALONE") { "External Workspace dependency" }
                 val id = rows.getString(0)
                 require(id.isNotBlank() && !SystemContexts.isSystem(ContextId(id)) && rows.isNull(9)) {
                     "Invalid standalone Workspace identity"

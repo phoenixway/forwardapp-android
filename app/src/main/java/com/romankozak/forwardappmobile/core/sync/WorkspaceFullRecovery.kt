@@ -27,6 +27,23 @@ internal fun SupportSQLiteDatabase.requireRepresentableSubjects(id: String) {
     requireWorkspaceCoverage(!external) { "Converted or nested semantic endpoint requires full exchange" }
 }
 
+/** H1 parents that are not standalone Workspace occurrences travel in the complete graph. */
+internal fun SupportSQLiteDatabase.requireRepresentableAnchors(ownerFilter: String, args: Array<Any?>) {
+    check(args.size == 2)
+    val external = query("""WITH anchors AS (
+        SELECT anchorPlacementId AS placementId FROM big_picture_containers
+          WHERE id IN (SELECT containerId FROM workspace_container_changes WHERE sequence > ?1 AND sequence <= ?2)
+        UNION SELECT parentPlacementId FROM hierarchy_placements
+          WHERE targetType='WORKSPACE' AND targetId IN (SELECT id FROM workspaces WHERE 1=1 $ownerFilter)
+    )
+    SELECT 1 FROM anchors a LEFT JOIN hierarchy_placements p ON p.id=a.placementId
+        LEFT JOIN workspaces w ON w.id=p.targetId
+        WHERE a.placementId IS NOT NULL AND
+          (p.targetType IS NOT 'WORKSPACE' OR w.provenance IS NOT 'STANDALONE') LIMIT 1""", args)
+        .use { it.moveToFirst() }
+    requireWorkspaceCoverage(!external) { "External H1 anchor requires full exchange" }
+}
+
 /** A durable negative response prevents an already-sent copy from winning after a full retry was authorized. */
 internal class WorkspaceRejectionStore(private val sql: SupportSQLiteDatabase) {
     fun install() = sql.execSQL("""CREATE TABLE IF NOT EXISTS wifi_workspace_rejection(

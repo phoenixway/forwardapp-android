@@ -187,6 +187,45 @@ class WorkspaceFullRecoveryRoomTest {
         }
     }
 
+    @Test fun lostBaselineReplyRecoversWithoutExportAndKeepsLaterChanges() = runBlocking {
+        lateinit var received: WifiDeliveryReceipt
+        peers { a, b ->
+            val direction = WifiDeliveryDirection(ab.bindingId, WorkspaceOwnerJournal(a.sql).window().generation,
+                WorkspaceOwnerJournal(b.sql).window().generation, RECOVERABLE_WORKSPACE_COVERAGE, "initial")
+            a.store.register(direction, WifiDeliveryStore.Role.SEND)
+            b.store.register(direction, WifiDeliveryStore.Role.RECEIVE)
+            a.db.workspaceDao().upsert(listOf(owner))
+            val first = a.store.prepareRecoverable(direction, tmp.root, b.store.receiver(direction), a.full())
+                as WifiPreferencePreparation.Ready
+            val receiver = b.full()
+            received = a.store.withFrozenBody(first.manifest, tmp.root) { file ->
+                b.store.receiveStream(first.manifest, tmp.root, stage = { file.copyTo(it, overwrite = true) },
+                    apply = null, full = receiver)
+            }
+            a.db.workspaceDao().upsert(listOf(owner.copy(nameOverride = "later", version = 2)))
+            assertEquals(first.manifest, a.store.sender(direction).pending)
+        }
+        peers { a, b ->
+            assertEquals(WifiPreferenceRound.Recovered(received), round(a, b))
+            assertEquals(1, exports)
+            assertEquals(1, merges)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals("later", b.db.workspaceDao().getById("w")?.nameOverride)
+        }
+    }
+
+    @Test fun capabilityOnlyChangeOnExternalOwnerCannotBeAcknowledgedAsEmpty() = runBlocking {
+        peers { a, b ->
+            a.db.workspaceDao().upsert(listOf(owner.copy(provenance = "CANONICAL_ONLY")))
+            delivered(a, b)
+            val cap = WorkspaceCapabilityInstanceEntity("cap", "w", "INBOX", "default", 0, "ACTIVE", 1, "{}", 1, 1, null, false, 1)
+            a.db.orientationDao().upsertWorkspaceCapabilities(listOf(cap))
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertEquals(cap, b.db.orientationDao().getAllWorkspaceCapabilities().single())
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
     @Test fun unprovenPhysicalDeletionDoesNotBecomeAFullSnapshot() = runBlocking {
         peers { a, b ->
             a.db.workspaceDao().upsert(listOf(owner))

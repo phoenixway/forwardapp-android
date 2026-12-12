@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Full Room recovery for Workspace deltas
+
+Coverage 8 starts an authenticated direction with a full Room image, then
+uses Workspace deltas. A known scope limit can select a full image at the
+sender or trigger a durable rejection at the receiver. Only a committed
+receipt advances the sender. DataStore and production phone routing remain
+outside this prototype.
+[Recovery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#recoverable-workspace-rounds-coverage-8)
+
 ## 2026-12-13 - Workspace deletion review and mixed H1 in checkpoints
 
 Coverage 7 brings inbound direction evidence, nested Workspace lifecycle

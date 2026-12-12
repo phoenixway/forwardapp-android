@@ -44,11 +44,12 @@ measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
 zero domain bytes; one edit carried one row (154 bytes in this fixture).
 Physical acceptance of the conflict notice, postponement and persisted
 selection is deferred. A1 build 61251641 predates manual conflict resolution.
-Coverage 7 handles inbound direction review, nested Workspace placements,
-linked appearances and Big Picture containers. Next, ensure safe recovery
-when dependency coverage or a packet budget requires full exchange.
+Coverage 8 adds a full Room baseline and full-image recovery within the
+authenticated Workspace direction. Next, exercise the real app data sources
+together under restart, lost replies and large snapshots. Extend change
+capture beyond the Workspace scope before asserting whole-app idle.
 Converted subjects, GroupScope provenance, external anchors and remaining
-operational content still need wider coverage. Phone delivery also needs confirmed
+operational content still need wider delta coverage. Phone delivery also needs confirmed
 certificate provisioning and listener integration. Device heap and LAN
 latency measurements remain pending.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)

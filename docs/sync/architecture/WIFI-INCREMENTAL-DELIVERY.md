@@ -655,3 +655,53 @@ Inbound links from outside the standalone scope, missions, day tasks and
 other uncovered content require full exchange for a live/deleted disagreement. Earlier checkpoint protocols require a new
 baseline after any pending transfer is reconciled. Production phones
 continue to use full exchange.
+
+
+### Recoverable Workspace rounds (coverage 8)
+
+The opt-in `exchangeRecoverableWorkspaces` and `acceptRecoverableWorkspaces`
+entry points require mode 4 and capability 512 on both ends of the
+authenticated connection. A new epoch separates these rounds from coverage
+7. Existing pending work must be reconciled first. A and B run independent
+directions. A legacy HTTP exchange cannot establish a cursor here.
+
+The first transfer is a full Room image. The same paged Day writer, wire
+checks, disposable assessment index and indexed merge as Wi-Fi exchange
+are used. The sender freezes the image, journal head, SHA-256 and local
+body chunks in one Room transaction. The image omits settings and Day
+runtime state because a Room receipt covers only Room effects. The receiver
+checks the digest and builds the index before taking the Room writer. It
+rechecks admission, merges and commits the exact manifest together.
+The receiver retains local-only edits under normal merge rules.
+
+The manifest reserves transfer IDs beginning with `room-v1-` for full
+images. Other transfers carry the coverage-7 Workspace delta. A full
+replacement starts at the previous confirmed cursor and ends at a new
+consistent head. Its ID is fresh even if both cuts happen to be identical.
+Late edits remain eligible after that head. An unchanged round is idle
+only within the Workspace capture scope.
+
+* Sender-side budget and dependency limits select a full image before any
+  pending manifest is published. A partial spool is overwritten.
+* If the receiver discovers a local dependency requiring full merge, it
+  rolls back the delta. In a separate transaction it checks that the exact
+  range is still admissible, then records the rejected manifest in
+  `wifi_workspace_rejection`. The local table is SEMANTIC_NOT_HIERARCHY.
+  The `FAF1` reply carries that exact manifest. It grants no acknowledgement.
+* Only a matching reply permits atomic replacement of the pending body.
+  Lost rejection replies and interrupted exports leave the old transfer
+  available. The receiver refuses a delayed delta even after restart. A
+  verified full image must cover at least the rejected cut. The rejection
+  clears with the new receipt or an explicit epoch change.
+* The same connection allows one replacement. A failure during full merge
+  retains the frozen full image for the next connection. The ordinary
+  exact-receipt recovery path handles a lost success reply. No transfer
+  can skip a physical removal lacking deletion evidence.
+
+Authentication errors, digest errors, malformed packets and unresolved
+user choices do not authorize a replacement. The 128 MiB transport limit
+and index quota remain in force for full images. Expired retained history
+still requires a new negotiated epoch. Full-image recovery does not extend
+change capture to every family present in the full snapshot. Production
+phones continue to exchange full snapshots until coverage and listener
+integration are complete.
