@@ -28,13 +28,16 @@ records, tag refs, bindings, direction entries and Workspace placements
 store only the sequence and Workspace ID. For referenced subjects and
 subtypes, `workspace_subject_changes` stores a subject ID once per write.
 Freeze joins the retained keys to bindings and directions at the same cut.
-Existing coverage-5 installations add these triggers when the checkpoint
-store opens and negotiate a fresh coverage-6 baseline.
-They ignore local ACK timestamps. A shared floor prunes all four journals
+Membership and linked-appearance triggers resolve the placement to its
+Workspace ID and use the dependency journal. The independent
+`workspace_container_changes` journal stores container IDs. Earlier
+installations add missing triggers when the checkpoint store opens and
+negotiate a fresh coverage-7 baseline. Capture ignores local ACK timestamps.
+A shared floor prunes all five journals
 to the latest 256 changes. An owner ID above 4096 bytes expires the retained
 range. Physical deletion or identity reassignment sets the removal barrier.
 Replacement suspends these triggers with the existing generation guard.
-[Delivery contract](WIFI-INCREMENTAL-DELIVERY.md#workspace-dependency-delivery-coverage-6)
+[Delivery contract](WIFI-INCREMENTAL-DELIVERY.md#workspace-dependency-delivery-coverage-7)
 
 ## Production local capture on schema 211
 

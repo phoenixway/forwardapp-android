@@ -373,14 +373,25 @@ class WorkspaceOwnerAdmissionRoomTest {
         assertEquals(WifiPreferencePreparation.NoChanges, sender.prepareWorkspaceOwners(direction, tmp.root))
     }
 
-    @Test fun localChildPreventsDeletionAndStillAllowsKeep() = runBlocking {
+    @Test fun historicalMembershipDoesNotReviveARetiredOccurrence() = runBlocking {
+        start()
+        a.workspaceDao().upsert(listOf(owner))
+        val h1 = H1StructuralMutationCoordinator(a)
+        val container = h1.createContainer("History", H1StructuralParent.Root)
+        h1.addAppearance(HierarchyTargetRef(HierarchyTargetType.WORKSPACE, "w"),
+            H1StructuralParent.Node(H1TypedNode.Container(container)))
+        val row = a.hierarchyPlacementDao().getAll().single()
+        a.hierarchyPlacementDao().upsert(row.copy(isDeleted = true, version = row.version + 1))
+        assertTrue(sender.acknowledge(deliver(ready())))
+        assertTrue(b.hierarchyPlacementDao().getAll().single().isDeleted)
+        assertFalse(BigPicturePresentationRepository(b).snapshot().memberships.single().isDeleted)
+    }
+
+    @Test fun localChildInvalidatesSavedDeletionAndStillAllowsKeep() = runBlocking {
         start()
         seed()
         assertTrue(sender.acknowledge(deliver(ready())))
         val parent = b.hierarchyPlacementDao().getAll().single().id
-        val child = H1StructuralMutationCoordinator(b).addAppearance(
-            HierarchyTargetRef(HierarchyTargetType.WORKSPACE, "unrelated"),
-            H1StructuralParent.Node(H1TypedNode.Occurrence(parent)), now = 18)
         HierarchyPlacementLifecycleCoordinator(a).retireWorkspaceTargetAppearances("w", 20)
         a.workspaceInboxRecordDao().upsert(listOf(note.copy(isDeleted = true, version = 2)))
         a.orientationDao().upsertWorkspaceCapabilities(listOf(capability.copy(isDeleted = true, version = 2)))
@@ -388,6 +399,11 @@ class WorkspaceOwnerAdmissionRoomTest {
         val delta = ready()
         assertTrue(runCatching { deliver(delta) }.exceptionOrNull() is WorkspaceReviewRequired)
         val choices = WorkspaceLifecycleChoices(b)
+        assertTrue(choices.choose(choices.pending().single(), true))
+        val child = H1StructuralMutationCoordinator(b).addAppearance(
+            HierarchyTargetRef(HierarchyTargetType.WORKSPACE, "unrelated"),
+            H1StructuralParent.Node(H1TypedNode.Occurrence(parent)), now = 18)
+        assertTrue(runCatching { deliver(delta) }.exceptionOrNull() is WorkspaceReviewRequired)
         val conflict = choices.pending().single()
         assertTrue(conflict.blocked)
         assertFalse(choices.choose(conflict, true))

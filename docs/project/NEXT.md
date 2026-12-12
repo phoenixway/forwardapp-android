@@ -44,11 +44,11 @@ measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
 zero domain bytes; one edit carried one row (154 bytes in this fixture).
 Physical acceptance of the conflict notice, postponement and persisted
 selection is deferred. A1 build 61251641 predates manual conflict resolution.
-Coverage 6 includes tags, bindings and referenced subjects, direction links
-and nested PRIMARY placements. Next, cover cross-owner deletion decisions
-involving inbound links and nested H1, plus linked appearances and container
-membership. Converted semantic targets and oversized branches still need
-full exchange. Phone delivery also needs confirmed
+Coverage 7 handles inbound direction review, nested Workspace placements,
+linked appearances and Big Picture containers. Next, ensure safe recovery
+when dependency coverage or a packet budget requires full exchange.
+Converted subjects, GroupScope provenance, external anchors and remaining
+operational content still need wider coverage. Phone delivery also needs confirmed
 certificate provisioning and listener integration. Device heap and LAN
 latency measurements remain pending.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)

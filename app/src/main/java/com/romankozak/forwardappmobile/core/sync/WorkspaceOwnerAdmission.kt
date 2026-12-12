@@ -102,7 +102,8 @@ internal fun SnapshotBundle.validateWorkspaceDependencies(owner: WorkspaceEntity
     }
     for (row in bigPicturePresentation?.memberships.orEmpty()) {
         val placement = requireNotNull(placements[row.placementId])
-        require(row.hierarchyId == placement.hierarchyId && (!placement.isDeleted || row.isDeleted))
+        // H1 preserves membership history for retired occurrences as an inactive edge.
+        require(row.hierarchyId == placement.hierarchyId)
     }
     for (placement in placements.values) {
         require(placement.targetId == owner.id && (!owner.isDeleted || placement.isDeleted))

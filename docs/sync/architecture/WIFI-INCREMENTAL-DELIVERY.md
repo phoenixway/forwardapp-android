@@ -503,13 +503,13 @@ and on-wire negotiation of the expanded scope require separate coverage.
 The owner relay case and five preference capture regressions passed on
 `bd9e1cda5`. [Filtered app-prod CI](https://github.com/phoenixway/forwardapp-android/actions/runs/48969006163)
 
-### Workspace dependency delivery (coverage 6)
+### Workspace dependency delivery (coverage 7)
 
 The explicit checkpoint route installs a local dependency journal alongside
 Room 211 owner capture. Standalone Workspace properties, presentation
 preferences, capability instances, Inbox records, tags, bindings, referenced
-subjects, direction entries and GENERAL PRIMARY Workspace placements share
-one sequence. Capability and Inbox data retain
+subjects, direction entries, GENERAL Workspace occurrences, linked appearance
+metadata, container memberships and Big Picture containers share one sequence. Capability and Inbox data retain
 their canonical V1 owners. H1 remains the canonical V2 structural authority.
 The local journal and transfer metadata are SEMANTIC_NOT_HIERARCHY.
 
@@ -524,11 +524,12 @@ frozen bytes and manifest refer to one Room transaction. Retry reuses
 the exact bytes. An expired cursor requires a fresh baseline. Physical
 removals and changes of dependency identity require deletion evidence.
 
-The body starts with `workspaces`, followed by
-`workspacePresentationPreferences`. Each Workspace object contains the
-topology-neutral owner fields, a boolean `lifecycleComplete` and mandatory
-arrays `capabilities`, `inbox`, `tags`, `bindings`, `directions`, `subjects`
-and `placements`. Rows use the replicated
+The body contains `workspaces`, `workspacePresentationPreferences` and
+`containers` in that order. Each Workspace object contains topology-neutral
+owner fields, booleans `lifecycleComplete` and `lifecycleBlocked`, and
+mandatory arrays `capabilities`, `inbox`, `tags`, `bindings`, `directions`,
+`inboundDirections`, `linkedAppearances`, `memberships`, `subjects` and
+`placements`. Rows use the replicated
 SQLite column names with JSON booleans for deletion and omit local ACKs.
 The writer limits each encoded Workspace to 1,048,576 UTF-16 code units
 and 2,048 dependency rows. The reader allows bounded framing and read-ahead.
@@ -562,16 +563,39 @@ The identity and liveness rules remain with the canonical semantic graph.
 
 Direction rows wait in a temporary SQLite table until all packet owners
 have landed. The canonical direction merger verifies each owner, capability
-and target by ID against the resulting database in bounded batches. PRIMARY
-Workspace placements may reference a parent that arrives later in the same
-packet. Missing endpoints, cycles, invalid parent references and duplicate
-primary placements roll back the entire packet. Linked appearances and
-container membership require full hierarchy exchange.
+and target by ID against the resulting database in bounded batches. The
+source carries the writable direction. The target carries inbound evidence
+for review, including tombstones. A self-reference travels once. Both images
+must agree if both endpoints travel. An explicit reviewed result takes
+precedence over the packet's original edge regardless of order. Overlapping
+decisions that publish different results for one edge reject the packet.
+
+### Mixed Workspace hierarchy
+
+H1 owns PRIMARY and LINK occurrences, their exact parent, mixed sibling
+order, container ancestry and memberships. Linked appearance is independent
+presentation metadata for one exact occurrence. The sender resolves the
+placement ID to its Workspace when a membership or linked appearance changes.
+Containers have independent IDs. A rename can therefore travel with empty
+Workspace and preference arrays. The container array is bounded to 2,048
+records and the same character budget as one owner. The combined linked
+appearance and membership staging area permits 2,048 rows with up to
+1,048,576 characters of placement and container IDs per packet.
+
+Membership history for retired occurrences remains inert under H1 rules.
+A live linked-appearance marker requires a live occurrence.
+Parents and anchors may arrive later in the packet. The receiver applies
+the canonical merge policies and validates the final H1 graph before
+committing. Missing endpoints, cycles, invalid parent references, group
+scope dependencies on transferred Workspace occurrences and duplicate
+primary placements reject the exchange. Non-Workspace occurrences and
+their memberships remain outside this scope. A missing external anchor
+requires full exchange.
 
 ### Authenticated Workspace checkpoint rounds
 
-The explicit Workspace round uses mode bits 4, capability bit 128 and
-coverage 6 in the epoch transcript. Both endpoints require the same mode,
+The explicit Workspace round uses mode bits 4, capability bit 256 and
+coverage 7 in the epoch transcript. Both endpoints require the same mode,
 capability and installed owner journal before registration. A preference-only
 checkpoint cannot claim an owner direction. Transitions between an existing
 owner direction and a preference direction require separate reconciliation.
@@ -618,10 +642,16 @@ a prior decision across opposite states only when the winner is newer and
 the resulting and losing branch fingerprints match. These hashes identify
 content. Peer authentication remains a transport responsibility.
 
-Coverage 6 applies lifecycle review to the supported branch only when
-the sender declares it complete and the receiver verifies its own scope.
-Inbound direction links, missions, day tasks, other owned content and
-nested hierarchy relations require full exchange for
-a live/deleted disagreement. Earlier checkpoint protocols require a new
+Coverage 7 applies lifecycle review only when the sender declares the
+branch complete and the receiver verifies its own scope. Inbound directions
+from standalone Workspaces participate in the fingerprint and the choice.
+Deletion retires the reference while preserving its source Workspace.
+A nested occurrence can be reviewed independently. The sender records a
+structural blocker at freeze time. The receiver preserves its own blocker
+set before the first placement write. Live children of another target and
+anchored live containers disable deletion and still permit keeping the
+Workspace. A change in blocker state invalidates the previous choice.
+Inbound links from outside the standalone scope, missions, day tasks and
+other uncovered content require full exchange for a live/deleted disagreement. Earlier checkpoint protocols require a new
 baseline after any pending transfer is reconciled. Production phones
 continue to use full exchange.
