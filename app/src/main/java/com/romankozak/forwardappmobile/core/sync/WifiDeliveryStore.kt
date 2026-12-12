@@ -55,7 +55,8 @@ internal class WifiDeliveryStore(
         )
     }
 
-    suspend fun negotiationState(binding: String, role: Role) = db.withTransaction {
+    suspend fun negotiationState(binding: String, role: Role, workspaceOwners: Boolean = false) = db.withTransaction {
+        if (workspaceOwners) WorkspaceOwnerJournal(sql).window()
         WifiEpochState(localGeneration(), stored(binding, role)?.direction)
     }
 
@@ -229,11 +230,13 @@ internal class WifiDeliveryStore(
             send(spool)
         }
 
+    internal suspend fun applyWorkspaceOwners(file: File) = db.applyWorkspaceOwnerBody(file)
+
     suspend fun receiveWorkspaceOwners(
         manifest: WifiDeliveryManifest, incoming: File, directory: File,
     ): WifiDeliveryReceipt {
         require(manifest.direction.coverageVersion == WorkspaceOwnerJournal.COVERAGE)
-        return receive(manifest, incoming, directory, db::applyWorkspaceOwnerBody)
+        return receive(manifest, incoming, directory, ::applyWorkspaceOwners)
     }
 
     /** The exchange coordinator calls this outside a transaction. Only Room work belongs in apply. */

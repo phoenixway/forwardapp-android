@@ -550,3 +550,18 @@ an already-deleted identity on first contact. Preference admission shares
 the canonical merge and conflict inbox. Owner and preference writes, their
 journal entries and the receipt commit together. Exact replay returns the
 stored receipt. The normal phone exchange still uses the full snapshot path.
+
+### Authenticated Workspace checkpoint rounds
+
+The explicit Workspace round uses mode bits 4, capability bit 16 and
+coverage 3 in the epoch transcript. Both endpoints require the same mode,
+capability and installed owner journal before registration. A preference-only
+checkpoint cannot claim an owner direction. Transitions between an existing
+owner direction and a preference direction require separate reconciliation.
+An explicit owner rebaseline cannot discard a pending transfer.
+
+The sender consults the authenticated receiver checkpoint, freezes a body or
+recovers its receipt, then advances its own cursor. Network ingress uses the
+same atomic owner admission as verified file ingress. This entry point is
+available to the protocol harness. Production device provisioning and phone
+listener integration are pending.

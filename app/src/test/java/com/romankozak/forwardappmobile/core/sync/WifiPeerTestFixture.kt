@@ -27,10 +27,10 @@ internal class WifiTestNode private constructor(val db: AppDatabase) : Closeable
     override fun close() = db.close()
 
     companion object {
-        suspend fun open(context: Context, name: String): WifiTestNode {
+        suspend fun open(context: Context, name: String, workspaceOwners: Boolean = false): WifiTestNode {
             val node = WifiTestNode(
                 Room.databaseBuilder(context, AppDatabase::class.java, name)
-                    .addCallback(object : RoomDatabase.Callback() {
+                    .addCallback(if (workspaceOwners) com.romankozak.forwardappmobile.data.database.WORKSPACE_PREFERENCE_CAPTURE_FRESH_DATABASE_CALLBACK else object : RoomDatabase.Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) =
                             WorkspacePreferenceCapture(db).install(UUID.randomUUID().toString())
                     })

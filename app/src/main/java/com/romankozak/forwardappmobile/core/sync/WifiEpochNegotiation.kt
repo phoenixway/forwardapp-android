@@ -35,7 +35,7 @@ internal suspend fun negotiateWifiOrRunLegacy(
 internal class WifiEpochNegotiation(
     private val store: WifiDeliveryStore,
     private val pair: WifiPairChannel,
-    private val capabilities: Int = PREFERENCE_DELIVERY,
+    private val capabilities: Int = PREFERENCE_DELIVERY or OWNER_DELIVERY,
     /** Plaintext protocol bytes written by this endpoint in a completed session, including negotiation. */
     private val onApplicationBytesSent: ((Int) -> Unit)? = null,
 ) {
@@ -60,9 +60,16 @@ internal class WifiEpochNegotiation(
         }
 
     suspend fun exchangePreferences(raw: Socket, directory: File): WifiPreferenceRound =
-        initiateSession(raw, null, mode = Mode.CHECKPOINT) { direction, wire ->
+        exchangeCheckpoint(raw, directory, Mode.CHECKPOINT, null)
+
+    suspend fun exchangeWorkspaceOwners(raw: Socket, directory: File, rebaselineFromEpoch: String? = null): WifiPreferenceRound =
+        exchangeCheckpoint(raw, directory, Mode.OWNER_CHECKPOINT, rebaselineFromEpoch)
+
+    private suspend fun exchangeCheckpoint(raw: Socket, directory: File, mode: Mode, reset: String?): WifiPreferenceRound =
+        initiateSession(raw, reset, mode) { direction, wire ->
             val remote = WifiCheckpointFrames.readCheckpoint(wire.input, direction)
-            val preparation = store.preparePreferences(direction, directory, remote)
+            val preparation = if (mode == Mode.OWNER_CHECKPOINT) store.prepareWorkspaceOwners(direction, directory, remote)
+                else store.preparePreferences(direction, directory, remote)
             val command = when (preparation) {
                 is WifiPreferencePreparation.Ready -> WifiCheckpointCommand.SEND_BODY
                 is WifiPreferencePreparation.Committed -> WifiCheckpointCommand.RECOVERED
@@ -84,7 +91,15 @@ internal class WifiEpochNegotiation(
         }
 
     suspend fun acceptPreferences(raw: Socket, directory: File, apply: suspend (File) -> Unit): WifiPreferenceRound =
-        respondForCheckpoint(raw) { direction, input, output ->
+        acceptCheckpoint(raw, directory, Mode.CHECKPOINT, apply)
+
+    suspend fun acceptWorkspaceOwners(raw: Socket, directory: File): WifiPreferenceRound =
+        acceptCheckpoint(raw, directory, Mode.OWNER_CHECKPOINT, store::applyWorkspaceOwners)
+
+    private suspend fun acceptCheckpoint(raw: Socket, directory: File, mode: Mode, apply: suspend (File) -> Unit): WifiPreferenceRound =
+        respondSession(raw, mode) { direction, wire ->
+            val input = wire.input
+            val output = wire.output
             val offered = store.receiver(direction)
             WifiCheckpointFrames.writeCheckpoint(output, offered)
             val command = WifiCheckpointFrames.readCommand(input)
@@ -102,8 +117,9 @@ internal class WifiEpochNegotiation(
 
     internal suspend fun <T> respondForCheckpoint(
         raw: Socket,
+        workspaceOwners: Boolean = false,
         exchange: suspend (WifiDeliveryDirection, DataInputStream, DataOutputStream) -> T,
-    ): T = respondSession(raw, mode = Mode.CHECKPOINT) { direction, wire -> exchange(direction, wire.input, wire.output) }
+    ): T = respondSession(raw, mode = if (workspaceOwners) Mode.OWNER_CHECKPOINT else Mode.CHECKPOINT) { direction, wire -> exchange(direction, wire.input, wire.output) }
 
     private suspend fun sendBody(
         direction: WifiDeliveryDirection, wire: Wire, manifest: WifiDeliveryManifest, directory: File,
@@ -124,13 +140,16 @@ internal class WifiEpochNegotiation(
     ): T = withContext(Dispatchers.IO) {
         pair.use(raw, true) { socket ->
             val wire = Wire(socket, pair.bindingId)
-            val sender = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.SEND)
+            val sender = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.SEND, mode == Mode.OWNER_CHECKPOINT)
             wire.header(capabilities, mode)
             wire.write(sender)
             wire.writeToken(reset)
             wire.flush()
             wire.requireCommon(capabilities, mode)
-            val target = agree(sender, wire.read(), reset)
+            val target = agree(sender, wire.read(), reset, mode)
+            if (mode == Mode.OWNER_CHECKPOINT && sender.active != null && sender.active != target) {
+                require(store.sender(sender.active).pending == null) { "Reconcile pending owner transfer before rebaseline" }
+            }
             wire.writeToken(target.epoch)
             wire.flush()
             require(wire.readToken() == target.epoch) { "Receiver did not confirm negotiated epoch" }
@@ -147,8 +166,8 @@ internal class WifiEpochNegotiation(
             wire.requireCommon(capabilities, mode)
             val sender = wire.read()
             val reset = wire.readToken()
-            val receiver = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.RECEIVE)
-            val target = agree(sender, receiver, reset)
+            val receiver = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.RECEIVE, mode == Mode.OWNER_CHECKPOINT)
+            val target = agree(sender, receiver, reset, mode)
             wire.header(capabilities, mode)
             wire.write(receiver)
             wire.flush()
@@ -160,21 +179,27 @@ internal class WifiEpochNegotiation(
         }
     }
 
-    private fun agree(sender: WifiEpochState, receiver: WifiEpochState, reset: String?): WifiDeliveryDirection {
+    private fun agree(sender: WifiEpochState, receiver: WifiEpochState, reset: String?, mode: Mode): WifiDeliveryDirection {
+        val coverage = if (mode == Mode.OWNER_CHECKPOINT) WorkspaceOwnerJournal.COVERAGE else PREFERENCE_COVERAGE
+        for (active in listOfNotNull(sender.active, receiver.active)) {
+            require((active.coverageVersion == WorkspaceOwnerJournal.COVERAGE) == (mode == Mode.OWNER_CHECKPOINT)) {
+                "Active direction has incompatible Workspace coverage"
+            }
+        }
         val previous = sender.active
         require(previous == null || previous.senderGeneration == sender.generation)
         require(receiver.active == null || receiver.active.receiverGeneration == receiver.generation)
-        if (previous != null && previous == receiver.active && previous.coverageVersion == PREFERENCE_COVERAGE && reset != previous.epoch) return previous
+        if (previous != null && previous == receiver.active && previous.coverageVersion == coverage && reset != previous.epoch) return previous
         // The receiver may already have committed this successor while the sender still owns its predecessor.
         val transcript = ByteArrayOutputStream()
         DataOutputStream(transcript).use {
             listOf("FA-WIFI-EPOCH-1", pair.bindingId, sender.generation, receiver.generation).forEach(it::writeUTF)
-            it.writeInt(PREFERENCE_COVERAGE)
+            it.writeInt(coverage)
             it.writeBoolean(previous != null)
             if (previous != null) it.writeUTF(previous.epoch)
         }
         val target = WifiDeliveryDirection(pair.bindingId, sender.generation, receiver.generation,
-            PREFERENCE_COVERAGE, sha256Hex(transcript.toByteArray()))
+            coverage, sha256Hex(transcript.toByteArray()))
         val remote = receiver.active
         require(remote == null || remote == previous || remote == target ||
             remote.senderGeneration != sender.generation) { "Divergent delivery epochs" }
@@ -188,14 +213,14 @@ internal class WifiEpochNegotiation(
         fun header(bits: Int, mode: Mode) {
             output.writeInt(MAGIC)
             output.writeInt(1)
-            output.writeInt(bits or mode.bits)
+            output.writeInt((bits and mode.capability) or mode.bits)
         }
 
         fun requireCommon(local: Int, mode: Mode) {
             require(input.readInt() == MAGIC && input.readInt() == 1) { "Unsupported negotiation format" }
             val remote = input.readInt()
             require((remote and MODE_MASK) == mode.bits) { "Incompatible exchange mode" }
-            require((remote and local and PREFERENCE_DELIVERY) != 0) { "No common delivery capability" }
+            require((remote and local and mode.capability) != 0) { "No common delivery capability" }
         }
 
         fun writeToken(value: String?) {
@@ -230,11 +255,14 @@ internal class WifiEpochNegotiation(
         }
     }
 
-    private enum class Mode(val bits: Int) { NEGOTIATE(0), BODY(2), CHECKPOINT(6) }
+    private enum class Mode(val bits: Int, val capability: Int = PREFERENCE_DELIVERY) {
+        NEGOTIATE(0), BODY(2), CHECKPOINT(6), OWNER_CHECKPOINT(4, OWNER_DELIVERY)
+    }
 
     private companion object {
         const val MAGIC = 0x4641574e // FAWN
         const val PREFERENCE_DELIVERY = 8 // Manual conflict resolution and a fresh baseline for old cursors.
+        const val OWNER_DELIVERY = 16
         const val MODE_MASK = 6
     }
 }
