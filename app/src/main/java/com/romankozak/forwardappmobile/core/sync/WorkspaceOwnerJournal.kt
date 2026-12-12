@@ -1,0 +1,79 @@
+package com.romankozak.forwardappmobile.core.sync
+
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.google.gson.Gson
+import com.romankozak.forwardappmobile.core.context.ContextId
+import com.romankozak.forwardappmobile.core.context.SystemContexts
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
+import com.romankozak.forwardappmobile.core.data.models.sync.toWorkspaceSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspaceSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.workspace.WorkspacePresentationPreferencesSnapshot
+import com.romankozak.forwardappmobile.sync.WifiJournalWindow
+import java.io.Writer
+
+/** Sender-only body for the standalone owner and preference scope. */
+internal class WorkspaceOwnerJournal(private val sql: SupportSQLiteDatabase) {
+    fun window(): WifiJournalWindow {
+        check(sql.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workspace_changes'").use { it.moveToFirst() }) {
+            "Owner capture is missing"
+        }
+        return WorkspacePreferenceJournal(sql).window()
+    }
+
+    fun writeImages(history: WifiJournalWindow, after: Long?, writer: Writer) {
+        check(sql.inTransaction())
+        require(history == window())
+        require((after ?: 0L) >= history.lastUnprovenRemoval)
+        require(after == null || after in history.floor until history.head)
+
+        val range = "sequence > ? AND sequence <= ?"
+        val args: Array<Any?> = if (after == null) emptyArray() else arrayOf(after, history.head)
+        if (after != null) {
+            // The journal has after-images. An owner outside this scope could have left it.
+            check(!sql.query("SELECT 1 FROM workspace_changes WHERE $range AND provenance != 'STANDALONE' LIMIT 1", args)
+                .use { it.moveToFirst() }) { "Changed Workspace requires provenance-aware exchange" }
+        }
+        val changedPrefs = "SELECT workspaceId FROM preference_changes WHERE $range"
+        val ownerFilter = if (after == null) "" else
+            " AND id IN (SELECT id FROM workspace_changes WHERE $range UNION $changedPrefs)"
+        val ownerArgs = if (after == null) args else arrayOf<Any?>(after, history.head, after, history.head)
+        val json = gson.newJsonWriter(writer)
+        json.beginObject()
+        json.name("workspaces").beginArray()
+        sql.query("""SELECT id, nameOverride, descriptionOverride, roleCode, createdAt, updatedAt,
+            isDeleted, version, provenance, sourceContextId FROM workspaces
+            WHERE provenance = 'STANDALONE' $ownerFilter ORDER BY id""", ownerArgs).use { rows ->
+            while (rows.moveToNext()) {
+                val id = rows.getString(0)
+                require(id.isNotBlank() && !SystemContexts.isSystem(ContextId(id)) && rows.isNull(9)) {
+                    "Invalid standalone Workspace identity"
+                }
+                val owner = WorkspaceEntity(id, rows.getString(1), rows.getString(2), rows.getString(3),
+                    rows.getLong(4), rows.getLong(5), null, rows.getInt(6) != 0, rows.getLong(7),
+                    rows.getString(8), null)
+                ownerAdapter.write(json, owner.toWorkspaceSnapshot())
+            }
+        }
+        json.endArray()
+        json.name("workspacePresentationPreferences").beginArray()
+        val prefFilter = if (after == null) "" else " AND p.workspaceId IN ($changedPrefs)"
+        val fields = WorkspacePreferenceJournal.fields.joinToString { "p.$it" }
+        sql.query("""SELECT $fields, w.provenance FROM workspace_presentation_preferences p
+            LEFT JOIN workspaces w ON w.id = p.workspaceId
+            WHERE (w.provenance = 'STANDALONE' OR w.id IS NULL) $prefFilter ORDER BY p.workspaceId""", args).use { rows ->
+            while (rows.moveToNext()) {
+                check(!rows.isNull(WorkspacePreferenceJournal.fields.size)) { "Preference has no Workspace owner" }
+                preferenceAdapter.write(json, rows.preferenceImage())
+            }
+        }
+        json.endArray().endObject()
+        json.flush()
+    }
+
+    companion object {
+        const val COVERAGE = 3
+        private val gson = Gson()
+        private val ownerAdapter = gson.getAdapter(WorkspaceSnapshot::class.java)
+        private val preferenceAdapter = gson.getAdapter(WorkspacePresentationPreferencesSnapshot::class.java)
+    }
+}

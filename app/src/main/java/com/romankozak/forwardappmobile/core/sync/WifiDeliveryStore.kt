@@ -122,12 +122,25 @@ internal class WifiDeliveryStore(
     /** For the opt-in preference prototype. The writer owns the cut, row images and pending bytes together. */
     suspend fun preparePreferences(
         direction: WifiDeliveryDirection, directory: File, remote: WifiDeliveryReceiver? = null,
+    ): WifiPreferencePreparation {
+        require(direction.coverageVersion == PREFERENCE_COVERAGE)
+        return prepare(direction, directory, remote)
+    }
+
+    suspend fun prepareWorkspaceOwners(
+        direction: WifiDeliveryDirection, directory: File, remote: WifiDeliveryReceiver? = null,
+    ): WifiPreferencePreparation {
+        require(direction.coverageVersion == WorkspaceOwnerJournal.COVERAGE)
+        return prepare(direction, directory, remote)
+    }
+
+    private suspend fun prepare(
+        direction: WifiDeliveryDirection, directory: File, remote: WifiDeliveryReceiver?,
     ): WifiPreferencePreparation =
         db.withTransaction {
-            require(direction.coverageVersion == PREFERENCE_COVERAGE) { "Unsupported preference coverage" }
             val sender = readSender(direction)
-            val capture = WorkspacePreferenceJournal(sql)
-            val history = capture.preferenceOnlyWindow()
+            val ownerCoverage = direction.coverageVersion == WorkspaceOwnerJournal.COVERAGE
+            val history = windowFor(direction)
             require(history.generation == direction.senderGeneration) { "Obsolete capture generation" }
             val pending = sender.pending
             val action = if (remote == null) {
@@ -150,7 +163,10 @@ internal class WifiDeliveryStore(
                 WifiDeliveryAction.NEGOTIATE_NEW_EPOCH -> WifiPreferencePreparation.RebaselineRequired
                 WifiDeliveryAction.FREEZE_BASELINE, WifiDeliveryAction.FREEZE_DELTA -> withWifiSnapshotSpool(directory) { file ->
                     val from = sender.acknowledgedThrough
-                    file.wifiSnapshotWriter().use { capture.writeImages(history, from, it) }
+                    file.wifiSnapshotWriter().use { writer ->
+                        if (ownerCoverage) WorkspaceOwnerJournal(sql).writeImages(history, from, writer)
+                        else WorkspacePreferenceJournal(sql).writeImages(history, from, writer)
+                    }
                     val manifest = WifiDeliveryManifest(direction, UUID.randomUUID().toString(), from,
                         history.head, persistBody(direction, file))
                     sender.freeze(manifest, history)
@@ -160,8 +176,14 @@ internal class WifiDeliveryStore(
             }
         }
 
+    private fun windowFor(direction: WifiDeliveryDirection) = when (direction.coverageVersion) {
+        PREFERENCE_COVERAGE -> WorkspacePreferenceJournal(sql).preferenceOnlyWindow()
+        WorkspaceOwnerJournal.COVERAGE -> WorkspaceOwnerJournal(sql).window()
+        else -> error("Unsupported delivery coverage")
+    }
+
     suspend fun confirmIdle(remote: WifiDeliveryReceiver) = db.withTransaction {
-        val history = WorkspacePreferenceJournal(sql).preferenceOnlyWindow()
+        val history = windowFor(remote.direction)
         check(history.generation == remote.direction.senderGeneration &&
             readSender(remote.direction).isCaughtUp(remote.direction, remote.appliedThrough, history.head)) {
             "Local preference checkpoint changed during round"

@@ -44,9 +44,10 @@ measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
 zero domain bytes; one edit carried one row (154 bytes in this fixture).
 Physical acceptance of the conflict notice, postponement and persisted
 selection is deferred. A1 build 61251641 predates manual conflict resolution.
-Room 211 installs shared local capture. Next, freeze an owner-aware baseline
-and delta at one committed cut and verify owner dependencies when the owner
-was last changed before the retained window.
+Room 211 installs shared local capture. Sender preparation can freeze standalone
+owners and preferences for an explicitly registered coverage-3 direction.
+Next, implement receiver admission with bounded parsing, owner validation,
+atomic apply and receipt replay for this body.
 Concurrent lifecycle conflicts and dependent tombstones gate rollout. Phone delivery also needs confirmed
 certificate provisioning and listener integration. Device heap and LAN
 latency measurements remain pending.

@@ -509,3 +509,24 @@ and on-wire negotiation of the expanded scope require separate coverage.
 
 The owner relay case and five preference capture regressions passed on
 `bd9e1cda5`. [Filtered app-prod CI](https://github.com/phoenixway/forwardapp-android/actions/runs/48969006163)
+
+### Sender preparation for standalone owners (coverage 3)
+
+An explicitly registered coverage-3 sender freezes a JSON object containing
+`workspaces` followed by `workspacePresentationPreferences`. The baseline
+reads standalone owners including retained tombstones. A delta selects the
+union of changed owner IDs and the owner IDs of changed preferences. It
+reads their current canonical images from the same Room transaction that
+fixes the manifest head. This supplies owner evidence even after an owner's
+last journal image expires. Only preferences changed in the acknowledged
+range appear in a delta. Each array is ordered by owner ID.
+
+The sender streams rows to the bounded spool and commits its digest, bytes
+and pending manifest together. Retry uses the stored bytes. A physical
+removal barrier or expired cursor uses the existing delivery decision.
+A delta containing a changed non-standalone owner fails preparation because
+the after-image alone cannot distinguish an unrelated write from an owner
+leaving scope. The acknowledged cursor is retained. The payload represents
+Workspace rows and preferences only. Placement and dependent lifecycle
+changes still require full delivery. The phone listener and the authenticated
+preference-only negotiation continue using their existing routes.
