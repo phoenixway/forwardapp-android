@@ -205,7 +205,7 @@ on all peers. It exercises the preference scope in process.
 
 ### Day and Planning capture in the opt-in checkpoint store
 
-Coverage 9 observes all columns except `syncedAt` on the following Room
+Since coverage 9 the store observes all columns except `syncedAt` on the following Room
 211 tables. Insert and physical removal always affect the shared sequence.
 
 | Scope | Tables |
@@ -216,5 +216,8 @@ Coverage 9 observes all columns except `syncedAt` on the following Room
 | Extensions | day_planning_scope_extensions, tactical_planning_scope_extensions, strategic_planning_scope_extensions |
 
 Legacy theme documents, activation markers and DataStore are outside this
-capture. Only guarded task and priority text edits have a sparse body.
-[Protocol and fallback](WIFI-INCREMENTAL-DELIVERY.md#day-and-planning-checkpoints-coverage-9)
+capture. Coverage 10 retains the prior priority IDs and Realizes override for
+eligible task updates, and the earlier assignment aggregate for same-plan
+assignment edits. An assignment insert records absence. Scheduling, new
+occurrences and Theme lifecycle remain full-image barriers.
+[Protocol and fallback](WIFI-INCREMENTAL-DELIVERY.md#day-assignments-and-occurrence-edits-coverage-10)

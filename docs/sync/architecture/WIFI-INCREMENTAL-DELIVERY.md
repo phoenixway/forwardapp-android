@@ -711,6 +711,9 @@ integration are complete.
 
 ### Day and Planning checkpoints (coverage 9)
 
+Historical wire format. Coverage 10 keeps the capture, recovery and
+retention rules below and replaces the Day payload and handshake.
+
 Both authenticated endpoints require mode 4 and capability 1024. Previous
 epochs need a new full cut. Finish any pending work using the matching
 protocol before upgrading. Production phone routing remains on full sync.
@@ -755,3 +758,44 @@ export, paged writer, indexed merge and loopback TLS. Activation services
 and unrelated repositories are doubles. This covers a bounded Day fixture,
 without establishing whole-app idle, end-to-end phone performance or a
 constant-memory full importer.
+
+### Day assignments and occurrence edits (coverage 10)
+
+The opt-in Room protocol uses mode 4 and capability 2048. A fresh
+authenticated baseline is mandatory across this change. Reconcile any
+pending transfer with the matching client first. Upgrading the test store
+replaces only its old Day triggers and suffix in one transaction. Shared
+sequence numbers, physical removal evidence and frozen transfers survive.
+The local journal and all realization data are SEMANTIC_NOT_HIERARCHY.
+
+The last array in a delta is now `dayEdits`. It contains at most 256 unique
+(family, id) pairs. Each record has the resulting revision and SHA-256
+digest. The `previous` array contains the digests of the actual predecessors
+retained since the peer's cursor. An initial null represents an absent
+assignment document only. A peer can receive an edit, make another and
+send the result back before the reverse cursor has caught up. Any known
+predecessor must match the entire local record. Intermediate text and link
+values never travel in this proof. Replaying an identical result is inert.
+
+* A task edit carries title, notes, priority IDs and the optional versioned
+  Realizes override. Priority IDs and overrides use canonical JSON strings
+  in the envelope. Only live same-plan priority endpoints are admitted.
+  An occurrence also binds the canonical series digest and its keyed Day.
+  A series change, a new occurrence or a change of occurrence identity
+  still requires full merge. One-off priority text remains eligible.
+* An assignment edit carries the complete per-Day assignment document,
+  including creation time and an explicit empty set for clearing links.
+  Creation and revision are distinct. The receiver validates the canonical
+  Theme payload with local definitions, participations and the live plan.
+  Changed owners must resolve unambiguously on that day. Missing dependencies
+  use full recovery. Editing a definition or participation uses full merge.
+* The 8 KiB payload limits apply separately to text, links with overrides,
+  and the assignment document. The receiver bounds recurring reconciliation
+  by row counts and 1 MiB of stored text for each affected plan. It runs the
+  existing Day resolver within the receipt transaction after all edits.
+  If it would write a repair, the entire delta rolls back and requests
+  full recovery. Partial changes cannot accompany a receipt.
+* Full recovery rejects conflicting equal-version assignment memberships
+  and divergent live task text, including recurring occurrences. Delivery
+  remains pending until the ambiguity is resolved. The Day conflict chooser
+  and production listener remain outside this prototype.

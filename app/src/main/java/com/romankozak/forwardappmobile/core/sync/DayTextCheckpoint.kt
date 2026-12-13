@@ -1,10 +1,10 @@
 package com.romankozak.forwardappmobile.core.sync
 
-import com.google.gson.stream.JsonWriter
-import com.google.gson.stream.JsonReader
-import com.google.gson.stream.JsonToken
 import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
+import com.google.gson.stream.JsonWriter
 import com.romankozak.forwardappmobile.database.AppDatabase
 
 private data class TextRevision(val title: String, val notes: String?, val version: Long, val updatedAt: Long?, val links: DayTaskLinks? = null) {
@@ -19,7 +19,8 @@ private class TextTarget(
     val replace: suspend (TextRevision) -> Unit,
 )
 
-internal fun SupportSQLiteDatabase.dayTextByteExpression(family: String) = query("PRAGMA table_info($family)").use { fields ->
+internal fun SupportSQLiteDatabase.dayTextByteExpression(family: String) =
+    query("PRAGMA table_info($family)").use { fields ->
         buildList {
             while (fields.moveToNext()) if (fields.getString(2) == "TEXT") {
                 add("coalesce(length(CAST(`${fields.getString(1)}` AS BLOB)),0)")
@@ -29,7 +30,6 @@ internal fun SupportSQLiteDatabase.dayTextByteExpression(family: String) = query
 
 // Hash canonical transport fields, never device-local sync acknowledgements. The prior
 // image is reconstructible only if every change stayed within the captured fields.
-
 private suspend fun AppDatabase.textTarget(family: String, id: String): TextTarget {
     require(family == "day_tasks" || family == "day_focus_items")
     val sql = openHelper.writableDatabase
@@ -47,7 +47,7 @@ private suspend fun AppDatabase.textTarget(family: String, id: String): TextTarg
         val links = DayTaskLinks(task.realizedDayFocusItemIds, task.realizesOverride)
         fun edit(value: TextRevision) = task.copy(title = value.title, notes = value.notes,
             version = value.version, updatedAt = value.updatedAt, syncedAt = null,
-            realizedDayFocusItemIds = requireNotNull(value.links).ids, realizesOverride = requireNotNull(value.links).overrides)
+            realizedDayFocusItemIds = requireNotNull(value.links).ids, realizesOverride = value.links.overrides)
         return TextTarget(TextRevision(task.title, task.notes, task.version, task.updatedAt, links),
             task.dayPlanId, seriesProof(task),
             { dayFingerprint(edit(it).toCanonicalDaySnapshot()) }, { dayTaskDao().updateRaw(edit(it)) })

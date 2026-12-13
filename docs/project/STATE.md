@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Day assignment and occurrence deltas
+
+Coverage 10 adds Day Theme assignment documents, task priority links and
+single-occurrence edits to the authenticated checkpoint prototype. The
+receiver checks intermediate revision evidence and recurring realization
+closure in the same transaction as the receipt. Production phone sync
+continues to use full snapshots.
+[Protocol and limits](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#day-assignments-and-occurrence-edits-coverage-10)
+
 ## 2026-12-13 - Day changes in authenticated Room checkpoints
 
 Coverage 9 captures Day, Theme, recurrence and Planning writes in the

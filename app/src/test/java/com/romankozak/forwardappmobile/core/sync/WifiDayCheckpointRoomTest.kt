@@ -405,4 +405,31 @@ class WifiDayCheckpointRoomTest {
             assertEquals(emptyList<String>(), b.db.dayTaskDao().getTaskById("t0")?.realizedDayFocusItemIds)
         }
     }
+
+    @Test fun coverageNineStoreUpgradesWithANewBaselineAndKeepsTheSharedSequence() = runBlocking {
+        peers { a, b ->
+            val old = WifiDeliveryDirection(ab.bindingId, WorkspaceOwnerJournal(a.sql).window().generation,
+                WorkspaceOwnerJournal(b.sql).window().generation, 9, "old")
+            a.store.register(old, WifiDeliveryStore.Role.SEND)
+            b.store.register(old, WifiDeliveryStore.Role.RECEIVE)
+            a.seed(1)
+            val history = WorkspaceOwnerJournal(a.sql).window()
+            a.db.withTransaction {
+                // Keep the existing source trigger names and simulate the previous journal layout.
+                a.sql.execSQL("DROP TABLE day_checkpoint_changes")
+                a.sql.execSQL("""CREATE TABLE day_checkpoint_changes(sequence INTEGER PRIMARY KEY,
+                    family TEXT, rowId TEXT, title TEXT, notes TEXT, version INTEGER, updatedAt INTEGER)""")
+            }
+            a.store.install()
+            assertEquals(history, WorkspaceOwnerJournal(a.sql).window())
+            val first = delivered(a, b)
+            assertTrue(first.isFullRoomImage)
+            assertNotEquals(old.epoch, first.direction.epoch)
+            assertEquals(10, first.direction.coverageVersion)
+            DayTaskRealizationRepository(a.db).toggle("t0", "p", 3000L)
+            a.store.install()
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(emptyList<String>(), b.db.dayTaskDao().getTaskById("t0")?.realizedDayFocusItemIds)
+        }
+    }
 }

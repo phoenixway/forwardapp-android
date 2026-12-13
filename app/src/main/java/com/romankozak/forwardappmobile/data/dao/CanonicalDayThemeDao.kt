@@ -124,6 +124,9 @@ interface CanonicalDayThemeDao {
         isActive: Boolean,
     )
 
+    @Query("SELECT * FROM day_theme_assignment_documents WHERE dayPlanId IN (:planIds)")
+    suspend fun getAssignmentsForCheckpoint(planIds: List<String>): List<DayThemeAssignmentDocumentEntity>
+
     @Query("SELECT * FROM day_theme_assignment_documents")
     suspend fun getAllAssignmentDocumentsSync(): List<DayThemeAssignmentDocumentEntity>
 

@@ -1,8 +1,8 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
-import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
+import com.romankozak.forwardappmobile.database.AppDatabase
 
 private data class DayTextCandidate(val id: String, val version: Long, val title: String, val notes: String?)
 
@@ -32,12 +32,15 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
         .map { DayTextCandidate(it.id, it.version, it.title, it.notes) })
     validate("day_focus_items", snapshot.dayFocusItems.asSequence().filter { !it.isDeleted && it.recurrence == null }
         .map { DayTextCandidate(it.id, it.version, it.title, it.notes) })
-    for (incoming in snapshot.dayThemeAssignmentDocuments.orEmpty()) {
-        val local = canonicalDayThemeDao().getAssignmentDocumentByDayPlanId(incoming.dayPlanId) ?: continue
-        if (local.version == incoming.version) {
-            require(local.isDeleted == incoming.isDeleted && (local.isDeleted ||
-                local.toCanonicalSnapshot().memberships() == incoming.memberships())) {
-                "Conflicting Day theme assignments"
+    for (batch in snapshot.dayThemeAssignmentDocuments.orEmpty().asSequence().chunked(32)) {
+        val incomingByPlan = batch.associateBy { it.dayPlanId }
+        for (local in canonicalDayThemeDao().getAssignmentsForCheckpoint(incomingByPlan.keys.toList())) {
+            val incoming = incomingByPlan.getValue(local.dayPlanId)
+            if (local.version == incoming.version) {
+                require(local.isDeleted == incoming.isDeleted && (local.isDeleted ||
+                    local.toCanonicalSnapshot().memberships() == incoming.memberships())) {
+                    "Conflicting Day theme assignments"
+                }
             }
         }
     }
