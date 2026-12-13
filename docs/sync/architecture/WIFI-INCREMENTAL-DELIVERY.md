@@ -941,7 +941,7 @@ conflicting retirement without advancing the receipt.
 
 ### Detached tasks and related references (coverage 14)
 
-The opt-in Room exchange uses mode 4 and capability 32768. Finish
+Coverage 14 used mode 4 and capability 32768. Finish
 outstanding transfers before upgrading and establish a new baseline in
 each direction. Production phone routing remains unchanged.
 
@@ -983,3 +983,48 @@ with indexed full merge and covers a split preserving an edited future
 occurrence, explicit priorities and themes, independent replacements,
 and an omitted RELATED row followed by a valid retry. These tests use
 loopback connections. Physical phone acceptance remains deferred.
+
+### Planning composition (coverage 15)
+
+The opt-in Room path uses mode 4 and capability 65536. Drain older
+transfers before upgrading and start a new baseline per direction.
+The new local journal captures the previous relation order alongside
+version, update time and deletion state. The Room domain schema and
+Planning v5 export remain unchanged.
+
+* The sender emits one canonical `PlanningCommitmentRelationRecord` per
+  changed ID after participation edits in `dayEdits`. The `endpoints`
+  digest covers the ordered pair of commitment IDs, each commitment's
+  scope, role, Orientation and creation time, plus scope kind and creation
+  time. Independent status, order and edit clocks stay outside that identity.
+  The `previous` array includes intermediate revisions. Delivery ACK state
+  stays local. Relation add, reorder, remove and re-add are eligible.
+* Both paths use the same version arbitration. The receiver checks prior
+  state, immutable identity and endpoint evidence, then stages the winners.
+  It validates the entire prospective live COMPONENT_OF graph, including
+  paths known only to the receiver and paths across scopes. Shared Planning
+  validation rejects cycles, self-links, duplicate live tuples and unavailable
+  endpoints. A divergent equal revision blocks the receipt.
+* An occurrence's participation and all incident edge retirements commit
+  with one receipt. Removing a link alone leaves its participants intact.
+  Detachment and split retire incident links. They do not imply carry.
+  A missing prerequisite can request a full v5 retry. A failed graph or
+  endpoint identity check rolls back the whole packet.
+* The receiver checks the size of its live graph before loading it. More
+  than 2,048 existing live edges or 1 MiB of live relation text requests
+  full recovery. The existing 256-event suffix and 32 KiB image limits
+  bound incoming changes. Tombstone history is read by exact ID. Live
+  endpoint checks use batches of at most 400 IDs and verify scope and
+  Orientation availability in SQL.
+
+The production phone listener still uses full snapshots. Carried
+participations and other unsupported writes remain full-image barriers.
+
+[Filtered app-prod run 49111899475](https://github.com/phoenixway/forwardapp-android/actions/runs/49111899475)
+passed all 191 tests on `4b7dbcfa0` without skips. Room loopback cases
+compare relation state with indexed full merge, relay cross-day retirement
+through three peers, and reach idle after reverse delivery of coalesced
+revisions. A receiver-only cycle, conflicting reorder and removal, omitted
+retirement and altered endpoint proof preserve the previous receipt.
+Over 2,000 retired rows did not force full recovery for an independent
+live edge. Physical phone acceptance remains deferred.

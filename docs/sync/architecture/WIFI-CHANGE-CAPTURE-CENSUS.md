@@ -260,3 +260,12 @@ capture. Recurrence V2 owns occurrence identity, Planning V3 owns the
 links and Day Theme documents own membership. The journal remains
 SEMANTIC_NOT_HIERARCHY transport evidence.
 [Pair admission and limitations](WIFI-INCREMENTAL-DELIVERY.md#detached-tasks-and-related-references-coverage-14)
+
+### Planning composition capture
+
+Coverage 15 records insertion and forward revisions of COMPONENT_OF rows,
+including order changes, explicit re-add and incident link retirement.
+Changing the durable tuple or creation time requires full recovery.
+Physical removal remains fenced. Planning V3 owns the graph and its
+lifecycle. This is SEMANTIC_NOT_HIERARCHY transport evidence.
+[Admission and bounds](WIFI-INCREMENTAL-DELIVERY.md#planning-composition-coverage-15)

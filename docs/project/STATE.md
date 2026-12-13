@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Planning composition deltas
+
+Coverage 15 adds COMPONENT_OF creation, ordering, removal, re-add and
+incident link retirement to the authenticated Room prototype. It validates
+the prospective live graph before publishing a receipt. The domain schema,
+Planning v5 wire contract and production phone routing are unchanged.
+[Contract and limits](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#planning-composition-coverage-15)
+
 ## 2026-12-13 - Task detachment and per-task references
 
 Coverage 14 adds captured replacement pairs and typed DAY_TASK RELATED
