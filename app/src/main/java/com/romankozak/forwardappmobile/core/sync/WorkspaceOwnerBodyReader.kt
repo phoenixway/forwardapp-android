@@ -30,7 +30,7 @@ private class RowReader(private val source: Reader) : Reader() {
     override fun close() = source.close()
 }
 
-private val strings = setOf("endpoints", "detachedTo", "detachedFrom", "image", "date", "zone", "priorities", "series", "intent", "assignments", "previous", "result", "family", "notes", "hierarchyId", "title", "anchorPlacementId", "parentContainerId", "lifecycleResolution", "id", "nameOverride", "descriptionOverride", "roleCode", "provenance",
+private val strings = setOf("endpoints", "carrySource", "detachedTo", "detachedFrom", "image", "date", "zone", "priorities", "series", "intent", "assignments", "previous", "result", "family", "notes", "hierarchyId", "title", "anchorPlacementId", "parentContainerId", "lifecycleResolution", "id", "nameOverride", "descriptionOverride", "roleCode", "provenance",
     "sourceContextId", "parentWorkspaceId", "workspaceId", "defaultViewModeName")
 private val numbers = setOf("siblingOrder", "createdAt", "updatedAt", "version", "workspaceOrder", "syncedAt")
 private val ownerFields = setOf("lifecycleBlocked", "lifecycleResolution", "lifecycleComplete", "id", "nameOverride", "descriptionOverride", "roleCode", "createdAt", "updatedAt",
@@ -119,7 +119,7 @@ internal suspend fun readWorkspaceOwnerBody(
             json.beginArray()
             while (json.hasNext()) {
                 source.nextRow()
-                acceptDay.accept(json.row(dayTextFields + assignmentFields + initialDayFields + checkpointFields + "detachedFrom" + "detachedTo"))
+                acceptDay.accept(json.row(dayTextFields + assignmentFields + initialDayFields + checkpointFields + "detachedFrom" + "detachedTo" + "carrySource"))
             }
             json.endArray()
         }
