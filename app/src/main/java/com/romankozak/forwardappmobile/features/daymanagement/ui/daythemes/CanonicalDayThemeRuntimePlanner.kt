@@ -4,7 +4,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_manag
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeCarryDecision
-import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeCarryRule
+import com.romankozak.forwardappmobile.data.daythemes.decideCarry
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.ThemeDefinitionSnapshot
 import com.romankozak.forwardappmobile.shared.core.models.day.canonicalDayThemeId
 
@@ -131,10 +131,7 @@ internal fun planCanonicalDayThemeRuntimeUpdate(
         val switchChanged = currentSwitch != uiTheme.carryForward
         val carryRule = if (calendarDayStartMillis != null && switchChanged) {
             val decision = DayThemeCarryDecision(uiTheme.carryForward, dayPlanId, calendarDayStartMillis, uiTheme.budgetPercent, uiTheme.order)
-            DayThemeCarryRule(
-                legacyEnabled = previousRule?.legacyEnabled ?: existingDefinition?.carryForward ?: false,
-                decisions = previousRule?.decisions.orEmpty().filter { it.afterDayStartMillis < calendarDayStartMillis } + decision,
-            )
+            existingDefinition.decideCarry(decision)
         } else previousRule
         val transportSwitch = carryRule?.decisions?.lastOrNull()?.enabled ?: uiTheme.carryForward
 

@@ -42,6 +42,14 @@ private data class ThemeState(val theme: DayThemeSnapshot, val member: PlanningC
     fun result() = dayFingerprint(listOf(themeDigest(), memberDigest()))
 }
 
+// A carry decision captures the defaults at switch time. Later Day edits
+// can legitimately change budget and order without changing those defaults.
+internal suspend fun AppDatabase.requireThemeCarrySource(themeId: String, plan: String, start: Long) {
+    val state = themeState(canonicalDayThemeId(plan, themeId))
+    requireWorkspaceCoverage(state.theme.themeId == themeId && state.theme.dayPlanId == plan &&
+        verifiedRecurrenceDay(plan)?.start == start) { "Mismatched Day theme carry source" }
+}
+
 private suspend fun AppDatabase.themeState(id: String): ThemeState {
     val dao = canonicalDayThemeDao()
     val item = dao.getDayThemeById(id)?.toCanonicalSnapshot()?.copy(syncedAt = null)

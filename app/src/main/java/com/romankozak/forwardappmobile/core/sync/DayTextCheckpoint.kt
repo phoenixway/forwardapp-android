@@ -132,6 +132,10 @@ internal suspend fun AppDatabase.writeDayTextChanges(
             val family = rows.getString(0)
             val id = rows.getString(1)
             nextRow()
+            if (family == THEME_CARRY) {
+                writeThemeCarry(id, after, json)
+                continue
+            }
             if (family == DAY_THEMES) {
                 writeDayTheme(id, after, json, themeOrders)
                 continue

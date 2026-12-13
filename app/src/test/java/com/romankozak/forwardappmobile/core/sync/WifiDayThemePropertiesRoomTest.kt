@@ -25,11 +25,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.SQLiteMode
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [32])
-@SQLiteMode(SQLiteMode.Mode.NATIVE)
-class WifiDayThemePropertiesRoomTest : WifiDayCheckpointFixture() {
-    private fun WifiTestNode.themes(): DayThemeRepository {
+abstract class WifiDayThemeFixture : WifiDayCheckpointFixture() {
+    internal fun WifiTestNode.themes(): DayThemeRepository {
         val dao = db.canonicalDayThemeDao()
         val bootstrap = CanonicalOrientationBootstrapper(db, db.orientationDao(), db.goalDao(), db.mainBeaconDao(),
             db.arcQuestDao(), dao, CanonicalDayThemeBootstrapper(db, db.dayThemeDocumentDao(), dao))
@@ -38,21 +35,26 @@ class WifiDayThemePropertiesRoomTest : WifiDayCheckpointFixture() {
             CanonicalDayThemePlanningAdapter(db.planningDao(), bridge, mockk(relaxed = true), db))
     }
 
-    private suspend fun WifiTestNode.item(id: String = themeId) =
+    internal suspend fun WifiTestNode.item(id: String = themeId) =
         requireNotNull(db.canonicalDayThemeDao().getDayThemeById(id))
 
-    private suspend fun WifiTestNode.member(id: String = themeId) =
+    internal suspend fun WifiTestNode.member(id: String = themeId) =
         requireNotNull(db.planningDao().getCommitment(canonicalDayThemeCommitmentId(id).value))
 
-    private suspend fun WifiTestNode.change(plan: String = day.scopeId, transform: (DayTheme) -> DayTheme) {
+    internal suspend fun WifiTestNode.change(plan: String = day.scopeId, transform: (DayTheme) -> DayTheme) {
         themes().update(plan) { it.copy(themes = it.themes.map(transform)) }
     }
 
-    private suspend fun WifiTestNode.setup() {
+    internal suspend fun WifiTestNode.setup() {
         seed(1)
         addTheme()
     }
+}
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [32])
+@SQLiteMode(SQLiteMode.Mode.NATIVE)
+class WifiDayThemePropertiesRoomTest : WifiDayThemeFixture() {
     @Test fun budgetOnlyPreservesPlanningClockAndCanBeEditedInReverse() = runBlocking {
         peers { a, b ->
             a.setup()
@@ -212,12 +214,12 @@ class WifiDayThemePropertiesRoomTest : WifiDayCheckpointFixture() {
         }
     }
 
-    @Test fun carrySwitchAndActivationStillRequireFullRecovery() = runBlocking {
+    @Test fun carrySwitchUsesDeltaWhileActivationStillRequiresFullRecovery() = runBlocking {
         peers { a, b ->
             a.setup()
             assertTrue(delivered(a, b).isFullRoomImage)
             a.change { it.copy(carryForward = true) }
-            assertTrue(delivered(a, b).isFullRoomImage)
+            assertFalse(delivered(a, b).isFullRoomImage)
             assertTrue(requireNotNull(b.db.canonicalDayThemeDao().getThemeDefinitionById("theme")).carryForward)
             a.change { it.copy(isActive = false) }
             assertTrue(delivered(a, b).isFullRoomImage)
