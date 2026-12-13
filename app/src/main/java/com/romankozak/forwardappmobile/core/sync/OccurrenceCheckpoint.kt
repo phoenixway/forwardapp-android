@@ -163,7 +163,7 @@ internal suspend fun AppDatabase.applyOccurrence(
         val dao = dayTaskDao()
         val local = dao.getTaskById(id)
         val current = local?.toCanonicalDaySnapshot()
-        progress.checkCompletion(current, next)
+        if (current != null || creation != null) progress.checkCompletion(current, next)
         when {
             source != null || creation != null -> {
                 require(from == null && to == null && null in previous)

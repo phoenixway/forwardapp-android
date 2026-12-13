@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import com.google.gson.JsonParser
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toSnapshot
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DailyMetric
 import com.romankozak.forwardappmobile.data.dao.progressMetricId
 import com.romankozak.forwardappmobile.data.repository.DAY_PROGRESS
@@ -156,6 +157,62 @@ class WifiDayProgressRoomTest : WifiDayProgressFixture() {
             assertFalse(requireNotNull(b.db.dayTaskDao().getTaskById("t0")).completed)
             assertEquals(1, b.metric().tasksCompleted)
             assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
+        }
+    }
+
+    @Test fun sameRateDifferentCompletedTasksBlockFullBaselineToo() = runBlocking {
+        peers { a, b ->
+            a.seed(2)
+            b.seed(2)
+            a.repository().completeTask("t0")
+            b.repository().completeTask("t1")
+            assertEquals(a.metric().completionRate, b.metric().completionRate)
+            val failure = runCatching { round(a, b) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertTrue((listOfNotNull(failure) + failure!!.suppressed).any {
+                it.message.orEmpty().contains("Conflicting completed tasks at equal Day progress")
+            })
+            assertEquals(listOf("t1"), b.db.dayTaskDao().getAllTasksSync().filter { it.completed }.map { it.id })
+        }
+    }
+
+    @Test fun fullMetricMergeRejectsDivergentTiesAndProtectsNewerLocalObservations() = runBlocking {
+        peers { a, _ ->
+            a.seed(1)
+            val dao = a.db.dailyMetricDao()
+            val key = progressMetricId(day.scopeId)
+            val metric = DailyMetric(id = key, dayPlanId = day.scopeId, date = day.start, tasksPlanned = 1,
+                morningEnergyLevel = 3, version = 2, createdAt = 1000, updatedAt = 2000)
+            dao.insert(metric)
+            suspend fun merge(next: DailyMetric) =
+                a.db.mergeDailyMetrics(dao, listOf(next.toSnapshot()), emptyMap(), restore = false)
+            merge(metric.copy(version = 1, morningEnergyLevel = null))
+            assertEquals(metric, a.metric())
+            assertTrue(runCatching { merge(metric.copy(tasksPlanned = 4)) }.isFailure)
+            assertTrue(runCatching { merge(metric.copy(version = 3, morningEnergyLevel = null)) }.isFailure)
+            assertEquals(metric, a.metric())
+            val newer = metric.copy(version = 3, tasksPlanned = 2, updatedAt = 3000)
+            merge(newer)
+            assertEquals(newer, a.metric())
+            a.db.mergeDailyMetrics(dao, listOf(metric.toSnapshot()), emptyMap(), restore = true)
+            assertEquals(metric, a.metric())
+        }
+    }
+
+    @Test fun completedOnCreationAndRecurringCompletionMatchFullMerge() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            val recurring = a.create(null)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val repo = a.repository()
+            val next = repo.addTaskToDayPlan(
+                com.romankozak.forwardappmobile.core.data.models.entities.day_management.NewTaskParameters(
+                    dayPlanId = day.scopeId, title = "new", id = "one"))
+            repo.completeTask(next.id)
+            repo.completeTask(recurring.id)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(2, b.metric().tasksCompleted)
+            compareFullMerge(a, b)
         }
     }
 }

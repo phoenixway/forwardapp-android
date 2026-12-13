@@ -46,6 +46,7 @@ internal suspend fun AppDatabase.mergeDailyMetrics(
 private fun metricWinner(local: DailyMetric, incoming: DailyMetric): DailyMetric? {
     require(local.dayPlanId == incoming.dayPlanId && local.date == incoming.date) { "Day progress moved" }
     if (incoming.version < local.version) return null
+    require(incoming.sameObservations(local)) { "Conflicting daily observations" }
     if (incoming.version > local.version) return incoming
     val left = local.toSnapshot()
     val right = incoming.toSnapshot()
@@ -55,3 +56,8 @@ private fun metricWinner(local: DailyMetric, incoming: DailyMetric): DailyMetric
     return incoming.copy(createdAt = minOf(left.createdAt, right.createdAt), updatedAt = maxOf(left.updatedAt, right.updatedAt))
         .takeUnless { it.toSnapshot() == left }
 }
+
+internal fun DailyMetric.sameObservations(other: DailyMetric) =
+    totalBreakTime == other.totalBreakTime && morningEnergyLevel == other.morningEnergyLevel &&
+        eveningEnergyLevel == other.eveningEnergyLevel && overallMood == other.overallMood &&
+        stressLevel == other.stressLevel && customMetrics == other.customMetrics

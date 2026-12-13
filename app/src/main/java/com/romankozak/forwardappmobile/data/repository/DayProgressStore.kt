@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.data.repository
 
 import androidx.room.withTransaction
+import com.romankozak.forwardappmobile.core.data.models.entities.ai.WeeklyInsights
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DailyMetric
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayPlan
 import com.romankozak.forwardappmobile.data.dao.DayTaskTotals
@@ -55,3 +56,14 @@ internal suspend fun AppDatabase.saveDayProgress(
     dayPlanDao().update(plan.withProgress(metric, revision))
     if (capture != null) finishProgressCapture(capture, plan, prior)
 }
+
+internal fun weeklyInsights(metrics: List<DailyMetric>) = WeeklyInsights(
+    totalDays = metrics.size,
+    averageCompletionRate = if (metrics.isEmpty()) 0f else metrics.map { it.completionRate }.average().toFloat(),
+    totalActiveTime = metrics.sumOf { it.totalActiveTime },
+    averageTasksPerDay = if (metrics.isEmpty()) 0f else metrics.map { it.tasksPlanned }.average().toFloat(),
+    bestDay = metrics.maxByOrNull { it.completionRate },
+    worstDay = metrics.minByOrNull { it.completionRate },
+    totalTasks = metrics.sumOf { it.tasksPlanned },
+    completedTasks = metrics.sumOf { it.tasksCompleted },
+)

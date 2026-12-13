@@ -82,11 +82,6 @@ class DayManagementRepository
             const val PRIORITY_RANK_MEDIUM = 2
             const val PRIORITY_RANK_LOW = 3
             const val PRIORITY_RANK_NONE = 4
-            const val DAYS_IN_WEEK = 7
-            const val HOURS_IN_DAY = 24
-            const val MINUTES_IN_HOUR = 60
-            const val SECONDS_IN_MINUTE = 60
-            const val MILLIS_IN_SECOND = 1000L
             const val MILLIS_IN_MINUTE = 60000L
         }
 
@@ -567,38 +562,13 @@ class DayManagementRepository
             }
 
         fun getWeeklyInsights(startOfWeek: Long): Flow<WeeklyInsights> {
-            val endOfWeek =
-                startOfWeek +
-                    (DAYS_IN_WEEK * HOURS_IN_DAY * MINUTES_IN_HOUR * SECONDS_IN_MINUTE * MILLIS_IN_SECOND)
-            return dailyMetricDao.getMetricsForDateRange(startOfWeek, endOfWeek).map { metrics ->
-                if (metrics.isEmpty()) {
-                    WeeklyInsights(
-                        totalDays = 0,
-                        averageCompletionRate = 0f,
-                        totalActiveTime = 0,
-                        averageTasksPerDay = 0f,
-                        bestDay = null,
-                        worstDay = null,
-                        totalTasks = 0,
-                        completedTasks = 0,
-                    )
-                } else {
-                    val totalTasks = metrics.sumOf { it.tasksPlanned }
-                    val completedTasks = metrics.sumOf { it.tasksCompleted }
-
-                    WeeklyInsights(
-                        totalDays = metrics.size,
-                        averageCompletionRate = metrics.map { it.completionRate }.average().toFloat(),
-                        totalActiveTime = metrics.sumOf { it.totalActiveTime },
-                        averageTasksPerDay = metrics.map { it.tasksPlanned }.average().toFloat(),
-                        bestDay = metrics.maxByOrNull { it.completionRate },
-                        worstDay = metrics.minByOrNull { it.completionRate },
-                        totalTasks = totalTasks,
-                        completedTasks = completedTasks,
-                    )
-                }
-            }
+            val nextWeek = Calendar.getInstance().apply {
+                timeInMillis = startOfWeek
+                add(Calendar.DATE, 7)
+            }.timeInMillis
+            return dailyMetricDao.getMetricsForDateRange(startOfWeek, nextWeek - 1).map { weeklyInsights(it) }
         }
+
         fun observeRecurrenceRuleChanges(): Flow<Unit> = canonicalRecurrenceMaterializationAdapter.observeRuleChanges()
 
         suspend fun materializeCanonicalRecurrenceForDate(date: Long) {

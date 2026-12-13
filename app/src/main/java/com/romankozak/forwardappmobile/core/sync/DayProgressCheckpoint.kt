@@ -86,9 +86,11 @@ internal class ProgressAdmission(private val db: AppDatabase) {
             val next = plan.withProgress(metric, revision)
             val result = row.required<String>("result")
             val current = db.dailyMetricDao().byId(metric.id)
+            val observations = current ?: db.dailyMetricDao().latestObservation(id)
+            require(observations == null || metric.sameObservations(observations)) { "Conflicting daily observations" }
             val prior = progressDigest(plan, current)
             require(metric.matches(db.dayTaskDao().progressTotals(id))) { "Day progress conflicts with local tasks" }
-            if (prior == result && plan.version == revision && current == metric) continue
+            if (prior == result && plan.version == revision && current?.toSnapshot() == metric.toSnapshot()) continue
             requireWorkspaceCoverage(prior in row.required<Set<*>>("previous") &&
                 revision > plan.version && metric.version > (current?.version ?: 0L)) {
                 "Different Day progress predecessor"
