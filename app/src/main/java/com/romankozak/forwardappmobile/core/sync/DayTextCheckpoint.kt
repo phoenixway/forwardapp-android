@@ -5,6 +5,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import com.google.gson.stream.JsonWriter
+import com.romankozak.forwardappmobile.data.repository.DAY_PROGRESS
 import com.romankozak.forwardappmobile.database.AppDatabase
 
 private data class TextRevision(val title: String, val notes: String?, val version: Long, val updatedAt: Long?, val links: DayTaskLinks? = null) {
@@ -68,7 +69,7 @@ internal fun AppDatabase.writeDayPredecessors(
     json.name("previous").beginArray()
     openHelper.writableDatabase.query("""SELECT title,notes,version,updatedAt,payload,intent,
         originVersion,description,taskType,priority,estimate,strictness,points,budget,priorEnd,priorDeleted,
-        priorOrder,priorScheduled,priorDue,priorStatus,priorLevel,priorRelationOrder
+        priorOrder,priorScheduled,priorDue,priorStatus,priorLevel,priorRelationOrder,priorCompleted,priorCompletedAt
         FROM day_checkpoint_changes WHERE sequence>? AND family=? AND rowId=? ORDER BY sequence""",
         arrayOf<Any?>(after, family, id)).use { rows ->
         check(rows.count in 1..256)
@@ -117,11 +118,15 @@ internal suspend fun AppDatabase.writeDayTextChanges(
           GROUP BY family,rowId
         ) grouped ON c.sequence=grouped.firstSeq
         ORDER BY CASE c.family WHEN 'canonical_recurring_series' THEN 0 WHEN 'day_focus_items' THEN 1
-            WHEN 'day_tasks' THEN 2 WHEN 'planning_commitment_relations' THEN 4 ELSE 3 END,c.sequence""", args).use { rows ->
+            WHEN 'day_tasks' THEN 2 WHEN 'planning_commitment_relations' THEN 4 WHEN '$DAY_PROGRESS' THEN 5 ELSE 3 END,c.sequence""", args).use { rows ->
         while (rows.moveToNext()) {
             val family = rows.getString(0)
             val id = rows.getString(1)
             nextRow()
+            if (family == DAY_PROGRESS) {
+                writeDayProgress(id, after, json)
+                continue
+            }
             if (family == COMPOSITION) {
                 writeComposition(id, after, json)
                 continue
@@ -140,7 +145,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
             }
             if (rows.getInt(5) != 0) {
                 writeOccurrence(family, id, after, json, rows.getString(6), detachments[id], rows.getString(7),
-                    authored = rows.getInt(8) == 1, inserted = rows.isNull(2))
+                    authored = rows.getInt(8) == 1, inserted = rows.isNull(2), completion = rows.getInt(5) == 2)
                 continue
             }
             val time = if (rows.isNull(3)) null else rows.getLong(3)

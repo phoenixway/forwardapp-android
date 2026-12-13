@@ -15,8 +15,21 @@ import com.romankozak.forwardappmobile.core.data.models.entities.day_management.
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import kotlinx.coroutines.flow.Flow
 
+data class DayTaskTotals(
+    val planned: Int, val completed: Int, val plannedMinutes: Long, val activeMinutes: Long, val points: Int,
+) {
+    fun completionRate() = if (planned == 0) 0f else completed.toFloat() / planned
+}
+
 @Dao
 interface DayTaskDao {
+    @Query("""SELECT COUNT(*) AS planned, COALESCE(SUM(completed),0) AS completed,
+        COALESCE(SUM(estimatedDurationMinutes),0) AS plannedMinutes,
+        COALESCE(SUM(actualDurationMinutes),0) AS activeMinutes,
+        COALESCE(SUM(CASE WHEN completed=1 AND points>0 THEN points ELSE 0 END),0) AS points
+        FROM day_tasks WHERE dayPlanId=:plan AND isDeleted=0""")
+    suspend fun progressTotals(plan: String): DayTaskTotals
+
     @Query("SELECT * FROM day_tasks WHERE id IN (:ids)")
     suspend fun findTasksForMerge(ids: List<String>): List<DayTask>
 

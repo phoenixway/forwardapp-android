@@ -7,6 +7,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.day_management.
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.TaskRealizesOverride
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toSnapshot
 import com.romankozak.forwardappmobile.data.recurrence.reconcileRecurringTaskLinks
+import com.romankozak.forwardappmobile.data.repository.DAY_PROGRESS
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringSeriesKind
 
@@ -90,6 +91,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
     private val owners = mutableSetOf<DayReferenceOwner>()
     private val detachments = DetachmentAdmission()
     private val inserts = StandaloneTaskAdmission()
+    private val progress = ProgressAdmission(db)
     private val composition = CompositionAdmission(db)
 
     suspend fun accept(row: Map<String, Any?>) {
@@ -98,6 +100,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         require(id.isNotBlank() && id.toByteArray().size <= 4096 && seen.size < 256 && seen.add(family to id))
         when {
             family == "day_plans" -> db.applyInitialDay(row, id)
+            family == DAY_PROGRESS -> { progress.accept(row, id); plans.add(id) }
             family == SERIES -> db.applySeriesChange(row, id, plans)
             family == DAY_REFERENCES -> owners.add(db.applyDayReference(row, id))
             family == COMPOSITION -> composition.accept(row, id)
@@ -107,7 +110,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
                 plans.add(id)
             }
             "image" in row -> {
-                plans.add(db.applyOccurrence(row, family, id, detachments, inserts))
+                plans.add(db.applyOccurrence(row, family, id, detachments, inserts, progress))
                 owners.add(DayReferenceOwner(if (family == "day_focus_items") "DAY_FOCUS" else "DAY_TASK", id))
             }
             else -> db.applyDayTextChange(row)?.let { plans.add(it) }
@@ -125,6 +128,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         for (owner in owners) db.requireDayReferences(owner)
         detachments.finish(db)
         inserts.finish(db)
+        progress.finish()
         val journal = WorkspaceOwnerJournal(sql)
         for (plan in plans) {
             sql.requireBoundedRealization(plan)

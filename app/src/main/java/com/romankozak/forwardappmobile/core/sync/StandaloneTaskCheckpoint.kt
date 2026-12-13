@@ -8,7 +8,8 @@ import com.romankozak.forwardappmobile.database.AppDatabase
 
 internal fun DayTaskSnapshot.requireAuthoredTask() {
     requireWorkspaceCoverage(version > 0 && recurrence == null && realizesOverride == null &&
-        status == TaskStatus.NOT_STARTED.name && !completed && completedAt == null &&
+        ((status == TaskStatus.NOT_STARTED.name && !completed && completedAt == null) ||
+            (version > 1 && status == TaskStatus.COMPLETED.name && completed && completedAt != null)) &&
         actualDurationMinutes == null && (!isDeleted || version > 1)) { "Unsupported standalone task creation" }
 }
 
@@ -17,6 +18,7 @@ internal fun DayTaskSnapshot.requireAuthoredTask() {
 internal fun DayTaskSnapshot.requireStandaloneRevision(local: DayTaskSnapshot?, previous: Set<*>) {
     require(null !in previous) { "Unproven standalone task" }
     requireWorkspaceCoverage(local != null && local.copy(order = order, version = version, updatedAt = updatedAt,
+        completed = completed, completedAt = completedAt, status = status,
         title = title, notes = notes, realizedDayFocusItemIds = realizedDayFocusItemIds) == this) {
         "Unsupported standalone task revision"
     }

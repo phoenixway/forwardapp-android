@@ -60,6 +60,7 @@ class DayManagementRepository
         private val dayFocusItemDao: DayFocusItemDao,
         private val dayTaskDao: DayTaskDao,
         private val dailyMetricDao: DailyMetricDao,
+        private val dayProgressStore: DayProgressStore,
         private val canonicalDayPlanningAdapter: CanonicalDayPlanningAdapter,
         private val goalDao: com.romankozak.forwardappmobile.features.contexts.data.dao.GoalDao,
         private val contextDao: com.romankozak.forwardappmobile.features.contexts.data.dao.ContextDao,
@@ -561,40 +562,8 @@ class DayManagementRepository
             withContext(ioDispatcher) {
                 cachedBestCompletedPoints = null
 
-                val tasks = dayTaskDao.getTasksForDaySync(dayPlanId)
                 val plan = canonicalDayPlanningAdapter.get(dayPlanId) ?: return@withContext
-
-                val completedTasks = tasks.count { it.completed }
-                val totalTasks = tasks.size
-                val completionRate = if (totalTasks > 0) completedTasks.toFloat() / totalTasks else 0f
-
-                val totalPlannedTime = tasks.mapNotNull { it.estimatedDurationMinutes }.sum()
-                val totalActiveTime = tasks.mapNotNull { it.actualDurationMinutes }.sum()
-                val completedPoints = tasks.filter { it.completed }.sumOf { it.points.coerceAtLeast(0) }
-
-                val metric =
-                    DailyMetric(
-                        dayPlanId = dayPlanId,
-                        date = plan.date,
-                        tasksPlanned = totalTasks,
-                        tasksCompleted = completedTasks,
-                        completionRate = completionRate,
-                        totalPlannedTime = totalPlannedTime,
-                        totalActiveTime = totalActiveTime,
-                        completedPoints = completedPoints,
-                        updatedAt = System.currentTimeMillis(),
-                        syncedAt = null,
-                        version = 1,
-                    )
-
-                dailyMetricDao.insert(metric)
-
-                dayPlanDao.updatePlanProgress(
-                    planId = dayPlanId,
-                    minutes = totalActiveTime,
-                    percentage = completionRate,
-                    updatedAt = System.currentTimeMillis(),
-                )
+                dayProgressStore.refresh(plan.id)
             }
 
         fun getWeeklyInsights(startOfWeek: Long): Flow<WeeklyInsights> {

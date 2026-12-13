@@ -500,7 +500,8 @@ class MergeLocalDataSourceImpl
                 activityRecordDao.insertAll(bundle.activityRecords.map { it.toEntity() })
                 recentItemDao.insertAllSync(bundle.recentProjectEntries.map { it.toEntity() })
                 linkItemDao.insertAll(bundle.linkItemEntities.map { it.toEntity() })
-                dailyMetricDao.insertMetrics(bundle.dailyMetrics.map { it.toEntity() })
+                db.mergeDailyMetrics(dailyMetricDao, bundle.dailyMetrics, incomingPlanIdRemap,
+                    restore = contextPersistenceMode == ContextPersistenceMode.RESTORE_COMPATIBILITY)
                 chatDao.insertConversations(bundle.conversations.map { it.toEntity() })
                 chatDao.insertMessages(bundle.chatMessages.map { it.toEntity() })
                 reminderDao.insertAll(bundle.reminders.map { it.toEntity() })

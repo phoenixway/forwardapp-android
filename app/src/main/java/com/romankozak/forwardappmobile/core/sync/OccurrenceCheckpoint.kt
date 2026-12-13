@@ -85,6 +85,8 @@ private fun Cursor.priorTask(next: DayTaskSnapshot): String? {
         description = getString(7), taskType = getString(8), priority = getString(9),
         estimatedDurationMinutes = if (isNull(10)) null else getLong(10), executionStrictness = getString(11),
         points = getInt(12), order = getLong(16),
+        status = getString(19), completed = getInt(22) != 0,
+        completedAt = if (isNull(23)) null else getLong(23),
         scheduledTime = if (isNull(17)) null else getLong(17),
         dueTime = if (isNull(18)) null else getLong(18)).proof()
 }
@@ -99,11 +101,12 @@ private fun Cursor.priorFocus(next: DayFocusItemSnapshot): String? {
 
 internal suspend fun AppDatabase.writeOccurrence(
     family: String, id: String, after: Long, json: JsonWriter, detachedFrom: String?, detachedTo: String?,
-    carrySource: String?, authored: Boolean, inserted: Boolean,
+    carrySource: String?, authored: Boolean, inserted: Boolean, completion: Boolean,
 ) {
     json.beginObject().name("family").value(family).name("id").value(id)
     if (family == "day_tasks") {
         val task = requireNotNull(dayTaskDao().getTaskById(id)).toCanonicalDaySnapshot()
+        if (completion) requireProgressInSuffix(task.dayPlanId, after)
         if (detachedTo != null) json.name("detachedTo").value(detachedTo)
         if (authored) {
             require(inserted && detachedFrom == null && detachedTo == null && carrySource == null)
@@ -138,6 +141,7 @@ internal suspend fun AppDatabase.writeOccurrence(
 
 internal suspend fun AppDatabase.applyOccurrence(
     row: Map<String, Any?>, family: String, id: String, detachments: DetachmentAdmission, inserts: StandaloneTaskAdmission,
+    progress: ProgressAdmission,
 ): String {
     val previous = row.required<Set<*>>("previous")
     val series = row["series"]
@@ -159,6 +163,7 @@ internal suspend fun AppDatabase.applyOccurrence(
         val dao = dayTaskDao()
         val local = dao.getTaskById(id)
         val current = local?.toCanonicalDaySnapshot()
+        progress.checkCompletion(current, next)
         when {
             source != null || creation != null -> {
                 require(from == null && to == null && null in previous)

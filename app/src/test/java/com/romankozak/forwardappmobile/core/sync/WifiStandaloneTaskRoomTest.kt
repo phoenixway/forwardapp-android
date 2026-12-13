@@ -22,14 +22,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.SQLiteMode
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [32])
-@SQLiteMode(SQLiteMode.Mode.NATIVE)
-class WifiStandaloneTaskRoomTest : WifiRecurringTaskFixture() {
-    private val source = PlanningReferenceTarget(PlanningReferenceTargetKind.ORIENTATION, "o")
-
-    private fun WifiTestNode.repository() = DayManagementRepository(
+abstract class WifiDayProgressFixture : WifiRecurringTaskFixture() {
+    internal fun WifiTestNode.repository() = DayManagementRepository(
         dayPlanDao = db.dayPlanDao(), dayFocusItemDao = db.dayFocusItemDao(), dayTaskDao = db.dayTaskDao(),
+        dayProgressStore = com.romankozak.forwardappmobile.data.repository.DayProgressStore(db),
         dailyMetricDao = db.dailyMetricDao(), canonicalDayPlanningAdapter = CanonicalDayPlanningAdapter(db,
             db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(), mockk(relaxed = true)),
         goalDao = db.goalDao(), contextDao = db.contextDao(), canonicalRecurrenceMaterializationAdapter = materializer(),
@@ -39,6 +35,13 @@ class WifiStandaloneTaskRoomTest : WifiRecurringTaskFixture() {
         canonicalOrientationRepository = mockk(), canonicalGoalSemanticReadRepository = mockk(),
         ioDispatcher = Dispatchers.IO, planningSourceWriter = writer,
     )
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [32])
+@SQLiteMode(SQLiteMode.Mode.NATIVE)
+class WifiStandaloneTaskRoomTest : WifiDayProgressFixture() {
+    private val source = PlanningReferenceTarget(PlanningReferenceTargetKind.ORIENTATION, "o")
 
     private fun params(id: String, target: PlanningReferenceTarget? = null) =
         NewTaskParameters(id = id, dayPlanId = day.scopeId, title = id, planningSource = target)
@@ -193,7 +196,7 @@ class WifiStandaloneTaskRoomTest : WifiRecurringTaskFixture() {
         }
     }
 
-    @Test fun repositoryDeleteIncludesDailyMetricsAndUsesFullRecoveryThenResumesDeltas() = runBlocking {
+    @Test fun repositoryDeleteIncludesDailyMetricsByDelta() = runBlocking {
         peers { a, b ->
             a.seed(0)
             a.orientation()
@@ -202,7 +205,7 @@ class WifiStandaloneTaskRoomTest : WifiRecurringTaskFixture() {
             val task = repo.addTaskToDayPlan(params("retire", source))
             assertFalse(delivered(a, b).isFullRoomImage)
             repo.deleteTask(task.id)
-            assertTrue(delivered(a, b).isFullRoomImage)
+            assertFalse(delivered(a, b).isFullRoomImage)
             assertTrue(b.member(task).isDeleted)
             assertEquals(a.db.dailyMetricDao().getAll().single(), b.db.dailyMetricDao().getAll().single())
             repo.addTaskToDayPlan(params("after"))

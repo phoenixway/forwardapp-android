@@ -17,6 +17,7 @@ import org.robolectric.RobolectricTestRunner
 class DayTaskNotesRoomTest {
     private fun repository(f: SemanticDeletionRoomFixture) = DayManagementRepository(
         dayPlanDao = f.db.dayPlanDao(), dayFocusItemDao = f.db.dayFocusItemDao(), dayTaskDao = f.db.dayTaskDao(),
+        dayProgressStore = com.romankozak.forwardappmobile.data.repository.DayProgressStore(f.db),
         dailyMetricDao = mockk(), canonicalDayPlanningAdapter = mockk(), goalDao = f.db.goalDao(), contextDao = f.db.contextDao(),
         canonicalRecurrenceMaterializationAdapter = mockk(), backlogPlacementCommands = mockk(), activityRepository = mockk(),
         taskExecutionTimingCalculator = mockk(), taskExecutionAlarmCoordinator = mockk(), aiEventRepository = mockk(),

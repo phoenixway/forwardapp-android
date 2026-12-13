@@ -9,8 +9,35 @@ import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DailyMetric
 import kotlinx.coroutines.flow.Flow
 
+internal const val PROGRESS_ID_PREFIX = "day-progress:v1:"
+internal fun progressMetricId(plan: String) = PROGRESS_ID_PREFIX + plan
+
+// SQLite selects the bare id from the row supplying the single MAX.
+// The primary key breaks ties. Canonical tombstones hide legacy history.
+// One grouped scan avoids a correlated scan for every historical sample.
+private const val CURRENT = """SELECT * FROM daily_metrics WHERE isDeleted=0 AND id IN (
+    SELECT winner FROM (
+        SELECT id AS winner, MAX(printf('%d:%020d:%020d:%s',
+            id=('$PROGRESS_ID_PREFIX' || dayPlanId), COALESCE(updatedAt,createdAt), version, id)) AS rankKey
+        FROM daily_metrics WHERE isDeleted=0 OR id=('$PROGRESS_ID_PREFIX' || dayPlanId)
+        GROUP BY dayPlanId
+    )
+)"""
+
 @Dao
 interface DailyMetricDao {
+    @Query("SELECT * FROM daily_metrics WHERE id=:id")
+    suspend fun byId(id: String): DailyMetric?
+
+    @Query("SELECT * FROM daily_metrics WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<String>): List<DailyMetric>
+
+    @Query("""SELECT * FROM daily_metrics WHERE dayPlanId=:plan AND isDeleted=0 AND
+        (totalBreakTime<>0 OR morningEnergyLevel IS NOT NULL OR eveningEnergyLevel IS NOT NULL OR
+        overallMood IS NOT NULL OR stressLevel IS NOT NULL OR customMetrics IS NOT NULL)
+        ORDER BY COALESCE(updatedAt,createdAt) DESC, version DESC, id DESC LIMIT 1""")
+    suspend fun latestObservation(plan: String): DailyMetric?
+
     @Upsert
     suspend fun insert(metric: DailyMetric)
 
@@ -20,25 +47,25 @@ interface DailyMetricDao {
     @Delete
     suspend fun delete(metric: DailyMetric)
 
-    @Query("SELECT * FROM daily_metrics WHERE dayPlanId = :dayPlanId LIMIT 1")
+    @Query(CURRENT + " AND dayPlanId = :dayPlanId")
     suspend fun getMetricForDay(dayPlanId: String): DailyMetric?
 
-    @Query("SELECT * FROM daily_metrics WHERE date = :date LIMIT 1")
+    @Query(CURRENT + " AND date = :date ORDER BY dayPlanId LIMIT 1")
     suspend fun getMetricByDate(date: Long): DailyMetric?
 
-    @Query("SELECT * FROM daily_metrics WHERE date BETWEEN :startDate AND :endDate ORDER BY date ASC")
+    @Query(CURRENT + " AND date BETWEEN :startDate AND :endDate ORDER BY date ASC")
     fun getMetricsForDateRange(
         startDate: Long,
         endDate: Long,
     ): Flow<List<DailyMetric>>
 
-    @Query("SELECT * FROM daily_metrics ORDER BY date DESC LIMIT :limit")
+    @Query(CURRENT + " ORDER BY date DESC LIMIT :limit")
     fun getRecentMetrics(limit: Int = 30): Flow<List<DailyMetric>>
 
-    @Query("SELECT * FROM daily_metrics ORDER BY date ASC")
+    @Query(CURRENT + " ORDER BY date ASC")
     fun getAllMetrics(): Flow<List<DailyMetric>>
 
-    @Query("SELECT AVG(completionRate) FROM daily_metrics WHERE date BETWEEN :startDate AND :endDate")
+    @Query("SELECT AVG(completionRate) FROM ($CURRENT) WHERE date BETWEEN :startDate AND :endDate")
     suspend fun getAverageCompletionRate(
         startDate: Long,
         endDate: Long,
@@ -46,7 +73,7 @@ interface DailyMetricDao {
 
     @Query(
         """
-        SELECT AVG(morningEnergyLevel) FROM daily_metrics
+        SELECT AVG(morningEnergyLevel) FROM ($CURRENT)
         WHERE date BETWEEN :startDate AND :endDate
           AND morningEnergyLevel IS NOT NULL
         """,
@@ -56,10 +83,10 @@ interface DailyMetricDao {
         endDate: Long,
     ): Float?
 
-    @Query("SELECT * FROM daily_metrics WHERE dayPlanId = :dayPlanId LIMIT 1")
+    @Query(CURRENT + " AND dayPlanId = :dayPlanId")
     fun getMetricForDayStream(dayPlanId: String): Flow<DailyMetric?>
 
-    @Query("SELECT MAX(completedPoints) FROM daily_metrics")
+    @Query("SELECT MAX(completedPoints) FROM ($CURRENT)")
     suspend fun getMaxCompletedPoints(): Int?
 
     // --- Backup Methods ---

@@ -33,7 +33,8 @@ class DayTaskDeletionVisibilityRoomTest {
             }
             val repository = DayManagementRepository(
                 dayPlanDao = f.db.dayPlanDao(), dayFocusItemDao = f.db.dayFocusItemDao(), dayTaskDao = f.db.dayTaskDao(),
-                dailyMetricDao = mockk(relaxed = true), canonicalDayPlanningAdapter = adapter,
+                dayProgressStore = com.romankozak.forwardappmobile.data.repository.DayProgressStore(f.db),
+        dailyMetricDao = mockk(relaxed = true), canonicalDayPlanningAdapter = adapter,
                 goalDao = f.db.goalDao(), contextDao = f.db.contextDao(), canonicalRecurrenceMaterializationAdapter = mockk(relaxed = true),
                 backlogPlacementCommands = mockk(relaxed = true), activityRepository = mockk(relaxed = true),
                 taskExecutionTimingCalculator = mockk(relaxed = true), taskExecutionAlarmCoordinator = mockk(relaxed = true),
