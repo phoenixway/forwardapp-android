@@ -18,10 +18,10 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     if (!hasCaptureTable("workspace_changes")) return
     if (hasCaptureTable("day_checkpoint_changes")) {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
-            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "priorFocusType" }
+            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "priorThemeBudget" }
         }
         if (upgraded) return
-        // Older journals lack priority type capture. Coverage 20 negotiates
+        // Older journals lack Day theme capture. Coverage 21 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
@@ -37,7 +37,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         estimate INTEGER, strictness TEXT, points INTEGER, budget INTEGER, priorEnd TEXT, priorDeleted INTEGER,
         priorOrder INTEGER, priorScheduled INTEGER, priorDue INTEGER, priorStatus TEXT, priorLevel TEXT,
         detachedFrom TEXT, priorRelationOrder INTEGER, carrySource TEXT, authored INTEGER,
-        priorCompleted INTEGER, priorCompletedAt INTEGER, progressImpact INTEGER, priorFocusType TEXT)""")
+        priorCompleted INTEGER, priorCompletedAt INTEGER, progressImpact INTEGER, priorFocusType TEXT, priorThemeBudget INTEGER)""")
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM day_checkpoint_changes WHERE sequence <= NEW.floor;
@@ -85,6 +85,12 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
     val insert = op == "INSERT"
     fun unchanged(vararg mutable: String) = (fields - mutable.toSet()).joinToString(" AND ") {
         "OLD.`$it` IS NEW.`$it`"
+    }
+    if (!insert && table == DAY_THEMES) {
+        return """INSERT INTO day_checkpoint_changes(sequence,family,rowId,version,updatedAt,priorOrder,priorThemeBudget)
+            SELECT head,'$DAY_THEMES',NEW.id,OLD.version,OLD.updatedAt,OLD.`order`,OLD.budgetPercent FROM capture_generation
+            WHERE length(CAST(NEW.id AS BLOB))<=4096 AND OLD.isDeleted=0 AND NEW.version>OLD.version
+            AND NEW.budgetPercent BETWEEN 0 AND 100 AND ${unchanged("budgetPercent", "order", "version", "updatedAt")};"""
     }
     val eligible = when {
         insert && table in initialDayTables -> if (table == "planning_scopes") "NEW.kind='DAY'" else "1"
@@ -197,7 +203,15 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
         (coalesce(OLD.estimatedDurationMinutes,0)<>coalesce(NEW.estimatedDurationMinutes,0)
          OR (NEW.completed=1 AND max(OLD.points,0)<>max(NEW.points,0)))""" else "NULL"
     val relationOrder = if (!insert && table == COMPOSITION) "OLD.relationOrder" else "NULL"
+    val themeOrder = if (table == TASK_PARTICIPATION && !insert) {
+        """INSERT INTO day_checkpoint_changes(sequence,family,rowId,version,updatedAt,priorOrder)
+            SELECT head,'$DAY_THEME_ORDER',NEW.id,OLD.version,OLD.updatedAt,OLD.commitmentOrder FROM capture_generation
+            WHERE NEW.role='DAY.THEME' AND length(CAST(NEW.id AS BLOB))<=4096 AND OLD.isDeleted=0
+            AND NEW.version>OLD.version AND NEW.updatedAt IS NOT NULL
+            AND ${unchanged("commitmentOrder", "version", "updatedAt")};"""
+    } else ""
     return """INSERT INTO day_checkpoint_changes
-        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL,$completion,$impact,$priorFocusType FROM capture_generation
-        WHERE length(CAST(NEW.$key AS BLOB))<=4096 AND ($eligible);"""
+        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL,$completion,$impact,$priorFocusType,NULL FROM capture_generation
+        WHERE length(CAST(NEW.$key AS BLOB))<=4096 AND ($eligible);
+        $themeOrder"""
 }

@@ -64,12 +64,12 @@ private suspend fun AppDatabase.textTarget(family: String, id: String): TextTarg
 // Include hashes of intermediate revisions so a peer can edit immediately after
 // receiving a patch, before the reverse direction has acknowledged that revision.
 internal fun AppDatabase.writeDayPredecessors(
-    json: JsonWriter, after: Long, family: String, id: String, digest: (Cursor) -> String?,
+    json: JsonWriter, after: Long, family: String, id: String, field: String = "previous", digest: (Cursor) -> String?,
 ) {
-    json.name("previous").beginArray()
+    json.name(field).beginArray()
     openHelper.writableDatabase.query("""SELECT title,notes,version,updatedAt,payload,intent,
         originVersion,description,taskType,priority,estimate,strictness,points,budget,priorEnd,priorDeleted,
-        priorOrder,priorScheduled,priorDue,priorStatus,priorLevel,priorRelationOrder,priorCompleted,priorCompletedAt,priorFocusType
+        priorOrder,priorScheduled,priorDue,priorStatus,priorLevel,priorRelationOrder,priorCompleted,priorCompletedAt,priorFocusType,priorThemeBudget
         FROM day_checkpoint_changes WHERE sequence>? AND family=? AND rowId=? ORDER BY sequence""",
         arrayOf<Any?>(after, family, id)).use { rows ->
         check(rows.count in 1..256)
@@ -108,6 +108,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
         "SELECT 1 FROM day_checkpoint_changes WHERE sequence>? AND family IS NULL LIMIT 1", args,
     ).use { it.moveToFirst() }) { "Day or Planning change requires a full Room image" }
     checkEditedDayTotals(after)
+    val themeOrders = sql.changedThemeOrders(after)
     val detachments = sql.detachedReplacements(after)
     val priorityChanges by lazy(LazyThreadSafetyMode.NONE) {
         val tasks = sql.query("""SELECT DISTINCT rowId FROM day_checkpoint_changes
@@ -122,7 +123,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
     sql.query("""SELECT c.family,c.rowId,c.version,c.updatedAt,c.payload,grouped.projected,c.detachedFrom,c.carrySource,c.authored
         FROM day_checkpoint_changes c JOIN (
           SELECT MIN(sequence) AS firstSeq, MAX(occurrence) AS projected FROM day_checkpoint_changes
-          WHERE sequence>? AND family NOT IN ('day_plans','planning_scopes','day_planning_scope_extensions')
+          WHERE sequence>? AND family NOT IN ('day_plans','planning_scopes','day_planning_scope_extensions','$DAY_THEME_ORDER')
           GROUP BY family,rowId
         ) grouped ON c.sequence=grouped.firstSeq
         ORDER BY CASE c.family WHEN 'canonical_recurring_series' THEN 0 WHEN 'day_focus_items' THEN 1
@@ -131,6 +132,10 @@ internal suspend fun AppDatabase.writeDayTextChanges(
             val family = rows.getString(0)
             val id = rows.getString(1)
             nextRow()
+            if (family == DAY_THEMES) {
+                writeDayTheme(id, after, json, themeOrders)
+                continue
+            }
             if (family == DAY_PROGRESS) {
                 writeDayProgress(id, after, json)
                 continue
@@ -179,6 +184,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
                 .name("intent").value(value.links?.intent).name("series").value(target.series).endObject()
         }
     }
+    requireWorkspaceCoverage(themeOrders.isEmpty()) { "Unpaired Day theme order" }
     json.endArray()
 }
 

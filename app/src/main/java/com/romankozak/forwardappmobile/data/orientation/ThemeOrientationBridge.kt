@@ -60,29 +60,8 @@ class ThemeOrientationBridge
                 orientations = orientationDao.getAllOrientations(),
             )
 
-        suspend fun requireLiveThemeSubjectId(themeDefinitionId: String): String {
-            val mapping =
-                requireNotNull(
-                    orientationDao.getLegacyMapping(
-                        LegacyOrientationSourceType.THEME_DEFINITION.name,
-                        themeDefinitionId,
-                    ),
-                ) { "Theme $themeDefinitionId has no canonical mapping" }
-            require(mapping.state == LegacySubjectMappingState.CUT_OVER.name && !mapping.isDeleted) {
-                "Theme $themeDefinitionId mapping is not live CUT_OVER"
-            }
-            val subject = requireNotNull(orientationDao.getManagedSubject(mapping.subjectId)) {
-                "Theme $themeDefinitionId canonical subject is missing"
-            }
-            require(!subject.isDeleted && subject.subjectType == ManagedSubjectType.ORIENTATION.name) {
-                "Theme $themeDefinitionId canonical subject is not a live Orientation"
-            }
-            val orientation = orientationDao.getAllOrientations().singleOrNull { it.subjectId == mapping.subjectId }
-            require(orientation?.kind == OrientationKind.THEME.name) {
-                "Theme $themeDefinitionId canonical kind is not THEME"
-            }
-            return mapping.subjectId
-        }
+        suspend fun requireLiveThemeSubjectId(themeDefinitionId: String): String =
+            orientationDao.requireLiveThemeSubjectId(themeDefinitionId)
 
         /** Must be invoked inside the caller's Room transaction. */
         suspend fun writeCommon(
@@ -227,4 +206,28 @@ internal fun projectCanonicalThemeDefinitions(
             isDeleted = subject.isDeleted,
         )
     }
+}
+
+internal suspend fun OrientationDao.requireLiveThemeSubjectId(themeDefinitionId: String): String {
+    val mapping =
+        requireNotNull(
+            getLegacyMapping(
+                LegacyOrientationSourceType.THEME_DEFINITION.name,
+                themeDefinitionId,
+            ),
+        ) { "Theme $themeDefinitionId has no canonical mapping" }
+    require(mapping.state == LegacySubjectMappingState.CUT_OVER.name && !mapping.isDeleted) {
+        "Theme $themeDefinitionId mapping is not live CUT_OVER"
+    }
+    val subject = requireNotNull(getManagedSubject(mapping.subjectId)) {
+        "Theme $themeDefinitionId canonical subject is missing"
+    }
+    require(!subject.isDeleted && subject.subjectType == ManagedSubjectType.ORIENTATION.name) {
+        "Theme $themeDefinitionId canonical subject is not a live Orientation"
+    }
+    val orientation = getOrientation(mapping.subjectId)
+    require(orientation?.kind == OrientationKind.THEME.name) {
+        "Theme $themeDefinitionId canonical kind is not THEME"
+    }
+    return mapping.subjectId
 }

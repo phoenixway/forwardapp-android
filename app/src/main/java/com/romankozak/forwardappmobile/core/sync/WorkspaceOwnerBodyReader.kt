@@ -57,7 +57,7 @@ private fun JsonReader.row(
         val text = name in strings || family?.text?.contains(name) == true
         val number = name in numbers || family?.numbers?.contains(name) == true
         values[name] = when {
-            name == "previous" -> readDayPredecessors()
+            name == "previous" || name == "planningPrevious" -> readDayPredecessors()
             token == JsonToken.NULL -> { nextNull(); null }
             text && token == JsonToken.STRING -> nextString()
             number && token == JsonToken.NUMBER -> nextString().toLong()
@@ -119,7 +119,7 @@ internal suspend fun readWorkspaceOwnerBody(
             json.beginArray()
             while (json.hasNext()) {
                 source.nextRow()
-                acceptDay.accept(json.row(dayTextFields + assignmentFields + initialDayFields + checkpointFields + "detachedFrom" + "detachedTo" + "carrySource" + "creation"))
+                acceptDay.accept(json.row(dayTextFields + assignmentFields + initialDayFields + checkpointFields + "planningPrevious" + "detachedFrom" + "detachedTo" + "carrySource" + "creation"))
             }
             json.endArray()
         }

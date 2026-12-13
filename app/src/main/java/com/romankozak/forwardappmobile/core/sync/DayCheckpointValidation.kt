@@ -121,6 +121,18 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
             }
         }
     }
+    // Full recovery must not silently choose a budget or order by wall clock.
+    for (batch in snapshot.dayThemes.orEmpty().asSequence().chunked(64)) {
+        val incoming = batch.associateBy { it.id }
+        for (local in canonicalDayThemeDao().themesForCheckpoint(incoming.keys.toList())) {
+            val next = incoming.getValue(local.id)
+            if (local.version == next.version && !local.isDeleted && !next.isDeleted) {
+                require(local.budgetPercent == next.budgetPercent && local.order == next.order) {
+                    "Conflicting Day theme properties"
+                }
+            }
+        }
+    }
     for (batch in snapshot.dayThemeAssignmentDocuments.orEmpty().asSequence().chunked(32)) {
         val incomingByPlan = batch.associateBy { it.dayPlanId }
         for (local in canonicalDayThemeDao().getAssignmentsForCheckpoint(incomingByPlan.keys.toList())) {

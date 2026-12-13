@@ -101,6 +101,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         require(id.isNotBlank() && id.toByteArray().size <= 4096 && seen.size < 256 && seen.add(family to id))
         when {
             family == "day_plans" -> db.applyInitialDay(row, id)
+            family == DAY_THEMES -> plans.add(db.applyDayTheme(row, id))
             family == DAY_PROGRESS -> { progress.accept(row, id); plans.add(id) }
             family == SERIES -> db.applySeriesChange(row, id, plans)
             family == DAY_REFERENCES -> owners.add(db.applyDayReference(row, id))

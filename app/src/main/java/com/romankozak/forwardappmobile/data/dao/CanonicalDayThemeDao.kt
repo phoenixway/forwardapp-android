@@ -92,6 +92,9 @@ interface CanonicalDayThemeDao {
     )
     suspend fun getDayThemesChangedSinceForSync(timestamp: Long): List<CanonicalDayThemeEntity>
 
+    @Query("SELECT * FROM day_themes WHERE id IN (:ids)")
+    suspend fun themesForCheckpoint(ids: List<String>): List<CanonicalDayThemeEntity>
+
     @Query("SELECT * FROM day_themes WHERE id = :id LIMIT 1")
     suspend fun getDayThemeById(id: String): CanonicalDayThemeEntity?
 
