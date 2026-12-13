@@ -249,3 +249,14 @@ for participation. These are local transport proofs. Planning V3 owns
 references and participation, and recurrence V2 owns schedules and occurrence
 identity. This slice is SEMANTIC_NOT_HIERARCHY.
 [Protocol and limits](WIFI-INCREMENTAL-DELIVERY.md#recurring-task-sources-and-participation-coverage-13)
+
+### Detached task and RELATED capture
+
+Coverage 14 adds `detachedFrom` to the local Day journal. The replacement
+writer or admitted relay annotates the standalone insertion inside the
+same Room transaction. Unmarked inserts remain full-image barriers.
+Canonical DAY_TASK RELATED rows share the existing reference revision
+capture. Recurrence V2 owns occurrence identity, Planning V3 owns the
+links and Day Theme documents own membership. The journal remains
+SEMANTIC_NOT_HIERARCHY transport evidence.
+[Pair admission and limitations](WIFI-INCREMENTAL-DELIVERY.md#detached-tasks-and-related-references-coverage-14)

@@ -47,9 +47,12 @@ selection is deferred. A1 build 61251641 predates manual conflict resolution.
 Coverage 13 adds recurring task Planning SOURCE and DAY.TASK participation.
 Three Room peers independently created the same Day and converged on
 the task source and participation, then relayed an occurrence removal.
-Next, cover detached one-off replacements and their per-occurrence
-RELATED references. Composition edits, carried participation and large
-mixed imports still need wider coverage.
+Coverage 14 adds explicit detachments and per-task RELATED references.
+Checkpoints can detect independent replacements within the retained suffix.
+Full images lack the pair evidence needed to detect competing detachments
+after history expiry. Next, exercise Planning composition edges and their
+retirement with task participation. Carried participation and large mixed
+imports still need wider coverage.
 Day text, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining

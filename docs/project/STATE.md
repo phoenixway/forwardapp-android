@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Task detachment and per-task references
+
+Coverage 14 adds captured replacement pairs and typed DAY_TASK RELATED
+edits to the authenticated Room prototype. The receiver checks task,
+reference, participation and theme changes before publishing its receipt.
+The pairing evidence expires with the local suffix. Ordinary one-off inserts
+still require full recovery. Production phone sync remains on full snapshots.
+[Contract and limits](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#detached-tasks-and-related-references-coverage-14)
+
 ## 2026-12-13 - Recurring task sources and Day participation
 
 Coverage 13 transports recurring task creation sources and Orientation-only

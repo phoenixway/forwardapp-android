@@ -896,7 +896,7 @@ occurrence. Physical phone tests remain deferred.
 
 ### Recurring task sources and participation (coverage 13)
 
-The opt-in Room path uses mode 4, capability 16384 and a fresh baseline
+Coverage 13 used mode 4, capability 16384 and a fresh baseline
 per direction. Drain older pending transfers before changing coverage.
 Installation replaces the local Day capture journal and triggers. Existing
 domain rows, generation, sequence and deletion fence retain their roles.
@@ -938,3 +938,48 @@ full-merge comparisons covered initial order and timing, status edits,
 conversion, split, stop, explicit SOURCE removal and non-Orientation
 targets. Both equal and higher local participation revisions blocked
 conflicting retirement without advancing the receipt.
+
+### Detached tasks and related references (coverage 14)
+
+The opt-in Room exchange uses mode 4 and capability 32768. Finish
+outstanding transfers before upgrading and establish a new baseline in
+each direction. Production phone routing remains unchanged.
+
+The recurrence writer knows the exact task pair during explicit detach
+and during a schedule split that preserves an edited occurrence outside
+the new rule. In that transaction it marks the new task's insertion in
+the optional capture journal. A peer applying a delta records the same
+pair so the replacement can be relayed. The mapping is bounded by the
+existing journal window. No title, timestamp or ID pattern selects a
+replacement. Ordinary one-off inserts still require full recovery.
+
+* The old occurrence carries `detachedTo`, the new task carries
+  `detachedFrom`. Admission requires the reciprocal pair in order, a
+  matching prior state and a single original Day. The new task has its own
+  identity and no recurrence origin or override. Coalesced text and
+  explicit priority changes are permitted. Other content must agree
+  with the detached copy.
+* Canonical DAY_TASK RELATED rows can name an Orientation, Aspect or
+  Workspace. Their identity includes the role. They remain local to the
+  individual task and never imply SOURCE, participation or a change to
+  the series template. A standalone task owns its explicit source.
+  The Planning reference store still arbitrates revisions and endpoints.
+* The replacement's `result` binds its reference history, DAY.TASK
+  participation and Day Theme membership. The receiver checks the final
+  state after all rows arrive. Removing membership from a retired task
+  is valid. Assigning new themes requires a live owner. Incomplete
+  replacement, leftover live references and independent detachment of
+  the same occurrence block the receipt and roll back all writes.
+* This conflict check relies on the retained pair. A legacy full snapshot
+  carries only the resulting task rows, so concurrent replacements outside
+  that window cannot be identified as siblings from the full image alone.
+  Do not infer identity from similar task contents. Composition edits,
+  carried participation and unsupported references still use full recovery.
+
+[Filtered app-prod run 49109686017](https://github.com/phoenixway/forwardapp-android/actions/runs/49109686017)
+passed 188 tests on `87005b6ac` with no skips. Three Room peers relayed a
+detachment and subsequent reference changes. The suite compares results
+with indexed full merge and covers a split preserving an edited future
+occurrence, explicit priorities and themes, independent replacements,
+and an omitted RELATED row followed by a valid retry. These tests use
+loopback connections. Physical phone acceptance remains deferred.
