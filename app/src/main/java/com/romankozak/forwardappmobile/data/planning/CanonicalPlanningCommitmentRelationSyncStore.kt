@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.data.planning
 
 import androidx.room.withTransaction
+import com.romankozak.forwardappmobile.core.data.models.entities.planning.PlanningCommitmentRelationEntity
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.models.PlanningCommitmentRelationRecord
 
@@ -28,21 +29,7 @@ class CanonicalPlanningCommitmentRelationSyncStore(private val db: AppDatabase) 
         require(records.map { it.id }.distinct().size == records.size) { "Duplicate composition identity" }
         val prospective = dao.getAll().associateBy { it.id }.toMutableMap()
         val winners = records.mapNotNull { record ->
-            val row = record.toEntity()
-            val decoded = row.toDomain()
-            require(com.romankozak.forwardappmobile.shared.core.domain.planning.validatePlanningCommitmentRelations(
-                listOf(decoded), setOf(decoded.sourceCommitmentId, decoded.targetCommitmentId)).isEmpty()) {
-                "Malformed composition record"
-            }
-            val old = prospective[row.id]
-            if (old != null) require(listOf(old.sourceCommitmentId, old.targetCommitmentId, old.relationType, old.createdAt) ==
-                listOf(row.sourceCommitmentId, row.targetCommitmentId, row.relationType, row.createdAt)) { "Composition identity changed" }
-            when {
-                old == null || row.version > old.version -> row.copy(syncedAt = null).also { prospective[it.id] = it }
-                row.version < old.version -> null
-                row.copy(syncedAt = null) == old.copy(syncedAt = null) -> null
-                else -> error("Equal-version composition divergence: ${row.id}")
-            }
+            compositionWinner(prospective[record.id], record)?.also { prospective[it.id] = it }
         }
         CanonicalPlanningCommitmentRelationRepository(db).validate(prospective.values.map { it.toDomain() })
         dao.upsert(winners)
@@ -53,5 +40,26 @@ class CanonicalPlanningCommitmentRelationSyncStore(private val db: AppDatabase) 
         CanonicalPlanningCommitmentRelationRepository(db).validate(rows.map { it.toDomain() })
         dao.clear()
         dao.upsert(rows) // Exact backup metadata, including syncedAt.
+    }
+}
+
+/** Shared arbitration for full v5 merge and authenticated checkpoint admission. */
+internal fun compositionWinner(
+    old: PlanningCommitmentRelationEntity?,
+    record: PlanningCommitmentRelationRecord,
+): PlanningCommitmentRelationEntity? {
+    val row = record.toEntity()
+    val decoded = row.toDomain()
+    require(com.romankozak.forwardappmobile.shared.core.domain.planning.validatePlanningCommitmentRelations(
+        listOf(decoded), setOf(decoded.sourceCommitmentId, decoded.targetCommitmentId)).isEmpty()) {
+        "Malformed composition record"
+    }
+    if (old != null) require(listOf(old.sourceCommitmentId, old.targetCommitmentId, old.relationType, old.createdAt) ==
+        listOf(row.sourceCommitmentId, row.targetCommitmentId, row.relationType, row.createdAt)) { "Composition identity changed" }
+    return when {
+        old == null || row.version > old.version -> row.copy(syncedAt = null)
+        row.version < old.version -> null
+        row.copy(syncedAt = null) == old.copy(syncedAt = null) -> null
+        else -> error("Equal-version composition divergence: ${row.id}")
     }
 }

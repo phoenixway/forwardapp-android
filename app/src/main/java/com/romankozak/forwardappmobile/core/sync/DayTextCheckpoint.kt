@@ -68,7 +68,7 @@ internal fun AppDatabase.writeDayPredecessors(
     json.name("previous").beginArray()
     openHelper.writableDatabase.query("""SELECT title,notes,version,updatedAt,payload,intent,
         originVersion,description,taskType,priority,estimate,strictness,points,budget,priorEnd,priorDeleted,
-        priorOrder,priorScheduled,priorDue,priorStatus,priorLevel
+        priorOrder,priorScheduled,priorDue,priorStatus,priorLevel,priorRelationOrder
         FROM day_checkpoint_changes WHERE sequence>? AND family=? AND rowId=? ORDER BY sequence""",
         arrayOf<Any?>(after, family, id)).use { rows ->
         check(rows.count in 1..256)
@@ -117,11 +117,15 @@ internal suspend fun AppDatabase.writeDayTextChanges(
           GROUP BY family,rowId
         ) grouped ON c.sequence=grouped.firstSeq
         ORDER BY CASE c.family WHEN 'canonical_recurring_series' THEN 0 WHEN 'day_focus_items' THEN 1
-            WHEN 'day_tasks' THEN 2 ELSE 3 END,c.sequence""", args).use { rows ->
+            WHEN 'day_tasks' THEN 2 WHEN 'planning_commitment_relations' THEN 4 ELSE 3 END,c.sequence""", args).use { rows ->
         while (rows.moveToNext()) {
             val family = rows.getString(0)
             val id = rows.getString(1)
             nextRow()
+            if (family == COMPOSITION) {
+                writeComposition(id, after, json)
+                continue
+            }
             if (family == TASK_PARTICIPATION) {
                 writeParticipation(id, after, json)
                 continue

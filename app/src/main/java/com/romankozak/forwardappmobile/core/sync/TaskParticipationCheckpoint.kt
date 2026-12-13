@@ -44,11 +44,11 @@ internal suspend fun AppDatabase.writeParticipation(id: String, after: Long, jso
             status = old.getString(19), priorityLevel = old.getString(20),
         ))
     }
-    json.writeRecurrenceImage(image, series)
+    json.writeCheckpointImage(image, series)
 }
 
 internal suspend fun AppDatabase.applyParticipation(row: Map<String, Any?>, id: String): DayReferenceOwner {
-    val image = row.recurrenceImage(PlanningCommitmentSnapshot::class.java)
+    val image = row.checkpointImage(PlanningCommitmentSnapshot::class.java)
     require(image.id == id)
     val next = image.toPlanningCommitmentTransportStrict(roles)
     require(next.toTransportSnapshot() == image)

@@ -106,6 +106,7 @@ abstract class WifiDayCheckpointFixture {
             }
             assertEquals(ref.db.planningReferenceDao().getAll(), b.db.planningReferenceDao().getAll())
             assertEquals(ref.db.planningDao().getAllCommitments().toSet(), b.db.planningDao().getAllCommitments().toSet())
+            assertEquals(ref.db.planningCommitmentRelationDao().getAll(), b.db.planningCommitmentRelationDao().getAll())
             fun byPlan(tasks: List<DayTask>) = tasks.associateBy { it.id }
             assertEquals(byPlan(ref.db.dayTaskDao().getAllTasksSync()), byPlan(b.db.dayTaskDao().getAllTasksSync()))
             assertEquals(ref.db.dayFocusItemDao().getAllSync().associateBy { it.id },

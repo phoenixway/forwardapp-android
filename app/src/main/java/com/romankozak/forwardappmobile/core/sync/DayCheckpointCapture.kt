@@ -18,10 +18,10 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     if (!hasCaptureTable("workspace_changes")) return
     if (hasCaptureTable("day_checkpoint_changes")) {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
-            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "detachedFrom" }
+            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "priorRelationOrder" }
         }
         if (upgraded) return
-        // Older journals lack detachment evidence. Coverage 14 negotiates
+        // Older journals lack composition evidence. Coverage 15 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
@@ -36,7 +36,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         occurrence INTEGER, originVersion INTEGER, description TEXT, taskType TEXT, priority TEXT,
         estimate INTEGER, strictness TEXT, points INTEGER, budget INTEGER, priorEnd TEXT, priorDeleted INTEGER,
         priorOrder INTEGER, priorScheduled INTEGER, priorDue INTEGER, priorStatus TEXT, priorLevel TEXT,
-        detachedFrom TEXT)""")
+        detachedFrom TEXT, priorRelationOrder INTEGER)""")
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM day_checkpoint_changes WHERE sequence <= NEW.floor;
@@ -90,6 +90,11 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
         // Standalone inserts remain full-image barriers unless their author marks an exact replacement.
         insert && task -> "1"
         insert && focus -> "NEW.recurrenceSeriesId IS NOT NULL"
+        table == COMPOSITION -> {
+            if (insert) "NEW.relationType='COMPONENT_OF'" else """NEW.relationType='COMPONENT_OF'
+                AND ${unchanged("relationOrder", "version", "updatedAt", "isDeleted")}
+                AND NEW.version>OLD.version"""
+        }
         table == TASK_PARTICIPATION -> {
             val participation = """NEW.role='DAY.TASK' AND NEW.provenanceKind='MANUAL'
                 AND NEW.provenanceSourceType='DAY_TASK' AND NEW.provenanceSourceId IS NOT NULL"""
@@ -137,7 +142,7 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
     }
     val prior = when {
         insert -> "NULL,NULL,NULL,NULL,NULL,NULL"
-        table == DAY_REFERENCES || table == TASK_PARTICIPATION -> "NULL,NULL,OLD.version,OLD.updatedAt,NULL,NULL"
+        table == DAY_REFERENCES || table == TASK_PARTICIPATION || table == COMPOSITION -> "NULL,NULL,OLD.version,OLD.updatedAt,NULL,NULL"
         series -> "NULL,NULL,OLD.version,OLD.updatedAt,OLD.templateJson,NULL"
         document -> "NULL,NULL,OLD.version,OLD.updatedAt,OLD.assignmentsJson,NULL"
         task -> "OLD.title,OLD.notes,OLD.version,OLD.updatedAt,OLD.realizedDayFocusItemIds,OLD.realizesOverride"
@@ -164,7 +169,8 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
         table == TASK_PARTICIPATION -> "OLD.commitmentOrder,NULL,NULL,OLD.status,OLD.priorityLevel"
         else -> "NULL,NULL,NULL,NULL,NULL"
     }
+    val relationOrder = if (!insert && table == COMPOSITION) "OLD.relationOrder" else "NULL"
     return """INSERT INTO day_checkpoint_changes
-        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL FROM capture_generation
+        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder FROM capture_generation
         WHERE length(CAST(NEW.$key AS BLOB))<=4096 AND ($eligible);"""
 }

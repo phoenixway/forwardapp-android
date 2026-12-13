@@ -1,7 +1,5 @@
 package com.romankozak.forwardappmobile.core.sync
 
-import com.google.gson.GsonBuilder
-import com.google.gson.Strictness
 import com.google.gson.stream.JsonWriter
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toSnapshot
@@ -14,25 +12,6 @@ import com.romankozak.forwardappmobile.shared.core.domain.recurrence.requireLoca
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.*
 
 internal const val SERIES = "canonical_recurring_series"
-internal val recurrenceFields = setOf("family", "id", "previous", "image", "series")
-private val gson = GsonBuilder().setStrictness(Strictness.STRICT).create()
-private const val MAX_IMAGE_BYTES = 32768
-
-internal fun JsonWriter.writeRecurrenceImage(image: Any, seriesHash: String?) {
-    val wire = gson.toJson(image)
-    requireWorkspaceCoverage(wire.toByteArray().size <= MAX_IMAGE_BYTES) { "Large recurrence image" }
-    name("image").value(wire).name("series").value(seriesHash).endObject()
-}
-
-internal fun <T> Map<String, Any?>.recurrenceImage(type: Class<T>): T {
-    require(keys == recurrenceFields)
-    val wire = required<String>("image")
-    require(wire.toByteArray().size <= MAX_IMAGE_BYTES)
-    val decoded = gson.fromJson(wire, type)
-    require(gson.toJson(decoded) == wire) { "Non-canonical recurrence image" }
-    return decoded
-}
-
 internal fun CanonicalRecurringSeriesSnapshot.checkpointSeries(): RecurringSeries {
     require(syncedAt == null && id.isNotBlank() && version > 0 && rule.interval > 0)
     requireLocalDayKey(startDayKey)
@@ -63,13 +42,13 @@ internal suspend fun AppDatabase.writeSeriesChange(id: String, after: Long, json
             templateJson = old.getString(4), version = old.getLong(2), updatedAt = old.getLong(3),
         ).toSnapshot())
     }
-    json.writeRecurrenceImage(image, null)
+    json.writeCheckpointImage(image, null)
 }
 
 internal suspend fun AppDatabase.applySeriesChange(
     row: Map<String, Any?>, id: String, plans: MutableSet<String>,
 ) {
-    val next = row.recurrenceImage(CanonicalRecurringSeriesSnapshot::class.java)
+    val next = row.checkpointImage(CanonicalRecurringSeriesSnapshot::class.java)
     require(next.id == id && row["series"] == null)
     val master = next.checkpointSeries()
     requireAvailableSource(master)

@@ -112,7 +112,7 @@ internal suspend fun AppDatabase.writeOccurrence(
         requireDayReferences(DayReferenceOwner("DAY_TASK", id))
         if (detachedFrom != null) json.name("result").value(detachmentResult(task.dayPlanId, detachedFrom, id))
         writeDayPredecessors(json, after, family, id) { it.priorTask(task) }
-        json.writeRecurrenceImage(task, series)
+        json.writeCheckpointImage(task, series)
     } else {
         check(family == "day_focus_items")
         val focus = requireNotNull(dayFocusItemDao().getByIdForCanonicalRecurrenceSync(id))
@@ -120,7 +120,7 @@ internal suspend fun AppDatabase.writeOccurrence(
         val series = priorityProof(focus)
         requireDayReferences(DayReferenceOwner("DAY_FOCUS", id))
         writeDayPredecessors(json, after, family, id) { it.priorFocus(focus) }
-        json.writeRecurrenceImage(focus, series)
+        json.writeCheckpointImage(focus, series)
     }
 }
 
@@ -134,7 +134,7 @@ internal suspend fun AppDatabase.applyOccurrence(
         val to = if ("detachedTo" in row) row.required<String>("detachedTo") else null
         val result = if (from != null) row.required<String>("result") else null
         val image = if (from != null) row - "detachedFrom" - "result" else row
-        val next = (image - "detachedTo").recurrenceImage(DayTaskSnapshot::class.java)
+        val next = (image - "detachedTo").checkpointImage(DayTaskSnapshot::class.java)
         require(next.id == id)
         requireWorkspaceCoverage(taskProof(next) == series) { "Different task series" }
         val dao = dayTaskDao()
@@ -157,7 +157,7 @@ internal suspend fun AppDatabase.applyOccurrence(
         return next.dayPlanId
     }
     require(family == "day_focus_items")
-    val next = row.recurrenceImage(DayFocusItemSnapshot::class.java)
+    val next = row.checkpointImage(DayFocusItemSnapshot::class.java)
     require(next.id == id)
     requireWorkspaceCoverage(priorityProof(next) == series) { "Different priority series" }
     val dao = dayFocusItemDao()

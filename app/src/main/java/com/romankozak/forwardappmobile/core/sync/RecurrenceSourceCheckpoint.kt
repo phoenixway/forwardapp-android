@@ -128,11 +128,11 @@ internal suspend fun AppDatabase.writeDayReference(id: String, after: Long, json
             version = old.getLong(2), updatedAt = old.getLong(3), isDeleted = old.getInt(15) != 0,
         ))
     }
-    json.writeRecurrenceImage(image, series)
+    json.writeCheckpointImage(image, series)
 }
 
 internal suspend fun AppDatabase.applyDayReference(row: Map<String, Any?>, id: String): DayReferenceOwner {
-    val next = row.recurrenceImage(PlanningReferenceEntity::class.java)
+    val next = row.checkpointImage(PlanningReferenceEntity::class.java)
     require(next.id == id)
     val owner = DayReferenceOwner(next.ownerKind, next.ownerId)
     requireWorkspaceCoverage(requireDayReferences(owner, next) == row["series"]) { "Different source series" }

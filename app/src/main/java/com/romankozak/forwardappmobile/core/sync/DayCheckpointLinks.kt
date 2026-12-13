@@ -89,6 +89,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
     private val plans = mutableSetOf<String>()
     private val owners = mutableSetOf<DayReferenceOwner>()
     private val detachments = DetachmentAdmission()
+    private val composition = CompositionAdmission(db)
 
     suspend fun accept(row: Map<String, Any?>) {
         val family = row.required<String>("family")
@@ -98,6 +99,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
             family == "day_plans" -> db.applyInitialDay(row, id)
             family == SERIES -> db.applySeriesChange(row, id, plans)
             family == DAY_REFERENCES -> owners.add(db.applyDayReference(row, id))
+            family == COMPOSITION -> composition.accept(row, id)
             family == TASK_PARTICIPATION -> owners.add(db.applyParticipation(row, id))
             family == ASSIGNMENTS -> {
                 db.applyAssignments(row, id)
@@ -118,6 +120,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         val sql = db.openHelper.writableDatabase
         val series = seen.filter { it.first == SERIES }.map { it.second }
         if (series.isNotEmpty()) db.requireClosedSeries(series)
+        composition.finish()
         for (owner in owners) db.requireDayReferences(owner)
         detachments.finish(db)
         val journal = WorkspaceOwnerJournal(sql)

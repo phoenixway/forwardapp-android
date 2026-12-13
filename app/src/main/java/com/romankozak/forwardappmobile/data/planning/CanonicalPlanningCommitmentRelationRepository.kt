@@ -75,15 +75,15 @@ class CanonicalPlanningCommitmentRelationRepository @Inject constructor(private 
 
     internal suspend fun validate(rows: List<PlanningCommitmentRelation>) {
         if (rows.isEmpty()) return
-        val errors = validatePlanningCommitmentRelations(rows, liveEndpoints())
+        val endpoints = rows.asSequence().filterNot { it.isDeleted }
+            .flatMap { sequenceOf(it.sourceCommitmentId.value, it.targetCommitmentId.value) }
+            .distinct().chunked(400)
+        val live = mutableSetOf<PlanningCommitmentId>()
+        for (batch in endpoints) dao.liveEndpointsFor(batch).mapTo(live, ::PlanningCommitmentId)
+        val errors = validatePlanningCommitmentRelations(rows, live)
         require(errors.isEmpty()) { errors.joinToString() }
     }
 
-    internal suspend fun liveEndpoints(): Set<PlanningCommitmentId> {
-        val scopes = db.planningDao().getAllScopes().filterNot { it.isDeleted }.mapTo(hashSetOf()) { it.id }
-        val orientations = db.orientationDao().getAllManagedSubjects().filter { !it.isDeleted && it.subjectType == "ORIENTATION" }
-            .mapTo(hashSetOf()) { it.id }.intersect(db.orientationDao().getAllOrientations().map { it.subjectId }.toSet())
-        return db.planningDao().getAllCommitments().filter { !it.isDeleted && it.scopeId in scopes && it.orientationId in orientations }
-            .mapTo(hashSetOf()) { PlanningCommitmentId(it.id) }
-    }
+    internal suspend fun liveEndpoints(): Set<PlanningCommitmentId> =
+        dao.liveEndpoints().mapTo(hashSetOf(), ::PlanningCommitmentId)
 }
