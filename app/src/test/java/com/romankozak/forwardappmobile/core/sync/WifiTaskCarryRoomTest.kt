@@ -1,5 +1,6 @@
 package com.romankozak.forwardappmobile.core.sync
 
+import androidx.room.withTransaction
 import com.google.gson.JsonParser
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskStatus
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
@@ -10,6 +11,7 @@ import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningCommitment
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningRepository
 import com.romankozak.forwardappmobile.data.planning.day.*
+import com.romankozak.forwardappmobile.sync.WifiDeliveryDirection
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -36,8 +38,8 @@ class WifiTaskCarryRoomTest : WifiRecurringTaskFixture() {
         return writer.carryForward(task, now) { plan }
     }
 
-    private suspend fun WifiTestNode.prepare(): DayTask {
-        seed(3)
+    private suspend fun WifiTestNode.prepare(count: Int = 3): DayTask {
+        seed(count)
         val ids = listOf("child", "parent", "incoming")
         db.orientationDao().upsertManagedSubjects(ids.map {
             ManagedSubjectEntity(it, "ORIENTATION", it, null, 1, 1, null, false, 1)
@@ -134,6 +136,57 @@ class WifiTaskCarryRoomTest : WifiRecurringTaskFixture() {
             })
             assertEquals(right, b.db.dayTaskDao().getTaskById(right.id))
             assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
+        }
+    }
+
+    @Test fun coverageFifteenJournalRebaselinesAndCarriesUnlinkedTask() = runBlocking {
+        peers { a, b ->
+            val old = WifiDeliveryDirection(ab.bindingId, WorkspaceOwnerJournal(a.sql).window().generation,
+                WorkspaceOwnerJournal(b.sql).window().generation, 15, "previous")
+            a.store.register(old, WifiDeliveryStore.Role.SEND)
+            b.store.register(old, WifiDeliveryStore.Role.RECEIVE)
+            a.seed(1)
+            val history = WorkspaceOwnerJournal(a.sql).window()
+            a.db.withTransaction {
+                val ddl = a.sql.query("SELECT sql FROM sqlite_master WHERE name='day_checkpoint_changes'").use {
+                    it.moveToFirst()
+                    it.getString(0)
+                }
+                a.sql.execSQL("DROP TABLE day_checkpoint_changes")
+                a.sql.execSQL(ddl.substringBefore(", carrySource TEXT") + ")")
+            }
+            a.store.install()
+            assertEquals(history, WorkspaceOwnerJournal(a.sql).window())
+            val baseline = delivered(a, b)
+            assertTrue(baseline.isFullRoomImage)
+            assertNotEquals(old.epoch, baseline.direction.epoch)
+            val source = requireNotNull(a.db.dayTaskDao().getTaskById("t0"))
+            val next = a.carry(source)
+            a.store.install()
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(next, b.db.dayTaskDao().getTaskById(next.id))
+            assertTrue(b.db.planningDao().getAllCommitments().isEmpty())
+        }
+    }
+
+    @Test fun expiredCarryRebaselinesThenRetiresOnlyTheCopyByDelta() = runBlocking {
+        peers { a, b ->
+            val old = a.prepare(260)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val next = a.carry(old)
+            a.db.withTransaction {
+                for (i in 3..259) a.db.dayTaskDao().updateNotesIfLive("t$i", "import $i", 9000L)
+            }
+            assertTrue("expired suffix", delivered(a, b).isFullRoomImage)
+            assertEquals(next, b.db.dayTaskDao().getTaskById(next.id))
+            assertEquals("import 259", b.db.dayTaskDao().getTaskById("t259")?.notes)
+            a.writer.deleteTask(next.id, 10000L) { a.db.dayTaskDao().softDelete(next.id, 10000L) }
+            assertFalse("retirement", delivered(a, b).isFullRoomImage)
+            assertTrue(b.member(next).isDeleted)
+            assertFalse(b.member(old).isDeleted)
+            assertEquals(2, b.db.planningCommitmentRelationDao().liveRelations().size)
+            compareFullMerge(a, b)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
         }
     }
 

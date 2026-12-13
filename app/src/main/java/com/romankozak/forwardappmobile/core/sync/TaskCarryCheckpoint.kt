@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.core.sync
 
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayTaskSnapshot
 import com.romankozak.forwardappmobile.data.planning.day.carriedCopy
+import com.romankozak.forwardappmobile.data.planning.day.carriedTaskId
 import com.romankozak.forwardappmobile.data.planning.day.dayTaskParticipationId
 import com.romankozak.forwardappmobile.data.planning.toRecord
 import com.romankozak.forwardappmobile.data.recurrence.verifiedRecurrenceDay
@@ -11,6 +12,7 @@ import com.romankozak.forwardappmobile.database.AppDatabase
 // retained journal. A matching title or timestamp is never evidence of carry.
 internal suspend fun AppDatabase.requireTaskCarry(source: String, next: DayTaskSnapshot) {
     require(source.isNotBlank() && source.toByteArray().size <= 4096)
+    require(carriedTaskId(source, next.dayPlanId) == next.id) { "Wrong task carry identity" }
     val old = dayTaskDao().getTaskById(source) ?: throw WorkspaceFullRequired("Missing carry source")
     requireWorkspaceCoverage(!old.isDeleted && old.dayPlanId != next.dayPlanId &&
         verifiedRecurrenceDay(old.dayPlanId) != null && next.version > 0) { "Invalid task carry source" }
@@ -31,12 +33,8 @@ internal suspend fun AppDatabase.taskCarryResult(id: String): String {
         it.moveToFirst()
         requireWorkspaceCoverage(it.getLong(0) <= 256 && it.getLong(1) <= 1048576) { "Large carried composition" }
     }
-    val ids = sql.query("""SELECT id FROM planning_commitment_relations
-        WHERE sourceCommitmentId=? ORDER BY id""", arrayOf(member)).use { rows ->
-        buildList { while (rows.moveToNext()) add(rows.getString(0)) }
-    }
-    val edges = ids.map { key ->
-        dayFingerprint(requireNotNull(planningCommitmentRelationDao().get(key)).copy(syncedAt = null).toRecord())
+    val edges = planningCommitmentRelationDao().outgoingHistory(member).map {
+        dayFingerprint(it.copy(syncedAt = null).toRecord())
     }
     return dayFingerprint(listOf(taskPlanningResult(id), edges))
 }

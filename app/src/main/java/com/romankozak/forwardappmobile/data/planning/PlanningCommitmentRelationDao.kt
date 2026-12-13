@@ -27,6 +27,8 @@ interface PlanningCommitmentRelationDao {
     fun observeIncoming(id: String): Flow<List<PlanningCommitmentRelationEntity>>
     @Query("SELECT * FROM planning_commitment_relations WHERE sourceCommitmentId=:id AND isDeleted=0 ORDER BY relationOrder,id")
     fun observeOutgoing(id: String): Flow<List<PlanningCommitmentRelationEntity>>
+    @Query("SELECT * FROM planning_commitment_relations WHERE sourceCommitmentId=:id ORDER BY id")
+    suspend fun outgoingHistory(id: String): List<PlanningCommitmentRelationEntity>
     @Query("SELECT * FROM planning_commitment_relations WHERE id=:id")
     suspend fun get(id: String): PlanningCommitmentRelationEntity?
     @Query("SELECT * FROM planning_commitment_relations WHERE syncedAt IS NULL ORDER BY id")
