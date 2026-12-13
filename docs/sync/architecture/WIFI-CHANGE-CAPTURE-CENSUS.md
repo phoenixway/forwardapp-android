@@ -361,3 +361,14 @@ and Planning V3 participation are SEMANTIC_NOT_HIERARCHY. The daily
 `isActive` and order fields remain TRANSITIONAL_PROJECTION. Capturing
 both histories lets the sender detect unpaired intermediate transitions.
 [Status validation and recovery](WIFI-INCREMENTAL-DELIVERY.md#day-theme-pause-and-resume-coverage-24)
+
+### Day theme removal
+
+Coverage 25 records the prior live activity projection as
+`priorThemeStatus` and accepts the paired retirement of an existing
+daily row and DAY.THEME participation. Planning V3 owns DROPPED
+status. The retained daily order and activity fields remain
+TRANSITIONAL_PROJECTION. The journal, Day occurrence, assignments
+and Planning composition are SEMANTIC_NOT_HIERARCHY. Each dependent
+owner supplies its own revision. No new backup field is needed.
+[Removal and recovery checks](WIFI-INCREMENTAL-DELIVERY.md#day-theme-removal-coverage-25)

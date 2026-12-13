@@ -1424,7 +1424,7 @@ comparisons against full merge. Physical phone acceptance remains deferred.
 
 ### Day theme pause and resume (coverage 24)
 
-The opt-in Room protocol uses mode 4 with capability 33554432. Finish
+Coverage 24 used mode 4 with capability 33554432. Finish
 pending transfers before upgrading. Start each direction with a fresh
 full image. Installation replaces the local Day journal and triggers,
 preserving the shared sequence. Production phone routing, the domain
@@ -1460,3 +1460,43 @@ A→B→C relay, malformed status and predecessor rollback with retry,
 unpaired history and concurrent pause versus reorder. Validation used
 file-backed Room, loopback connections and full merge comparisons.
 Physical phone acceptance remains deferred.
+
+### Day theme removal (coverage 25)
+
+The opt-in Room protocol uses mode 4 with capability 67108864. Finish
+pending transfers before upgrading. Each direction starts with a fresh
+full image. Installation replaces the local Day journal and triggers
+while preserving the shared sequence. Production phone routing, the
+domain schema and the backup format are unchanged.
+
+* Removing a daily occurrence retains its ID, last activity projection,
+  budget, order and origin. Its DAY.THEME commitment becomes DROPPED.
+  Both histories must start live, advance their own revisions and end
+  with tombstones at the same time. The receiver verifies both sets of
+  predecessors and the final pair. An identical retirement is idempotent.
+  Unpaired changes, hard deletes and revivals require full recovery.
+* A dated creation followed by removal before the next exchange sends
+  the original active pair and then the retirement. Explicit Day entry
+  respects the stored tombstone. The reusable definition, dated rule
+  and other Days stay independent. A new dated occurrence whose source
+  can no longer be proven live still requires a full image.
+* The existing assignment document and composition records carry their
+  own replacements and tombstones. After staging the packet, verify
+  that no live membership or incident relation remains on either side
+  of a retired commitment. An omitted cleanup or a receiver-only link
+  blocks the receipt. The transaction rolls back without fabricating
+  removals or changing unrelated memberships.
+* Full recovery rejects live versus deleted daily rows tied at the
+  same revision. After merge, check the deletion flags of matched
+  daily and Planning winners in batches of 64 and check remaining
+  links before recording the receipt. Older daily tombstones may
+  predate Planning. No missing participation is synthesized.
+
+[Filtered app-prod run 49176431381](https://github.com/phoenixway/forwardapp-android/actions/runs/49176431381)
+passed 209 tests on `49bb78faf` without skips. Seven new cases cover
+A→B→C retirement with partial assignment cleanup, repeat preparation,
+creation and retirement in one round, incomplete packets with valid
+retry, receiver-only assignments, and tied or divergent daily and
+Planning winners. Validation used file-backed Room, loopback transport
+and comparisons against full merge. Physical phone acceptance remains
+deferred.

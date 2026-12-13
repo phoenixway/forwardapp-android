@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-14 - Day theme removal deltas
+
+Coverage 25 delivers paired Day theme and DAY.THEME tombstones in
+the authenticated Room prototype. Both incremental and full admission
+check for remaining assignments and composition links. Full recovery
+also checks for divergent retirement across the matched owners.
+Production phone sync still uses full snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#day-theme-removal-coverage-25)
+
 ## 2026-12-14 - Day theme pause and resume deltas
 
 Coverage 24 delivers ACTIVE/PAUSED changes with the corresponding daily

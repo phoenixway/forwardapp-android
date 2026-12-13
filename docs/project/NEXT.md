@@ -69,11 +69,12 @@ Coverage 23 adds dated Day theme materialization with exact source,
 DAY.THEME participation and relay after independent preparation.
 Coverage 24 adds paired pause and resume for Day themes, including
 intermediate revisions and edits following dated preparation.
-Next, cover removal of an existing Day theme. Check the daily tombstone,
-DROPPED participation, assignment cleanup and affected Planning relations
-against full merge. Verify that subsequent preparation cannot resurrect
-the occurrence. Keep incomplete removal and unproven creation behind
-full recovery.
+Coverage 25 adds Day theme removal, paired participation retirement
+and checks for surviving assignments and composition links.
+Next, cover color and icon edits on existing Theme definitions. Verify
+combined carry switches and daily budget edits, conflicts, relay and
+full merge. Keep common text under Orientation authority and unproven
+definition creation or lifecycle changes behind full recovery.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining
