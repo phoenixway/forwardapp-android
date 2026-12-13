@@ -929,3 +929,12 @@ Equal-version Planning conflicts retain the previous receiver state.
 RELATED changes, composition edits, carried participation, detached
 one-offs, unsupported template dependencies and large ranges continue
 to use full recovery. Physical phone testing remains deferred.
+
+[Filtered app-prod run 49106825547](https://github.com/phoenixway/forwardapp-android/actions/runs/49106825547)
+passed all 171 tests on `e8086e775` without skips. Three independent
+Room peers agreed on keyed participation and SOURCE clocks, reached idle
+on return paths and relayed a deletion from A through B to C. Indexed
+full-merge comparisons covered initial order and timing, status edits,
+conversion, split, stop, explicit SOURCE removal and non-Orientation
+targets. Both equal and higher local participation revisions blocked
+conflicting retirement without advancing the receipt.
