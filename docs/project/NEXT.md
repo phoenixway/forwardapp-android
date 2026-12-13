@@ -44,11 +44,12 @@ measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
 zero domain bytes; one edit carried one row (154 bytes in this fixture).
 Physical acceptance of the conflict notice, postponement and persisted
 selection is deferred. A1 build 61251641 predates manual conflict resolution.
-Coverage 12 adds Orientation-backed priority sources, splits and retirement.
-Next, exercise recurring task Planning SOURCE and DAY.TASK participation
-together. Detached one-offs, other external sources and large mixed
-imports still need wider coverage. Verify convergence across three peers
-with independently created days.
+Coverage 13 adds recurring task Planning SOURCE and DAY.TASK participation.
+Three Room peers independently created the same Day and converged on
+the task source and participation, then relayed an occurrence removal.
+Next, cover detached one-off replacements and their per-occurrence
+RELATED references. Composition edits, carried participation and large
+mixed imports still need wider coverage.
 Day text, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining

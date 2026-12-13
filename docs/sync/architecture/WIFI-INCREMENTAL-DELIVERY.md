@@ -855,7 +855,7 @@ described above. Physical phone performance remains unmeasured.
 
 ### Priority sources and recurrence lifecycle (coverage 12)
 
-The opt-in Room path uses mode 4, capability 8192 and a fresh directional
+Coverage 12 used mode 4, capability 8192 and a fresh directional
 baseline. Drain old transfers before upgrading. Only the local journal and
 its triggers are replaced. The generation, deletion fence and domain tables
 stay intact. Phone routing is unchanged.
@@ -893,3 +893,39 @@ indexed full merge. Two peers also materialized the same sourced priority
 at different times and reached idle in both directions. Both delta and
 full paths rolled back a retirement that would strand a receiver-only
 occurrence. Physical phone tests remain deferred.
+
+### Recurring task sources and participation (coverage 13)
+
+The opt-in Room path uses mode 4, capability 16384 and a fresh baseline
+per direction. Drain older pending transfers before changing coverage.
+Installation replaces the local Day capture journal and triggers. Existing
+domain rows, generation, sequence and deletion fence retain their roles.
+The production phone listener still exchanges full snapshots.
+
+A task series can carry an exact Orientation, Aspect or Workspace target.
+The receiver resolves the typed ID locally and checks the template and
+per-occurrence DAY_TASK SOURCE against the same master. The target must
+already be available when the series is admitted. No entity is created
+from the task title or a legacy field. A SOURCE tombstone suppresses repair.
+Removing the edge alone leaves the separately owned participation intact.
+
+Only an Orientation can produce DAY.TASK participation. Eligible records
+use the existing deterministic participation ID and MANUAL provenance
+pointing to the task. The delta includes the canonical Planning snapshot,
+series proof and previous revision hashes. Standard Planning revision
+arbitration also handles independently materialized initial metadata at
+different wall clocks. The affected Day, Orientation and role history is
+limited to 512 records and 1 MiB of text before loading the tuple.
+
+Task conversion, schedule split, stop and occurrence retirement travel
+with the affected source and participation history. Validate the prospective
+state after the whole packet to allow a replacement and its predecessor
+to share the same logical participation slot during application. A live
+duplicate, mismatched owner or unresolved composition dependency prevents
+delta admission. Full recovery checks for live task SOURCE or DAY.TASK
+metadata stranded on deleted tasks before committing its receipt.
+Equal-version Planning conflicts retain the previous receiver state.
+
+RELATED changes, composition edits, carried participation, detached
+one-offs, unsupported template dependencies and large ranges continue
+to use full recovery. Physical phone testing remains deferred.

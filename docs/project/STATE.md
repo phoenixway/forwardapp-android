@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Recurring task sources and Day participation
+
+Coverage 13 transports recurring task creation sources and Orientation-only
+DAY.TASK participation through the authenticated Room prototype. A receipt
+requires consistent retirement of task metadata. Production phone routing
+and hierarchy authority are unchanged.
+[Contract and limits](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#recurring-task-sources-and-participation-coverage-13)
+
 ## 2026-12-13 - Recurring priority provenance and series lifecycle
 
 Coverage 12 carries Orientation-backed priority conversion, source history,

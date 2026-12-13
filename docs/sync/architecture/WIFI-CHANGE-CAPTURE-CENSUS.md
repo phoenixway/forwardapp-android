@@ -239,3 +239,13 @@ Other reference changes remain full-image barriers. A schedule split
 retains individual old and new identities. The journal stores transport
 evidence only. Recurrence V2 and Planning V3 retain their existing authority.
 [Admission and limits](WIFI-INCREMENTAL-DELIVERY.md#priority-sources-and-recurrence-lifecycle-coverage-12)
+
+### Recurring task participation
+
+Coverage 13 adds typed DAY_TASK SOURCE and deterministic MANUAL DAY.TASK
+records to the Day suffix. Capture retains previous order, schedule and due
+times for authored tasks, plus previous status, priority level and order
+for participation. These are local transport proofs. Planning V3 owns
+references and participation, and recurrence V2 owns schedules and occurrence
+identity. This slice is SEMANTIC_NOT_HIERARCHY.
+[Protocol and limits](WIFI-INCREMENTAL-DELIVERY.md#recurring-task-sources-and-participation-coverage-13)
