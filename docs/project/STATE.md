@@ -1,5 +1,15 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Standalone Day priority deltas
+
+Coverage 20 delivers quick and Orientation-based creation of one-off
+focuses and responsibilities, property edits and reordering through
+the authenticated Room prototype. Creation checks include source
+history, theme memberships and changed task links. A mixed priority
+reorder commits atomically. Production phone sync still uses full
+snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#standalone-day-priorities-coverage-20)
+
 ## 2026-12-13 - Standalone task property deltas
 
 Coverage 19 delivers one-off task property edits through the authenticated

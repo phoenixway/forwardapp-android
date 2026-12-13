@@ -60,11 +60,13 @@ adds one current metric per plan and paired progress delivery with
 task completion, undo and repository deletion.
 Coverage 19 adds standalone task property edits, priority reordering
 and checks against stored Day totals.
-Next, cover creation and property edits of one-off Day priorities
-(focus and responsibility), including Orientation sources, budgets,
-ordering and same-day task links. Keep external dependencies behind
+Coverage 20 adds standalone Day priorities, Orientation sources,
+budget, type, order and same-day links.
+Next, cover Day theme budget and order edits on existing themes.
+Check the Planning projection and carry-forward settings against
+full merge. Keep uncovered definition and lifecycle changes behind
 full recovery.
-Day text, series and assignment conflicts block delivery and need a resolution
+Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining
 operational content still need wider delta coverage. Phone delivery also needs confirmed

@@ -1184,7 +1184,7 @@ and loopback connections. Physical phone acceptance remains deferred.
 
 ### Standalone Day task properties (coverage 19)
 
-The opt-in Room protocol uses mode 4 with capability 1048576. Finish
+Coverage 19 used mode 4 with capability 1048576. Finish
 pending transfers before upgrading and establish a fresh full baseline
 in each direction. Production phone sync still uses full snapshots.
 
@@ -1229,3 +1229,58 @@ relay, timing and clearing fields, sorting, retained links, edits before
 first delivery, metric lookup, transaction rollback, omitted progress,
 conflicts and external dependencies. Validation used Room and loopback
 connections. Physical phone acceptance remains deferred.
+
+### Standalone Day priorities (coverage 20)
+
+The opt-in Room protocol uses mode 4 with capability 2097152. Finish
+pending transfers before upgrading and establish a fresh full baseline
+per direction. Capture replaces the local Day journal and its triggers
+to retain the previous priority type and order. Domain schema, backup
+format and production phone routing are unchanged.
+
+#### Creation and references
+
+* The quick creation command and the Orientation-based Day priority
+  command share the repository insert. The author marks that insert
+  inside the transaction, using the same journal sequence check as
+  standalone tasks. The sourced command also writes its typed Planning
+  SOURCE in that transaction. A receiver repeats the marker only on a
+  new insert so another peer can receive the creation incrementally.
+  Raw inserts require full recovery.
+* A standalone priority can be a focus or a responsibility on a verified
+  live Day. It has no recurring key or legacy links. It may have one
+  DAY_FOCUS → ORIENTATION SOURCE history, including a tombstone. Planning
+  validates the typed reference. Quick creation needs no source.
+* For a creation, the first predecessor must be absent. The creation
+  digest covers the final priority, reference history, theme memberships
+  and linked live task IDs among the changed tasks. The receiver checks
+  the same result after staging all rows. Missing evidence rolls back
+  the packet and receipt. Membership stays on the task. The inverse
+  lookup only reads tasks in this packet, up to 256 IDs, each with at
+  most 128 priority links and 8 KiB of stored membership. Independent
+  receiver tasks do not enter the digest.
+* The sender emits priorities before tasks. Existing task admission
+  requires live same-Day priority endpoints. Conversion before first
+  delivery can transmit the old priority and source tombstones together
+  with the new series, occurrence and source.
+
+#### Property edits and conflicts
+
+A one-off priority can change title, notes, type, budget and order.
+Budget may be absent or in the range 0–100. Text alone retains the
+compact path. The editor may reorder one-off and recurring rows in
+one transaction. Occurrence type still belongs to its series.
+The receiver checks prior fingerprints and immutable fields before
+applying changes. Concurrent edits to the same priority block delivery.
+Full recovery also rejects tied live standalone revisions with divergent
+Day, type, budget or order. No conflict chooser was added for priorities.
+
+[Filtered app-prod run 49140129524](https://github.com/phoenixway/forwardapp-android/actions/runs/49140129524)
+passed 241 of 245 tests on `f22a532e3`, including all seven new priority
+cases. A full recovery test now uses an unmarked insert because ordering
+is eligible for deltas. Three recurrence tests now provide keyed Day
+fixtures and check materialization by plan. Only test sources changed.
+[Focused retry 49141351373](https://github.com/phoenixway/forwardapp-android/actions/runs/49141351373)
+passed exactly those four cases on `91652144c`. The two XML reports
+cover 245 distinct passing cases without skips. A→B→C used file-backed
+Room and loopback connections. Physical acceptance remains deferred.

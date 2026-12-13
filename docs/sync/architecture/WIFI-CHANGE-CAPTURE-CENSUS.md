@@ -307,3 +307,14 @@ The receiver derives that set independently. This journal evidence is
 SEMANTIC_NOT_HIERARCHY. Task, Planning and progress ownership, domain
 schema and backup format are unchanged.
 [Admission and limits](WIFI-INCREMENTAL-DELIVERY.md#standalone-day-task-properties-coverage-19)
+
+### Standalone Day priority capture
+
+Coverage 20 extends the local authored insert marker to one-off
+`day_focus_items`. The journal retains `priorFocusType`, prior order
+and budget for predecessor reconstruction. A creation digest binds
+Planning SOURCE history, theme memberships and affected task links.
+Ownership stays with the Day item, typed Planning references, Day theme
+assignment documents and Day tasks respectively. All of this transport
+evidence is SEMANTIC_NOT_HIERARCHY.
+[Admission and bounds](WIFI-INCREMENTAL-DELIVERY.md#standalone-day-priorities-coverage-20)
