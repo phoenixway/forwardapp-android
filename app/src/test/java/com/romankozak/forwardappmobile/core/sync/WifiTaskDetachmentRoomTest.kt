@@ -1,5 +1,6 @@
 package com.romankozak.forwardappmobile.core.sync
 
+import com.google.gson.JsonParser
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.TaskExecutionStrictness
@@ -139,6 +140,39 @@ class WifiTaskDetachmentRoomTest : WifiRecurringTaskFixture() {
             assertNull(b.db.dayTaskDao().getTaskById(left.id))
             assertEquals(right, b.db.dayTaskDao().getTaskById(right.id))
             assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
+        }
+    }
+
+    @Test fun omittedRelatedRowRollsBackTheWholeReplacementAndReceipt() = runBlocking {
+        peers { a, b ->
+            a.prepare()
+            val original = a.create(orientation)
+            a.attach(original, PlanningReferenceTargetKind.ASPECT, "aspect")
+            val baseline = delivered(a, b)
+            val detached = a.author().detachCurrentOccurrence(original)
+            val omitted = a.db.planningReferenceDao().getForOwner("DAY_TASK", detached.id).single { it.role == "RELATED" }
+            val direction = baseline.direction
+            val frozen = a.store.prepareRecoverable(direction, tmp.root, b.store.receiver(direction), a.full())
+                as WifiPreferencePreparation.Ready
+            assertFalse(frozen.manifest.isFullRoomImage)
+            a.store.withFrozenBody(frozen.manifest, tmp.root) { valid ->
+                val body = JsonParser.parseString(valid.readText()).asJsonObject
+                val edits = body.getAsJsonArray("dayEdits")
+                edits.remove(edits.single { it.asJsonObject.get("id").asString == omitted.id })
+                val invalid = tmp.newFile().apply { writeText(body.toString()) }
+                val manifest = frozen.manifest.copy(sha256 = sha256Hex(invalid.readBytes()))
+                val failure = runCatching {
+                    b.store.receive(manifest, invalid, tmp.root, b.store::applyRoomDelta)
+                }.exceptionOrNull()
+                assertEquals("Incomplete task detachment", failure?.message)
+            }
+            assertEquals(baseline, b.store.receiver(direction).lastReceipt?.manifest)
+            assertNull(b.db.dayTaskDao().getTaskById(detached.id))
+            assertEquals(original, b.db.dayTaskDao().getTaskById(original.id))
+            assertEquals(setOf("aspect"), b.related(original.id))
+            assertFalse(b.member(original).isDeleted)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(setOf("aspect"), b.related(detached.id))
         }
     }
 

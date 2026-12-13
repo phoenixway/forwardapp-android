@@ -110,6 +110,7 @@ internal suspend fun AppDatabase.writeOccurrence(
         }
         val series = taskProof(task)
         requireDayReferences(DayReferenceOwner("DAY_TASK", id))
+        if (detachedFrom != null) json.name("result").value(detachmentResult(task.dayPlanId, detachedFrom, id))
         writeDayPredecessors(json, after, family, id) { it.priorTask(task) }
         json.writeRecurrenceImage(task, series)
     } else {
@@ -131,13 +132,15 @@ internal suspend fun AppDatabase.applyOccurrence(
     if (family == "day_tasks") {
         val from = if ("detachedFrom" in row) row.required<String>("detachedFrom") else null
         val to = if ("detachedTo" in row) row.required<String>("detachedTo") else null
-        val next = (row - "detachedFrom" - "detachedTo").recurrenceImage(DayTaskSnapshot::class.java)
+        val result = if (from != null) row.required<String>("result") else null
+        val image = if (from != null) row - "detachedFrom" - "result" else row
+        val next = (image - "detachedTo").recurrenceImage(DayTaskSnapshot::class.java)
         require(next.id == id)
         requireWorkspaceCoverage(taskProof(next) == series) { "Different task series" }
         val dao = dayTaskDao()
         val local = dao.getTaskById(id)
         val current = local?.toCanonicalDaySnapshot()
-        detachments.checkTask(this, next, current, previous, from, to)
+        detachments.checkTask(this, next, current, previous, from, to, result)
         if (current?.proof() == next.proof()) return next.dayPlanId
         if (to != null || from != null) require(current?.proof() in previous) { "Conflicting task detachment" }
         requireWorkspaceCoverage(current?.proof() in previous && (current == null ||
