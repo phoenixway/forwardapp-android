@@ -65,7 +65,7 @@ internal suspend fun AppDatabase.writeDatedTheme(id: String, after: Long, json: 
         GROUP BY carrySource,priorThemeBudget,priorOrder""", arrayOf<Any?>(after, DATED_THEME, id)).use { rows ->
         requireWorkspaceCoverage(rows.count == 1 && rows.moveToFirst() && rows.getInt(4) + rows.getInt(6) > 0 &&
             rows.getInt(4) == rows.getInt(5)) { "Incomplete dated theme capture" }
-        current.theme.copy(budgetPercent = rows.getInt(1), order = rows.getLong(2),
+        current.theme.copy(isActive = true, budgetPercent = rows.getInt(1), order = rows.getLong(2),
             updatedAt = rows.getLong(3), version = 1L) to rows.getString(0)
     }
     val initial = datedPair(item, source)

@@ -155,7 +155,7 @@ class WifiDayThemePropertiesRoomTest : WifiDayThemeFixture() {
             a.store.withFrozenBody(frozen.manifest, tmp.root) { valid ->
                 val body = JsonParser.parseString(valid.readText()).asJsonObject
                 val row = body.getAsJsonArray("dayEdits").single().asJsonObject
-                for (field in listOf("planningPrevious", "version", "updatedAt", "commitmentOrder")) assertNotNull(row.remove(field))
+                for (field in listOf("planningPrevious", "version", "updatedAt", "commitmentOrder", "commitmentStatus")) assertNotNull(row.remove(field))
                 val invalid = tmp.newFile().apply { writeText(body.toString()) }
                 val manifest = frozen.manifest.copy(sha256 = sha256Hex(invalid.readBytes()))
                 val failure = runCatching {
@@ -224,7 +224,7 @@ class WifiDayThemePropertiesRoomTest : WifiDayThemeFixture() {
         }
     }
 
-    @Test fun carrySwitchUsesDeltaWhileActivationStillRequiresFullRecovery() = runBlocking {
+    @Test fun carrySwitchAndPauseUseSeparateDeltas() = runBlocking {
         peers { a, b ->
             a.setup()
             assertTrue(delivered(a, b).isFullRoomImage)
@@ -232,7 +232,7 @@ class WifiDayThemePropertiesRoomTest : WifiDayThemeFixture() {
             assertFalse(delivered(a, b).isFullRoomImage)
             assertTrue(requireNotNull(b.db.canonicalDayThemeDao().getThemeDefinitionById("theme")).carryForward)
             a.change { it.copy(isActive = false) }
-            assertTrue(delivered(a, b).isFullRoomImage)
+            assertFalse(delivered(a, b).isFullRoomImage)
             assertFalse(b.item().isActive)
             assertEquals("PAUSED", b.member().status)
         }
