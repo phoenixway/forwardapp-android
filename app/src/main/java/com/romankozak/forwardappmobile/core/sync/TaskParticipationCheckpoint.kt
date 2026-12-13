@@ -14,12 +14,12 @@ import com.romankozak.forwardappmobile.shared.core.domain.planning.*
 internal const val TASK_PARTICIPATION = "planning_commitments"
 private val roles = PlanningRoleRegistry.INITIAL
 
-private fun PlanningCommitmentSnapshot.owner(): DaySourceOwner {
+private fun PlanningCommitmentSnapshot.owner(): DayReferenceOwner {
     val task = provenanceSourceId
     requireWorkspaceCoverage(role == PlanningRoleCode.DAY_TASK.value && provenanceKind == "MANUAL" &&
         provenanceSourceType == "DAY_TASK" && task != null && id == dayTaskParticipationId(task).value &&
         syncedAt == null) { "Noncanonical task participation" }
-    return DaySourceOwner("DAY_TASK", requireNotNull(task))
+    return DayReferenceOwner("DAY_TASK", requireNotNull(task))
 }
 
 private suspend fun AppDatabase.participationProof(image: PlanningCommitmentSnapshot): String? {
@@ -35,7 +35,7 @@ internal suspend fun AppDatabase.writeParticipation(id: String, after: Long, jso
     val image = planningDao().getCommitment(id)?.toPlanningCommitmentStrict(roles)?.copy(syncedAt = null)
         ?.toTransportSnapshot() ?: throw WorkspaceFullRequired("Missing task participation")
     val series = participationProof(image)
-    requireDaySource(image.owner())
+    requireDayReferences(image.owner())
     json.beginObject().name("family").value(TASK_PARTICIPATION).name("id").value(id)
     writeDayPredecessors(json, after, TASK_PARTICIPATION, id) { old ->
         if (old.isNull(2)) null else dayFingerprint(image.copy(
@@ -47,7 +47,7 @@ internal suspend fun AppDatabase.writeParticipation(id: String, after: Long, jso
     json.writeRecurrenceImage(image, series)
 }
 
-internal suspend fun AppDatabase.applyParticipation(row: Map<String, Any?>, id: String): DaySourceOwner {
+internal suspend fun AppDatabase.applyParticipation(row: Map<String, Any?>, id: String): DayReferenceOwner {
     val image = row.recurrenceImage(PlanningCommitmentSnapshot::class.java)
     require(image.id == id)
     val next = image.toPlanningCommitmentTransportStrict(roles)
@@ -124,7 +124,7 @@ internal fun AppDatabase.requireRetiredTaskMetadata() {
         WHERE c.provenanceSourceType='DAY_TASK' AND c.role='DAY.TASK' AND c.isDeleted=0 AND t.isDeleted=1
         UNION ALL
         SELECT 1 FROM planning_references r JOIN day_tasks t ON t.id=r.ownerId
-        WHERE r.ownerKind='DAY_TASK' AND r.role='SOURCE' AND r.isDeleted=0 AND t.isDeleted=1
+        WHERE r.ownerKind='DAY_TASK' AND r.role IN ('SOURCE','RELATED') AND r.isDeleted=0 AND t.isDeleted=1
         LIMIT 1""").use { it.moveToFirst() }
     require(!live) { "Retired task still has live planning metadata" }
 }

@@ -263,6 +263,31 @@ class WifiDayCheckpointRoomTest : WifiDayCheckpointFixture() {
         }
     }
 
+    @Test fun detachmentMovesThemeAssignmentsAndPreservesExplicitPriorities() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            a.addTheme()
+            val sources = recurrencePlanningSources(a.db)
+            val author = CanonicalTaskRecurrenceAuthoringAdapter(a.db,
+                CanonicalRecurrenceMaterializationAdapter(a.db, kotlinx.coroutines.Dispatchers.Unconfined, sources), sources)
+            val task = author.createSeriesForPlan(day.scopeId, "Daily", null, null, null, null, emptyList(), emptyList(),
+                TaskPriority.MEDIUM, null, 0,
+                com.romankozak.forwardappmobile.core.data.models.entities.day_management.TaskExecutionStrictness.NORMAL,
+                RecurrenceRule(RecurrenceFrequency.DAILY, 1, null))
+            val editor = RecurringTaskRealizesEditor(a.db)
+            editor.set(task.id, TaskRealizesKind.THEMES, setOf(themeId), selected = true, forward = false)
+            editor.set(task.id, TaskRealizesKind.PRIORITIES, setOf("p"), selected = true, forward = false)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val detached = author.detachCurrentOccurrence(requireNotNull(a.db.dayTaskDao().getTaskById(task.id)))
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(mapOf(detached.id to setOf(themeId)), b.memberships())
+            val received = requireNotNull(b.db.dayTaskDao().getTaskById(detached.id))
+            assertNull(received.realizesOverride)
+            assertEquals(listOf("p"), received.realizedDayFocusItemIds)
+            assertTrue(requireNotNull(b.db.dayTaskDao().getTaskById(task.id)).isDeleted)
+        }
+    }
+
     @Test fun recurringTaskNotesAndOneDayThemeExceptionTravelWithoutChangingTheSeries() = runBlocking {
         peers { a, b ->
             a.seed(0)

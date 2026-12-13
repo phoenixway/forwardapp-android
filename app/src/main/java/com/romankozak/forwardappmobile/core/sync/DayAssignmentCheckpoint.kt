@@ -49,7 +49,10 @@ private suspend fun AppDatabase.checkAssignments(
     val after = snapshot.memberships()
     for (id in before.keys + after.keys) {
         if (before[id] == after[id]) continue
-        val owner = openHelper.writableDatabase.query("""SELECT id FROM day_tasks WHERE id=?1 AND dayPlanId=?2 AND isDeleted=0
+        // A replacement transaction can remove a membership from a just-retired task.
+        // A new or changed membership still requires a live owner.
+        val taskFilter = if (id in after) "AND isDeleted=0" else ""
+        val owner = openHelper.writableDatabase.query("""SELECT id FROM day_tasks WHERE id=?1 AND dayPlanId=?2 $taskFilter
             UNION ALL SELECT id FROM day_focus_items WHERE id=?1 AND dayPlanId=?2 AND isDeleted=0""",
             arrayOf(id, plan)).use { it.count == 1 }
         requireWorkspaceCoverage(owner) { "Assignment owner requires full merge" }

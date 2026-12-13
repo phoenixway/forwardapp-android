@@ -9,6 +9,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_manag
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayTaskSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.RecurrenceOriginSnapshot
 import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceSnapshotMapper
+import com.romankozak.forwardappmobile.data.recurrence.recordTaskDetachment
 import com.romankozak.forwardappmobile.data.recurrence.verifiedRecurrenceDay
 import com.romankozak.forwardappmobile.shared.core.domain.recurrence.recurrenceOccurrenceId
 import com.romankozak.forwardappmobile.shared.core.domain.recurrence.recurrenceRuleMatchesDay
@@ -45,14 +46,16 @@ private suspend fun AppDatabase.originProof(
 }
 
 internal suspend fun AppDatabase.taskProof(task: DayTaskSnapshot): String? {
-    requireWorkspaceCoverage(task.version > 0 && task.projectId == null &&
+    requireWorkspaceCoverage(task.version >= 0 && (task.recurrence == null || task.version > 0) && task.projectId == null &&
         task.goalId == null && task.activityRecordId == null && task.entityId == null &&
         task.linkedProjectIds.isNullOrEmpty() && task.linkedAttachmentIds.isNullOrEmpty() &&
         task.recurringTaskId == null && task.nextOccurrenceTime == null) { "Task has external dependencies" }
     if (task.recurrence == null) {
-        requireWorkspaceCoverage(task.isDeleted && task.realizesOverride == null &&
-            verifiedRecurrenceDay(task.dayPlanId) != null) { "Not a retired task" }
-        return null
+        requireWorkspaceCoverage(task.realizesOverride == null && verifiedRecurrenceDay(task.dayPlanId) != null &&
+            dayPlanDao().getPlanById(task.dayPlanId)?.isDeleted == false) { "Unsupported one-off task" }
+        if (!task.isDeleted) checkPriorityLinks(task.dayPlanId,
+            DayTaskLinks(requireNotNull(task.realizedDayFocusItemIds), null), false)
+        return dayFingerprint(listOf(task.id, task.dayPlanId, task.createdAt.toString()))
     }
     if (!task.isDeleted) {
         checkPriorityLinks(task.dayPlanId, DayTaskLinks(requireNotNull(task.realizedDayFocusItemIds), task.realizesOverride), true)
@@ -92,12 +95,21 @@ private fun Cursor.priorFocus(next: DayFocusItemSnapshot): String? {
         budgetPercent = if (isNull(13)) null else getInt(13)).proof()
 }
 
-internal suspend fun AppDatabase.writeOccurrence(family: String, id: String, after: Long, json: JsonWriter) {
+internal suspend fun AppDatabase.writeOccurrence(
+    family: String, id: String, after: Long, json: JsonWriter, detachedFrom: String?, detachedTo: String?,
+) {
     json.beginObject().name("family").value(family).name("id").value(id)
     if (family == "day_tasks") {
         val task = requireNotNull(dayTaskDao().getTaskById(id)).toCanonicalDaySnapshot()
+        if (detachedTo != null) json.name("detachedTo").value(detachedTo)
+        if (detachedFrom != null) {
+            requireDetachment(detachedFrom, task)
+            json.name("detachedFrom").value(detachedFrom)
+        } else {
+            requireWorkspaceCoverage(task.recurrence != null || task.isDeleted) { "Ordinary one-off creation" }
+        }
         val series = taskProof(task)
-        requireDaySource(DaySourceOwner("DAY_TASK", id))
+        requireDayReferences(DayReferenceOwner("DAY_TASK", id))
         writeDayPredecessors(json, after, family, id) { it.priorTask(task) }
         json.writeRecurrenceImage(task, series)
     } else {
@@ -105,24 +117,29 @@ internal suspend fun AppDatabase.writeOccurrence(family: String, id: String, aft
         val focus = requireNotNull(dayFocusItemDao().getByIdForCanonicalRecurrenceSync(id))
             .copy(syncedAt = null).toCanonicalDaySnapshot()
         val series = priorityProof(focus)
-        requireDaySource(DaySourceOwner("DAY_FOCUS", id))
+        requireDayReferences(DayReferenceOwner("DAY_FOCUS", id))
         writeDayPredecessors(json, after, family, id) { it.priorFocus(focus) }
         json.writeRecurrenceImage(focus, series)
     }
 }
 
-internal suspend fun AppDatabase.applyOccurrence(row: Map<String, Any?>, family: String, id: String): String {
+internal suspend fun AppDatabase.applyOccurrence(
+    row: Map<String, Any?>, family: String, id: String, detachments: DetachmentAdmission,
+): String {
     val previous = row.required<Set<*>>("previous")
     val series = row["series"]
     if (family == "day_tasks") {
-        val next = row.recurrenceImage(DayTaskSnapshot::class.java)
+        val from = if ("detachedFrom" in row) row.required<String>("detachedFrom") else null
+        val to = if ("detachedTo" in row) row.required<String>("detachedTo") else null
+        val next = (row - "detachedFrom" - "detachedTo").recurrenceImage(DayTaskSnapshot::class.java)
         require(next.id == id)
         requireWorkspaceCoverage(taskProof(next) == series) { "Different task series" }
         val dao = dayTaskDao()
         val local = dao.getTaskById(id)
         val current = local?.toCanonicalDaySnapshot()
+        detachments.checkTask(this, next, current, previous, from, to)
         if (current?.proof() == next.proof()) return next.dayPlanId
-        requireWorkspaceCoverage(next.recurrence != null || current != null) { "Missing one-off task predecessor" }
+        if (to != null || from != null) require(current?.proof() in previous) { "Conflicting task detachment" }
         requireWorkspaceCoverage(current?.proof() in previous && (current == null ||
             (current.createdAt == next.createdAt && current.version < next.version && current.dayPlanId == next.dayPlanId &&
                 current.recurrence?.seriesId == next.recurrence?.seriesId && !current.isDeleted))) {
@@ -132,6 +149,7 @@ internal suspend fun AppDatabase.applyOccurrence(row: Map<String, Any?>, family:
         val merged = mergeDayTaskRealizations(local, next, entity)
         requireWorkspaceCoverage(merged.toCanonicalDaySnapshot() == next) { "Task needs canonical merge" }
         dao.insert(merged)
+        if (from != null) recordTaskDetachment(from, id)
         check(dao.getTaskById(id)?.toCanonicalDaySnapshot() == next)
         return next.dayPlanId
     }

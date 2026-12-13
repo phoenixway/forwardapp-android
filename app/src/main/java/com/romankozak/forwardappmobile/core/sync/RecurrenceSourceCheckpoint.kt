@@ -12,9 +12,9 @@ import com.romankozak.forwardappmobile.data.recurrence.isInitialKeyedRecurrenceS
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.*
 
-internal const val DAY_SOURCE = "planning_references"
+internal const val DAY_REFERENCES = "planning_references"
 
-internal data class DaySourceOwner(val kind: String, val id: String) {
+internal data class DayReferenceOwner(val kind: String, val id: String) {
     init { require(kind == "DAY_TASK" || kind == "DAY_FOCUS") }
 }
 
@@ -38,13 +38,13 @@ internal fun AppDatabase.requireAvailableSource(series: RecurringSeries) {
     }
 }
 
-private fun PlanningReferenceEntity.requireSourceIdentity() {
+private fun PlanningReferenceEntity.requireReferenceIdentity() {
     val supported = when (ownerKind) {
         "DAY_TASK" -> targetKind in setOf("ORIENTATION", "ASPECT", "WORKSPACE")
         "DAY_FOCUS" -> targetKind == "ORIENTATION"
         else -> false
     }
-    requireWorkspaceCoverage(supported && role == "SOURCE" && syncedAt == null &&
+    requireWorkspaceCoverage(supported && (role == "SOURCE" || (ownerKind == "DAY_TASK" && role == "RELATED")) && syncedAt == null &&
         id == planningReferenceId(ownerKind, ownerId, targetKind, targetId, role)) {
         "Unsupported recurrence reference"
     }
@@ -54,8 +54,8 @@ private fun PlanningReferenceEntity.matches(target: PlanningReferenceTarget?) =
     target?.id == targetId && target?.kind?.name == targetKind
 
 // A SOURCE tombstone is an explicit decision. Never fill it in from the template.
-internal suspend fun AppDatabase.requireDaySource(
-    owner: DaySourceOwner, incoming: PlanningReferenceEntity? = null,
+internal suspend fun AppDatabase.requireDayReferences(
+    owner: DayReferenceOwner, incoming: PlanningReferenceEntity? = null,
 ): String? {
     val (kind, id) = owner
     val task = if (kind == "DAY_TASK") {
@@ -72,46 +72,58 @@ internal suspend fun AppDatabase.requireDaySource(
     val master = series?.checkpointSeries()
     val expected = master?.creationTarget()
     val sql = openHelper.writableDatabase
-    val bytes = sql.dayTextByteExpression(DAY_SOURCE)
+    val bytes = sql.dayTextByteExpression(DAY_REFERENCES)
     sql.query("""SELECT count(*),coalesce(sum($bytes),0) FROM planning_references
         WHERE ownerKind=? AND ownerId=?""", arrayOf(kind, id)).use {
         it.moveToFirst()
         requireWorkspaceCoverage(it.getInt(0) <= 64 && it.getLong(1) <= 131072) { "Large Day reference set" }
     }
+    val oneOff = task != null && master == null
     if (incoming != null) {
-        incoming.requireSourceIdentity()
-        if (task != null) taskProof(task.toCanonicalDaySnapshot())
-        requireWorkspaceCoverage((incoming.matches(expected) || (master == null && deleted)) &&
-            (incoming.isDeleted || !deleted)) { "Reference outside series" }
+        incoming.requireReferenceIdentity()
+        if (task != null && !oneOff) taskProof(task.toCanonicalDaySnapshot())
+        requireWorkspaceCoverage((incoming.role == "RELATED" || oneOff || incoming.matches(expected) ||
+            (master == null && deleted)) && (incoming.isDeleted || !deleted)) { "Reference outside task lifecycle" }
     } else {
-        val sources = planningReferenceDao().getForOwner(kind, id).filter { it.role == "SOURCE" }
-        if (deleted || expected == null) {
-            requireWorkspaceCoverage(sources.none { !it.isDeleted }) { "Unexpected live source" }
-        } else {
-            requireAvailableSource(requireNotNull(master))
-            requireWorkspaceCoverage(sources.size == 1 && sources.single().matches(expected)) {
-                "Missing or ambiguous recurrence source"
+        val references = planningReferenceDao().getForOwner(kind, id)
+        require(!deleted || references.none { !it.isDeleted }) { "Retired owner still has live references" }
+        val sources = references.filter { it.role == "SOURCE" }
+        val target = when {
+            oneOff -> {
+                // Detached tasks own their references directly. A removed edge can
+                // still explain existing participation, but never recreates a link.
+                requireWorkspaceCoverage(sources.size <= 1) { "Multiple one-off source histories" }
+                sources.singleOrNull()?.let {
+                    it.copy(syncedAt = null).requireReferenceIdentity()
+                    PlanningReferenceTarget(PlanningReferenceTargetKind.valueOf(it.targetKind), it.targetId)
+                }
             }
-            sources.single().copy(syncedAt = null).requireSourceIdentity()
-        }
-        if (task != null) {
-            requireWorkspaceCoverage(master != null || (deleted && sources.isNotEmpty())) {
-                "Unrelated one-off task change"
+            deleted || expected == null -> {
+                requireWorkspaceCoverage(sources.none { !it.isDeleted }) { "Unexpected live source" }
+                expected
             }
-            requireTaskParticipation(task, expected, sources.any { !it.isDeleted })
+            else -> {
+                requireAvailableSource(requireNotNull(master))
+                requireWorkspaceCoverage(sources.size == 1 && sources.single().matches(expected)) {
+                    "Missing or ambiguous recurrence source"
+                }
+                sources.single().copy(syncedAt = null).requireReferenceIdentity()
+                expected
+            }
         }
+        if (task != null) requireTaskParticipation(task, target, sources.any { !it.isDeleted })
     }
-    return series?.let(::dayFingerprint)
+    return if (oneOff) taskProof(requireNotNull(task).toCanonicalDaySnapshot()) else series?.let(::dayFingerprint)
 }
 
-internal suspend fun AppDatabase.writeDaySource(id: String, after: Long, json: JsonWriter) {
+internal suspend fun AppDatabase.writeDayReference(id: String, after: Long, json: JsonWriter) {
     val image = planningReferenceDao().get(id)?.copy(syncedAt = null)
         ?: throw WorkspaceFullRequired("Missing Planning source")
-    val owner = DaySourceOwner(image.ownerKind, image.ownerId)
-    val series = requireDaySource(owner, image)
-    requireDaySource(owner)
-    json.beginObject().name("family").value(DAY_SOURCE).name("id").value(id)
-    writeDayPredecessors(json, after, DAY_SOURCE, id) { old ->
+    val owner = DayReferenceOwner(image.ownerKind, image.ownerId)
+    val series = requireDayReferences(owner, image)
+    requireDayReferences(owner)
+    json.beginObject().name("family").value(DAY_REFERENCES).name("id").value(id)
+    writeDayPredecessors(json, after, DAY_REFERENCES, id) { old ->
         if (old.isNull(2)) null else dayFingerprint(image.copy(
             version = old.getLong(2), updatedAt = old.getLong(3), isDeleted = old.getInt(15) != 0,
         ))
@@ -119,11 +131,11 @@ internal suspend fun AppDatabase.writeDaySource(id: String, after: Long, json: J
     json.writeRecurrenceImage(image, series)
 }
 
-internal suspend fun AppDatabase.applyDaySource(row: Map<String, Any?>, id: String): DaySourceOwner {
+internal suspend fun AppDatabase.applyDayReference(row: Map<String, Any?>, id: String): DayReferenceOwner {
     val next = row.recurrenceImage(PlanningReferenceEntity::class.java)
     require(next.id == id)
-    val owner = DaySourceOwner(next.ownerKind, next.ownerId)
-    requireWorkspaceCoverage(requireDaySource(owner, next) == row["series"]) { "Different source series" }
+    val owner = DayReferenceOwner(next.ownerKind, next.ownerId)
+    requireWorkspaceCoverage(requireDayReferences(owner, next) == row["series"]) { "Different source series" }
     val current = planningReferenceDao().get(id)?.copy(syncedAt = null)
     if (current != next) {
         val previous = row.required<Set<*>>("previous")

@@ -52,6 +52,9 @@ class RecurrencePlanningSourceBridge @Inject constructor(
     suspend fun retire(taskId: String, now: Long) = writer.deleteTask(taskId, now) {}
 
     suspend fun replace(old: DayTask, next: DayTask?, now: Long) {
+        if (old.recurrenceSeriesId != null && next != null && next.recurrenceSeriesId == null) {
+            db.recordTaskDetachment(old.id, next.id)
+        }
         val refs = liveReferences(old.id)
         val source = source(old.id)
         writer.replaceTask(old.id, next, source?.target(), now)

@@ -106,10 +106,11 @@ internal suspend fun AppDatabase.writeDayTextChanges(
     requireWorkspaceCoverage(!sql.query(
         "SELECT 1 FROM day_checkpoint_changes WHERE sequence>? AND family IS NULL LIMIT 1", args,
     ).use { it.moveToFirst() }) { "Day or Planning change requires a full Room image" }
+    val detachments = sql.detachedReplacements(after)
     json.serializeNulls = true
     json.name("dayEdits").beginArray()
     writeInitialDays(after, json, nextRow)
-    sql.query("""SELECT c.family,c.rowId,c.version,c.updatedAt,c.payload,grouped.projected
+    sql.query("""SELECT c.family,c.rowId,c.version,c.updatedAt,c.payload,grouped.projected,c.detachedFrom
         FROM day_checkpoint_changes c JOIN (
           SELECT MIN(sequence) AS firstSeq, MAX(occurrence) AS projected FROM day_checkpoint_changes
           WHERE sequence>? AND family NOT IN ('day_plans','planning_scopes','day_planning_scope_extensions')
@@ -125,8 +126,8 @@ internal suspend fun AppDatabase.writeDayTextChanges(
                 writeParticipation(id, after, json)
                 continue
             }
-            if (family == DAY_SOURCE) {
-                writeDaySource(id, after, json)
+            if (family == DAY_REFERENCES) {
+                writeDayReference(id, after, json)
                 continue
             }
             if (family == SERIES) {
@@ -134,7 +135,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
                 continue
             }
             if (rows.getInt(5) != 0) {
-                writeOccurrence(family, id, after, json)
+                writeOccurrence(family, id, after, json, rows.getString(6), detachments[id])
                 continue
             }
             val time = if (rows.isNull(3)) null else rows.getLong(3)

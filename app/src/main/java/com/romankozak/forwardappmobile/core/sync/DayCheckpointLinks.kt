@@ -87,7 +87,8 @@ internal fun SupportSQLiteDatabase.requireBoundedRealization(plan: String) {
 internal class DayEditAdmission(private val db: AppDatabase) {
     private val seen = mutableSetOf<Pair<String, String>>()
     private val plans = mutableSetOf<String>()
-    private val owners = mutableSetOf<DaySourceOwner>()
+    private val owners = mutableSetOf<DayReferenceOwner>()
+    private val detachments = DetachmentAdmission()
 
     suspend fun accept(row: Map<String, Any?>) {
         val family = row.required<String>("family")
@@ -96,15 +97,15 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         when {
             family == "day_plans" -> db.applyInitialDay(row, id)
             family == SERIES -> db.applySeriesChange(row, id, plans)
-            family == DAY_SOURCE -> owners.add(db.applyDaySource(row, id))
+            family == DAY_REFERENCES -> owners.add(db.applyDayReference(row, id))
             family == TASK_PARTICIPATION -> owners.add(db.applyParticipation(row, id))
             family == ASSIGNMENTS -> {
                 db.applyAssignments(row, id)
                 plans.add(id)
             }
             "image" in row -> {
-                plans.add(db.applyOccurrence(row, family, id))
-                owners.add(DaySourceOwner(if (family == "day_focus_items") "DAY_FOCUS" else "DAY_TASK", id))
+                plans.add(db.applyOccurrence(row, family, id, detachments))
+                owners.add(DayReferenceOwner(if (family == "day_focus_items") "DAY_FOCUS" else "DAY_TASK", id))
             }
             else -> db.applyDayTextChange(row)?.let { plans.add(it) }
         }
@@ -117,7 +118,8 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         val sql = db.openHelper.writableDatabase
         val series = seen.filter { it.first == SERIES }.map { it.second }
         if (series.isNotEmpty()) db.requireClosedSeries(series)
-        for (owner in owners) db.requireDaySource(owner)
+        for (owner in owners) db.requireDayReferences(owner)
+        detachments.finish(db)
         val journal = WorkspaceOwnerJournal(sql)
         for (plan in plans) {
             sql.requireBoundedRealization(plan)

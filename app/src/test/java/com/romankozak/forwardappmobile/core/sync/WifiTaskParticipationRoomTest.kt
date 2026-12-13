@@ -17,28 +17,30 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.SQLiteMode
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [32])
-@SQLiteMode(SQLiteMode.Mode.NATIVE)
-class WifiTaskParticipationRoomTest : WifiDayCheckpointFixture() {
-    private val daily = RecurrenceRule(RecurrenceFrequency.DAILY, 1, null)
-    private val orientation = RecurringTaskPlanningSource(RecurringTaskSourceKind.ORIENTATION, "o")
+abstract class WifiRecurringTaskFixture : WifiDayCheckpointFixture() {
+    internal val daily = RecurrenceRule(RecurrenceFrequency.DAILY, 1, null)
+    internal val orientation = RecurringTaskPlanningSource(RecurringTaskSourceKind.ORIENTATION, "o")
 
-    private fun WifiTestNode.materializer() =
+    internal fun WifiTestNode.materializer() =
         CanonicalRecurrenceMaterializationAdapter(db, Dispatchers.Unconfined, recurrencePlanningSources(db))
 
-    private fun WifiTestNode.author() =
+    internal fun WifiTestNode.author() =
         CanonicalTaskRecurrenceAuthoringAdapter(db, materializer(), recurrencePlanningSources(db))
 
-    private suspend fun WifiTestNode.create(source: RecurringTaskPlanningSource, order: Long? = null) =
+    internal suspend fun WifiTestNode.create(source: RecurringTaskPlanningSource?, order: Long? = null) =
         author().createSeriesForPlan(day.scopeId, "Daily", null, null, null, null, emptyList(), emptyList(),
             TaskPriority.MEDIUM, null, 0, TaskExecutionStrictness.NORMAL, daily,
             scheduledTime = order?.let { day.start + 1000 }, dueTime = order?.let { day.start + 2000 },
             order = order, planningSource = source)
 
-    private suspend fun WifiTestNode.member(task: DayTask) =
+    internal suspend fun WifiTestNode.member(task: DayTask) =
         requireNotNull(db.planningDao().getCommitment(dayTaskParticipationId(task.id).value))
+}
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [32])
+@SQLiteMode(SQLiteMode.Mode.NATIVE)
+class WifiTaskParticipationRoomTest : WifiRecurringTaskFixture() {
     @Test fun authoredOrderNewDayStatusAndStopAgreeWithIndexedMerge() = runBlocking {
         peers { a, b ->
             a.seed(0)
