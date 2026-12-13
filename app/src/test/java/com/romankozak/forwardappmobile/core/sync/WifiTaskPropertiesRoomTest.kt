@@ -199,4 +199,53 @@ class WifiTaskPropertiesRoomTest : WifiDayProgressFixture() {
             assertEquals(listOf("ref"), b.task("t0").linkedAttachmentIds)
         }
     }
+
+    @Test fun localMetricFailureRollsBackTaskSortingAndCheckpoint() = runBlocking {
+        peers { a, b ->
+            a.seed(2)
+            val repo = a.repository()
+            repo.calculateAndSaveDailyMetrics(day.scopeId)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val before = a.metric()
+            val task = a.task("t1")
+            a.sql.execSQL("""CREATE TRIGGER reject_metric BEFORE UPDATE ON daily_metrics
+                BEGIN SELECT RAISE(ABORT, 'test metric failure'); END""")
+            try {
+                val failed = runCatching {
+                    repo.updateTask(task.edit().copy(priority = TaskPriority.HIGH, duration = 10))
+                }
+                assertTrue(failed.isFailure)
+                assertEquals(before, a.metric())
+                assertEquals(task, a.task("t1"))
+                assertEquals(0L, a.task("t0").order)
+                assertEquals(WifiPreferenceRound.Idle, round(a, b))
+            } finally {
+                a.sql.execSQL("DROP TRIGGER reject_metric")
+            }
+            repo.updateTask(task.edit().copy(priority = TaskPriority.HIGH, duration = 10))
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(10L, b.metric().totalPlannedTime)
+            assertEquals(1L, b.task("t0").order)
+        }
+    }
+
+    @Test fun detachedOccurrenceCanBeEditedBeforeItsFirstDelivery() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            a.orientation()
+            val original = a.create(orientation)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val detached = a.author().detachCurrentOccurrence(original)
+            a.repository().updateTask(detached.edit().copy(priority = TaskPriority.HIGH, duration = 40,
+                description = "only this task", executionStrictness = TaskExecutionStrictness.HARD))
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertTrue(b.task(original.id).isDeleted)
+            val received = b.task(detached.id)
+            assertNull(received.recurrenceSeriesId)
+            assertEquals("only this task", received.description)
+            assertEquals(40L, received.estimatedDurationMinutes)
+            assertEquals(a.member(detached), b.member(detached))
+            compareFullMerge(a, b)
+        }
+    }
 }

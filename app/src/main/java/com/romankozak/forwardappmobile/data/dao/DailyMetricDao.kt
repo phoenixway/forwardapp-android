@@ -24,6 +24,15 @@ private const val CURRENT = """SELECT * FROM daily_metrics WHERE isDeleted=0 AND
     )
 )"""
 
+// Most property edits can read the current metric directly by primary key.
+// Search only this Day's legacy records when the canonical ID is absent.
+// A canonical tombstone must also suppress this fallback.
+private const val CURRENT_DAY = """SELECT * FROM daily_metrics WHERE dayPlanId=:dayPlanId AND isDeleted=0 AND id=COALESCE(
+    (SELECT id FROM daily_metrics WHERE id=('$PROGRESS_ID_PREFIX' || :dayPlanId)),
+    (SELECT id FROM daily_metrics WHERE dayPlanId=:dayPlanId AND isDeleted=0
+     ORDER BY COALESCE(updatedAt,createdAt) DESC, version DESC, id DESC LIMIT 1)
+)"""
+
 @Dao
 interface DailyMetricDao {
     @Query("SELECT * FROM daily_metrics WHERE id=:id")
@@ -47,7 +56,7 @@ interface DailyMetricDao {
     @Delete
     suspend fun delete(metric: DailyMetric)
 
-    @Query(CURRENT + " AND dayPlanId = :dayPlanId")
+    @Query(CURRENT_DAY)
     suspend fun getMetricForDay(dayPlanId: String): DailyMetric?
 
     @Query(CURRENT + " AND date = :date ORDER BY dayPlanId LIMIT 1")
@@ -83,7 +92,7 @@ interface DailyMetricDao {
         endDate: Long,
     ): Float?
 
-    @Query(CURRENT + " AND dayPlanId = :dayPlanId")
+    @Query(CURRENT_DAY)
     fun getMetricForDayStream(dayPlanId: String): Flow<DailyMetric?>
 
     @Query("SELECT MAX(completedPoints) FROM ($CURRENT)")

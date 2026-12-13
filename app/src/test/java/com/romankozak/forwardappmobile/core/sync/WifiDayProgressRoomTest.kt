@@ -215,4 +215,24 @@ class WifiDayProgressRoomTest : WifiDayProgressFixture() {
             compareFullMerge(a, b)
         }
     }
+
+    @Test fun singleDayReadsUseTheSameWinnerAsAnalyticsIncludingTombstones() = runBlocking {
+        peers { a, _ ->
+            a.seed(1)
+            val dao = a.db.dailyMetricDao()
+            val sample = DailyMetric(id = "a", dayPlanId = day.scopeId, date = day.start, tasksPlanned = 3,
+                createdAt = 1, updatedAt = 2, version = 1)
+            val current = sample.copy(id = progressMetricId(day.scopeId), updatedAt = 1, tasksPlanned = 1)
+            dao.insertMetrics(listOf(sample, sample.copy(id = "b")))
+            assertEquals("b", dao.getMetricForDay(day.scopeId)?.id)
+            dao.insert(current)
+            assertEquals(current, dao.getMetricForDayStream(day.scopeId).first())
+            assertEquals(listOf(current), dao.getAllMetrics().first())
+            dao.update(current.copy(isDeleted = true, version = 2))
+            assertNull(dao.getMetricForDay(day.scopeId))
+            assertNull(dao.getMetricForDayStream(day.scopeId).first())
+            assertTrue(dao.getAllMetrics().first().isEmpty())
+            assertEquals(3, dao.getAll().size)
+        }
+    }
 }
