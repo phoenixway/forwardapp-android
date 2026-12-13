@@ -66,7 +66,8 @@ internal fun AppDatabase.writeDayPredecessors(
     json: JsonWriter, after: Long, family: String, id: String, digest: (Cursor) -> String?,
 ) {
     json.name("previous").beginArray()
-    openHelper.writableDatabase.query("""SELECT title,notes,version,updatedAt,payload,intent
+    openHelper.writableDatabase.query("""SELECT title,notes,version,updatedAt,payload,intent,
+        originVersion,description,taskType,priority,estimate,strictness,points,budget
         FROM day_checkpoint_changes WHERE sequence>? AND family=? AND rowId=? ORDER BY sequence""",
         arrayOf<Any?>(after, family, id)).use { rows ->
         check(rows.count in 1..256)
@@ -106,21 +107,35 @@ internal suspend fun AppDatabase.writeDayTextChanges(
     ).use { it.moveToFirst() }) { "Day or Planning change requires a full Room image" }
     json.serializeNulls = true
     json.name("dayEdits").beginArray()
-    sql.query("""SELECT family,rowId,title,notes,version,updatedAt,payload,intent FROM day_checkpoint_changes
-        WHERE sequence IN (SELECT MIN(sequence) FROM day_checkpoint_changes WHERE sequence>?
-            GROUP BY family,rowId) ORDER BY sequence""", args).use { rows ->
+    writeInitialDays(after, json, nextRow)
+    sql.query("""SELECT c.family,c.rowId,c.version,c.updatedAt,c.payload,grouped.projected
+        FROM day_checkpoint_changes c JOIN (
+          SELECT MIN(sequence) AS firstSeq, MAX(occurrence) AS projected FROM day_checkpoint_changes
+          WHERE sequence>? AND family NOT IN ('day_plans','planning_scopes','day_planning_scope_extensions')
+          GROUP BY family,rowId
+        ) grouped ON c.sequence=grouped.firstSeq
+        ORDER BY CASE c.family WHEN 'canonical_recurring_series' THEN 0 WHEN 'day_focus_items' THEN 1
+            WHEN 'day_tasks' THEN 2 ELSE 3 END,c.sequence""", args).use { rows ->
         while (rows.moveToNext()) {
             val family = rows.getString(0)
             val id = rows.getString(1)
             nextRow()
-            val time = if (rows.isNull(5)) null else rows.getLong(5)
+            if (family == SERIES) {
+                writeSeriesChange(id, after, json)
+                continue
+            }
+            if (rows.getInt(5) != 0) {
+                writeOccurrence(family, id, after, json)
+                continue
+            }
+            val time = if (rows.isNull(3)) null else rows.getLong(3)
             if (family == ASSIGNMENTS) {
-                writeAssignments(after, id, rows.getString(6), if (rows.isNull(4)) null else rows.getLong(4), time, json)
+                writeAssignments(after, id, rows.getString(4), if (rows.isNull(2)) null else rows.getLong(2), time, json)
                 continue
             }
             val target = textTarget(family, id)
             val value = target.current
-            requireWorkspaceCoverage(id.isNotBlank() && value.fits() && value.version > rows.getLong(4) &&
+            requireWorkspaceCoverage(id.isNotBlank() && value.fits() && value.version > rows.getLong(2) &&
                 value.updatedAt != null) { "Unsupported Day text revision" }
             if (value.links != null) checkPriorityLinks(requireNotNull(target.taskPlan), value.links, target.series != null)
             json.beginObject().name("family").value(family).name("id").value(id)

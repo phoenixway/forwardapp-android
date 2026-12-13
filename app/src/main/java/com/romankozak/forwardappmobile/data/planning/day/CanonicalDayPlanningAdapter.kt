@@ -105,26 +105,8 @@ class CanonicalDayPlanningAdapter
                     require(dayPlanDao.getPlanById(key.scopeId) == null && planningDao.getScope(key.scopeId) == null) {
                         "The personal Day already has retained history. Restore it explicitly."
                     }
-                    val legacy =
-                        DayPlan(
-                            id = key.scopeId,
-                            date = key.start,
-                            name = title,
-                            status = DayStatus.PLANNED,
-                            createdAt = now,
-                            updatedAt = now,
-                            syncedAt = null,
-                            version = 1,
-                        )
-                    // Version one denotes the shared initial state. The compatibility row records
-                    // the wall clock when this phone first opened it.
-                    val scope = legacy.toCanonicalDayPlanningScope().copy(createdAt = 0L)
-                    val extension = legacy.toCanonicalDayPlanningScopeExtension().copy(
-                        createdAt = 0L, localDate = key.date.toString(), timeZoneId = key.zone.id,
-                    )
-                    dayPlanDao.insert(legacy)
-                    planningDao.upsertScope(scope.toPlanningScopeEntity())
-                    extensionDao.upsert(extension.toEntity())
+                    val (legacy, scope, extension) = key.initialRows(title, now)
+                    database.insertInitialDay(legacy, scope, extension)
                     compose(legacy, scope, extension)
                 } else {
                     val scope = requireScope(existing.id)

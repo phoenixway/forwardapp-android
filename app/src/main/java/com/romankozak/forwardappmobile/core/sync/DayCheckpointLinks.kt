@@ -92,10 +92,17 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         val family = row.required<String>("family")
         val id = row.required<String>("id")
         require(id.isNotBlank() && id.toByteArray().size <= 4096 && seen.size < 256 && seen.add(family to id))
-        if (family == ASSIGNMENTS) {
-            db.applyAssignments(row, id)
-            plans.add(id)
-        } else db.applyDayTextChange(row)?.let { plans.add(it) }
+        when {
+            family == "day_plans" -> db.applyInitialDay(row, id)
+            family == SERIES -> db.applySeriesChange(row, id, plans)
+            family == ASSIGNMENTS -> {
+                db.applyAssignments(row, id)
+                plans.add(id)
+            }
+            "image" in row -> plans.add(db.applyOccurrence(row, family, id))
+            else -> db.applyDayTextChange(row)?.let { plans.add(it) }
+        }
+        requireWorkspaceCoverage(plans.size <= 64) { "Large multi-day closure" }
     }
 
     // Reuse the canonical resolver after the complete packet. Any inferred write
