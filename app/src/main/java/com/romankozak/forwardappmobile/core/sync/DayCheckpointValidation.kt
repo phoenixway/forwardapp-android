@@ -1,6 +1,8 @@
 package com.romankozak.forwardappmobile.core.sync
 
+import android.database.Cursor
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayTaskSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.data.dao.progressMetricId
 import com.romankozak.forwardappmobile.database.AppDatabase
@@ -9,8 +11,21 @@ import com.romankozak.forwardappmobile.data.recurrence.toCanonicalSeries
 
 private data class DayTextCandidate(
     val id: String, val version: Long, val title: String, val notes: String?, val deleted: Boolean,
-    val plan: String? = null, val completed: Boolean = false, val status: String? = null,
-)
+    val task: DayTaskSnapshot? = null,
+) {
+    val plan get() = task?.dayPlanId
+}
+
+// A full retry after suffix expiry must not resolve different same-version
+// property edits by arrival time. Compare only fields owned by the editor.
+private fun Cursor.matchesProperties(task: DayTaskSnapshot): Boolean {
+    fun text(column: String) = getString(getColumnIndexOrThrow(column))
+    fun number(column: String): Long? = getColumnIndexOrThrow(column).let { if (isNull(it)) null else getLong(it) }
+    return text("description") == task.description && text("priority") == task.priority &&
+        number("estimatedDurationMinutes") == task.estimatedDurationMinutes &&
+        number("scheduledTime") == task.scheduledTime && number("dueTime") == task.dueTime &&
+        text("executionStrictness") == task.executionStrictness && number("points") == task.points.toLong()
+}
 
 // Equal progress numbers can describe different completed tasks. Keep one
 // count per tied Day and check exact task identities in the existing ID batches.
@@ -42,8 +57,9 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
         for (batch in candidates.chunked(100)) {
             val rows = batch.associateBy { it.id }
             val placeholders = rows.keys.joinToString { "?" }
-            val execution = if (table == "day_tasks") ",dayPlanId,completed,status" else ""
-            val unmatched = rows.values.filter { it.plan != null && it.plan in remaining && it.completed && !it.deleted }.mapTo(hashSetOf()) { it.id }
+            val execution = if (table == "day_tasks") """,dayPlanId,completed,status,recurrenceSeriesId,
+                description,priority,estimatedDurationMinutes,scheduledTime,dueTime,executionStrictness,points""" else ""
+            val unmatched = rows.values.filter { it.task?.completed == true && it.task.dayPlanId in remaining && !it.deleted }.mapTo(hashSetOf()) { it.id }
             sql.query("""SELECT id,version,title,notes,isDeleted$execution FROM $table
                 WHERE id IN ($placeholders)""",
                 rows.keys.toTypedArray()).use { local ->
@@ -59,8 +75,11 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
                     if (local.getLong(1) == incoming.version) {
                         require((local.getInt(4) != 0) == incoming.deleted) { "Conflicting Day retirement" }
                         if (incoming.deleted) continue
-                        if (incoming.plan != null) {
-                            require((local.getInt(6) != 0) == incoming.completed && local.getString(7) == incoming.status) {
+                        incoming.task?.let { task ->
+                            if (task.recurrence == null && local.isNull(8)) {
+                                require(local.matchesProperties(task)) { "Conflicting Day task properties" }
+                            }
+                            require((local.getInt(6) != 0) == task.completed && local.getString(7) == task.status) {
                                 "Conflicting Day completion revision"
                             }
                         }
@@ -74,7 +93,7 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
         }
     }
     validate("day_tasks", snapshot.dayTasks.asSequence()
-        .map { DayTextCandidate(it.id, it.version, it.title, it.notes, it.isDeleted, it.dayPlanId, it.completed, it.status) })
+        .map { DayTextCandidate(it.id, it.version, it.title, it.notes, it.isDeleted, it) })
     require(remaining.values.all { it == 0L }) { "Unmatched local completion at equal Day progress" }
     validate("day_focus_items", snapshot.dayFocusItems.asSequence()
         .map { DayTextCandidate(it.id, it.version, it.title, it.notes, it.isDeleted) })

@@ -18,10 +18,10 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     if (!hasCaptureTable("workspace_changes")) return
     if (hasCaptureTable("day_checkpoint_changes")) {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
-            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "priorCompleted" }
+            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "progressImpact" }
         }
         if (upgraded) return
-        // Older journals lack completion evidence. Coverage 18 negotiates
+        // Older journals lack property capture. Coverage 19 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
@@ -37,7 +37,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         estimate INTEGER, strictness TEXT, points INTEGER, budget INTEGER, priorEnd TEXT, priorDeleted INTEGER,
         priorOrder INTEGER, priorScheduled INTEGER, priorDue INTEGER, priorStatus TEXT, priorLevel TEXT,
         detachedFrom TEXT, priorRelationOrder INTEGER, carrySource TEXT, authored INTEGER,
-        priorCompleted INTEGER, priorCompletedAt INTEGER)""")
+        priorCompleted INTEGER, priorCompletedAt INTEGER, progressImpact INTEGER)""")
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM day_checkpoint_changes WHERE sequence <= NEW.floor;
@@ -131,12 +131,18 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
                 AND coalesce(length(CAST(OLD.description AS BLOB)),0)+coalesce(length(CAST(OLD.taskType AS BLOB)),0)<=$DAY_TEXT_BYTES"""
                 else ""
             val retire = unchanged("isDeleted", "updatedAt", "version")
-            val authored = if (task) """OR (${unchanged(*text, "order")})
-                OR (${unchanged(*text, "order", "completed", "completedAt", "status")} AND
-                    ((NEW.completed=1 AND NEW.status='COMPLETED' AND NEW.completedAt IS NOT NULL)
-                     OR (NEW.completed=0 AND NEW.status='NOT_STARTED' AND NEW.completedAt IS NULL)))
-                OR (NEW.recurrenceSeriesId IS NOT NULL AND
-                ${unchanged(*text, "order", "scheduledTime", "dueTime")})""" else ""
+            val authored = if (task) {
+                val properties = arrayOf("description", "priority", "estimatedDurationMinutes",
+                    "scheduledTime", "dueTime", "executionStrictness", "points")
+                val standalone = unchanged(*text, *properties, "order", "completed", "completedAt", "status", "isDeleted")
+                val execution = unchanged(*text, "order", "completed", "completedAt", "status")
+                val validStatus = """((NEW.completed=OLD.completed AND NEW.status=OLD.status AND NEW.completedAt IS OLD.completedAt)
+                    OR (NEW.completed=1 AND NEW.status='COMPLETED' AND NEW.completedAt IS NOT NULL)
+                    OR (NEW.completed=0 AND NEW.status='NOT_STARTED' AND NEW.completedAt IS NULL))"""
+                """OR ((($execution) OR (NEW.recurrenceSeriesId IS NULL AND $standalone)) AND $validStatus)
+                   OR (NEW.recurrenceSeriesId IS NOT NULL AND
+                       ${unchanged(*text, "order", "scheduledTime", "dueTime")})"""
+            } else ""
             """((${unchanged(*text)}) OR (NEW.isDeleted=1 AND $retire) $authored
                 OR (NEW.recurrenceSeriesId IS NOT NULL AND
                 NEW.recurrenceSourceSeriesVersion>OLD.recurrenceSourceSeriesVersion AND $projected))
@@ -160,6 +166,9 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
         task -> """CASE WHEN NEW.completed IS NOT OLD.completed OR NEW.completedAt IS NOT OLD.completedAt
             OR NEW.status IS NOT OLD.status THEN 2 ELSE NEW.isDeleted IS NOT OLD.isDeleted OR NEW.`order` IS NOT OLD.`order`
             OR NEW.scheduledTime IS NOT OLD.scheduledTime OR NEW.dueTime IS NOT OLD.dueTime
+            OR NEW.description IS NOT OLD.description OR NEW.priority IS NOT OLD.priority
+            OR NEW.estimatedDurationMinutes IS NOT OLD.estimatedDurationMinutes
+            OR NEW.executionStrictness IS NOT OLD.executionStrictness OR NEW.points IS NOT OLD.points
             OR NEW.recurrenceSourceSeriesVersion IS NOT OLD.recurrenceSourceSeriesVersion END,
             OLD.recurrenceSourceSeriesVersion,OLD.description,OLD.taskType,OLD.priority,
             OLD.estimatedDurationMinutes,OLD.executionStrictness,OLD.points,NULL"""
@@ -177,8 +186,11 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
         else -> "NULL,NULL,NULL,NULL,NULL"
     }
     val completion = if (!insert && task) "OLD.completed,OLD.completedAt" else "NULL,NULL"
+    val impact = if (!insert && task) """NEW.recurrenceSeriesId IS NULL AND
+        (coalesce(OLD.estimatedDurationMinutes,0)<>coalesce(NEW.estimatedDurationMinutes,0)
+         OR (NEW.completed=1 AND max(OLD.points,0)<>max(NEW.points,0)))""" else "NULL"
     val relationOrder = if (!insert && table == COMPOSITION) "OLD.relationOrder" else "NULL"
     return """INSERT INTO day_checkpoint_changes
-        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL,$completion FROM capture_generation
+        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL,$completion,$impact FROM capture_generation
         WHERE length(CAST(NEW.$key AS BLOB))<=4096 AND ($eligible);"""
 }

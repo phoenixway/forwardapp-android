@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.romankozak.forwardappmobile.core.data.models.entities.ai.WeeklyInsights
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DailyMetric
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayPlan
+import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
 import com.romankozak.forwardappmobile.data.dao.DayTaskTotals
 import com.romankozak.forwardappmobile.data.dao.progressMetricId
 import com.romankozak.forwardappmobile.database.AppDatabase
@@ -12,6 +13,25 @@ import javax.inject.Inject
 /** Current task aggregates belong to a Day. Historical UUID observations
  * remain available for exact backup and restore, including personal fields. */
 class DayProgressStore @Inject constructor(private val db: AppDatabase) {
+    // Keep the edit, priority sort and any existing Day summary at the
+    // same transaction boundary. A pure property edit never starts tracking.
+    internal suspend fun editTask(
+        id: String, reorder: suspend (String) -> Unit, change: (DayTask) -> DayTask,
+    ): DayTask? = db.withTransaction {
+        val tasks = db.dayTaskDao()
+        val old = tasks.getTaskById(id)?.takeUnless { it.isDeleted } ?: return@withTransaction null
+        val next = change(old)
+        tasks.update(next)
+        reorder(old.dayPlanId)
+        if (old.recurrenceSeriesId == null &&
+            ((old.estimatedDurationMinutes ?: 0L) != (next.estimatedDurationMinutes ?: 0L) ||
+                old.completed && old.points.coerceAtLeast(0) != next.points.coerceAtLeast(0)) &&
+            db.dailyMetricDao().getMetricForDay(old.dayPlanId) != null) {
+            refresh(old.dayPlanId)
+        }
+        requireNotNull(tasks.getTaskById(id))
+    }
+
     suspend fun refresh(id: String) = db.withTransaction {
         val plan = db.dayPlanDao().getPlanById(id)?.takeUnless { it.isDeleted } ?: return@withTransaction
         val dao = db.dailyMetricDao()

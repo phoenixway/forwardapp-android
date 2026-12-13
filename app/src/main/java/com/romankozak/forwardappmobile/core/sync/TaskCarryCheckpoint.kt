@@ -17,8 +17,7 @@ internal suspend fun AppDatabase.requireTaskCarry(source: String, next: DayTaskS
     requireWorkspaceCoverage(!old.isDeleted && old.dayPlanId != next.dayPlanId &&
         verifiedRecurrenceDay(old.dayPlanId) != null && next.version > 0) { "Invalid task carry source" }
     val initial = old.carriedCopy(next.dayPlanId, next.order, next.createdAt).toCanonicalDaySnapshot()
-    val expected = if (next.version == 1L) initial else initial.copy(title = next.title, notes = next.notes,
-        realizedDayFocusItemIds = next.realizedDayFocusItemIds, updatedAt = next.updatedAt, version = next.version)
+    val expected = if (next.version == 1L) initial else initial.withStandaloneEdits(next)
     requireWorkspaceCoverage(next == expected) { "Task carry differs from source" }
 }
 

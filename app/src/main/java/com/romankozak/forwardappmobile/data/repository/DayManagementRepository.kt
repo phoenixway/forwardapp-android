@@ -424,14 +424,13 @@ class DayManagementRepository
         }
 
         suspend fun updateTask(params: UpdateTaskParams) = withContext(ioDispatcher) {
-            val task = dayTaskDao.getTaskById(params.taskId) ?: return@withContext
             val timing =
                 resolveTaskExecutionTiming(
                     scheduledTime = params.scheduledTime,
                     dueTime = params.dueTime,
                     duration = params.duration,
                 )
-            val updatedTask =
+            val persisted = dayProgressStore.editTask(params.taskId, ::reorderTasksByPriority) { task ->
                 task.copy(
                     title = params.title,
                     description = params.description,
@@ -462,15 +461,11 @@ class DayManagementRepository
                         },
                     updatedAt = System.currentTimeMillis(),
                     syncedAt = null,
-                    version = task.version + 1,
+                    version = Math.addExact(task.version, 1L),
                 )
-            dayTaskDao.update(updatedTask)
-            val persistedTask =
-                requireNotNull(dayTaskDao.getTaskById(updatedTask.id)) {
-                    "DayTask ${updatedTask.id} missing after canonical update"
-                }
-            taskExecutionAlarmCoordinator.sync(persistedTask)
-            reorderTasksByPriority(task.dayPlanId)
+            } ?: return@withContext
+            cachedBestCompletedPoints = null
+            taskExecutionAlarmCoordinator.sync(persisted)
         }
 
         suspend fun startTaskWithTimeTracking(taskId: String): ActivityRecord? =

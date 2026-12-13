@@ -107,6 +107,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
     requireWorkspaceCoverage(!sql.query(
         "SELECT 1 FROM day_checkpoint_changes WHERE sequence>? AND family IS NULL LIMIT 1", args,
     ).use { it.moveToFirst() }) { "Day or Planning change requires a full Room image" }
+    checkEditedDayTotals(after)
     val detachments = sql.detachedReplacements(after)
     json.serializeNulls = true
     json.name("dayEdits").beginArray()

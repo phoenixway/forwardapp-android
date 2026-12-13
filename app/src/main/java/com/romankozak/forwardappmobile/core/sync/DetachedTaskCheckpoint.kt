@@ -38,10 +38,7 @@ internal suspend fun AppDatabase.requireDetachment(
         next.realizesOverride == null && !next.isDeleted) { "Invalid task replacement" }
     val initial = old.copy(id = next.id, recurrence = null, realizesOverride = null, createdAt = old.updatedAt,
         updatedAt = old.updatedAt, version = 1, isDeleted = false)
-    // Only text and explicit priority changes can coalesce with the initial
-    // standalone insert. Check the same immutable fields on every relay.
-    val expected = if (next.version == 1L) initial else initial.copy(title = next.title, notes = next.notes,
-        realizedDayFocusItemIds = next.realizedDayFocusItemIds, updatedAt = next.updatedAt, version = next.version)
+    val expected = if (next.version == 1L) initial else initial.withStandaloneEdits(next)
     requireWorkspaceCoverage(next.version > 0 && next == expected) { "Detached content differs from original" }
 }
 

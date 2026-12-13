@@ -20,6 +20,24 @@ internal fun AppDatabase.requireProgressInSuffix(id: String, after: Long) {
     requireWorkspaceCoverage(present) { "Completion without captured progress" }
 }
 
+// Editing duration or completed points may affect a stored summary. A
+// Day without a summary stays untracked until a normal refresh command.
+private suspend fun AppDatabase.currentTaskTotalsMatch(id: String): Boolean {
+    val metric = dailyMetricDao().getMetricForDay(id) ?: return true
+    return metric.matches(dayTaskDao().progressTotals(id))
+}
+
+internal suspend fun AppDatabase.checkEditedDayTotals(after: Long) {
+    val plans = openHelper.writableDatabase.query("""SELECT DISTINCT t.dayPlanId
+        FROM day_checkpoint_changes c JOIN day_tasks t ON t.id=c.rowId
+        WHERE c.sequence>? AND c.family='day_tasks' AND c.progressImpact=1""", arrayOf<Any?>(after)).use { rows ->
+        buildList { while (rows.moveToNext()) add(rows.getString(0)) }
+    }
+    for (id in plans) {
+        requireWorkspaceCoverage(currentTaskTotalsMatch(id)) { "Stale Day totals after task edit" }
+    }
+}
+
 private suspend fun AppDatabase.progressPlan(id: String): DayPlan {
     val plan = dayPlanDao().getPlanById(id) ?: throw WorkspaceFullRequired("Missing progress Day")
     requireWorkspaceCoverage(!plan.isDeleted && verifiedRecurrenceDay(id)?.start == plan.date) {
@@ -59,9 +77,15 @@ internal suspend fun AppDatabase.writeDayProgress(id: String, after: Long, json:
 // denominator even when every changed task had the expected predecessor.
 internal class ProgressAdmission(private val db: AppDatabase) {
     private val requiredPlans = mutableSetOf<String>()
+    private val editedPlans = mutableSetOf<String>()
     private val pending = mutableMapOf<String, Map<String, Any?>>()
 
-    fun checkCompletion(current: DayTaskSnapshot?, next: DayTaskSnapshot) {
+    fun checkTaskChange(current: DayTaskSnapshot?, next: DayTaskSnapshot) {
+        if (current != null && next.recurrence == null &&
+            ((current.estimatedDurationMinutes ?: 0L) != (next.estimatedDurationMinutes ?: 0L) ||
+                next.completed && current.points.coerceAtLeast(0) != next.points.coerceAtLeast(0))) {
+            editedPlans.add(next.dayPlanId)
+        }
         if (current == null && !next.completed) return
         if (current != null && current.completed == next.completed && current.status == next.status &&
             current.completedAt == next.completedAt) return
@@ -78,6 +102,9 @@ internal class ProgressAdmission(private val db: AppDatabase) {
 
     suspend fun finish() {
         require(pending.keys.containsAll(requiredPlans)) { "Missing Day progress for task completion" }
+        for (id in editedPlans - pending.keys) {
+            require(db.currentTaskTotalsMatch(id)) { "Missing Day progress for task edit" }
+        }
         for ((id, row) in pending) {
             val metric = (row - "version").checkpointImage(DailyMetricSnapshot::class.java, "result").toEntity()
             val plan = db.progressPlan(id)

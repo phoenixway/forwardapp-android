@@ -13,16 +13,24 @@ internal fun DayTaskSnapshot.requireAuthoredTask() {
         actualDurationMinutes == null && (!isDeleted || version > 1)) { "Unsupported standalone task creation" }
 }
 
-// Priority sorting also moves existing tasks. A revision without creation
-// evidence can change only position and the fields of a compact text edit.
+// A later editor save may follow creation, carry or detachment in the
+// same suffix. Identity, external references and execution evidence stay fixed.
+internal fun DayTaskSnapshot.withStandaloneEdits(next: DayTaskSnapshot) = copy(
+    title = next.title, description = next.description, notes = next.notes, priority = next.priority,
+    estimatedDurationMinutes = next.estimatedDurationMinutes, scheduledTime = next.scheduledTime,
+    dueTime = next.dueTime, executionStrictness = next.executionStrictness, points = next.points,
+    order = next.order, realizedDayFocusItemIds = next.realizedDayFocusItemIds,
+    version = next.version, updatedAt = next.updatedAt,
+)
+
 internal fun DayTaskSnapshot.requireStandaloneRevision(local: DayTaskSnapshot?, previous: Set<*>) {
     require(null !in previous) { "Unproven standalone task" }
-    requireWorkspaceCoverage(local != null && local.copy(order = order, version = version, updatedAt = updatedAt,
+    requireWorkspaceCoverage(local != null && local.withStandaloneEdits(this).copy(
         completed = completed, completedAt = completedAt, status = status,
-        title = title, notes = notes, realizedDayFocusItemIds = realizedDayFocusItemIds) == this) {
-        "Unsupported standalone task revision"
+    ) == this) { "Unsupported standalone task revision" }
+    require(local == this || dayFingerprint(requireNotNull(local)) in previous) {
+        if (local?.order != order) "Conflicting task order revision" else "Conflicting task property revision"
     }
-    require(local == this || dayFingerprint(requireNotNull(local)) in previous) { "Conflicting task order revision" }
 }
 
 // A missing SOURCE, RELATED or assignment can look like an intentionally
