@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.core.sync
 
 import com.romankozak.forwardappmobile.data.dao.CanonicalDayThemeDao
 import com.romankozak.forwardappmobile.data.dao.CanonicalRecurringSeriesDao
+import com.romankozak.forwardappmobile.data.dao.DailyMetricDao
 import com.romankozak.forwardappmobile.data.dao.DayFocusItemDao
 import com.romankozak.forwardappmobile.data.dao.DayPlanDao
 import com.romankozak.forwardappmobile.data.dao.DayTaskDao
@@ -26,6 +27,7 @@ internal fun createRoomMergeSubject(db: AppDatabase): MergeLocalDataSourceImpl {
                 AppDatabase::class.java -> db
                 ContextManagementDao::class.java -> db.contextManagementDao()
                 DayPlanDao::class.java -> db.dayPlanDao()
+                DailyMetricDao::class.java -> db.dailyMetricDao()
                 CanonicalDayThemeDao::class.java -> db.canonicalDayThemeDao()
                 DayTaskDao::class.java -> db.dayTaskDao()
                 DayFocusItemDao::class.java -> db.dayFocusItemDao()
