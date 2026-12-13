@@ -371,6 +371,38 @@ class WifiDayCheckpointRoomTest {
             assertTrue(requireNotNull(b.memberships()).isEmpty())
             assertEquals(1L, b.db.canonicalRecurringSeriesDao().getById(series.id)?.version)
             assertEquals(WifiPreferenceRound.Idle, round(a, b))
+            editor.set(id, TaskRealizesKind.THEMES, setOf(themeId), selected = true, forward = false)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(mapOf(id to setOf(themeId)), b.memberships())
+            editor.set(id, TaskRealizesKind.THEMES, setOf(themeId), selected = false, forward = true)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertTrue(requireNotNull(b.memberships()).isEmpty())
+            assertEquals(2L, b.db.canonicalRecurringSeriesDao().getById(series.id)?.version)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun concurrentAssignmentsCannotOverwriteTheOtherDayOrCommitHalfTheBatch() = runBlocking {
+        peers { a, b ->
+            a.seed(2)
+            a.addTheme()
+            val initial = delivered(a, b)
+            DayTaskRealizationRepository(a.db).toggle("t0", "p", 3000L)
+            a.assign("t0", 1)
+            b.assign("t1", 1)
+            val failure = runCatching { round(a, b) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertTrue((listOfNotNull(failure) + failure!!.suppressed).any {
+                it.message == "Conflicting Day theme assignments"
+            })
+            assertEquals(initial, b.store.receiver(initial.direction).lastReceipt?.manifest)
+            assertEquals(mapOf("t1" to setOf(themeId)), b.memberships())
+            assertEquals(mapOf("t0" to setOf(themeId)), a.memberships())
+            assertEquals(listOf("p"), b.db.dayTaskDao().getTaskById("t0")?.realizedDayFocusItemIds)
+            b.assign("t1", 2)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertEquals(mapOf("t1" to setOf(themeId)), b.memberships())
+            assertEquals(emptyList<String>(), b.db.dayTaskDao().getTaskById("t0")?.realizedDayFocusItemIds)
         }
     }
 }

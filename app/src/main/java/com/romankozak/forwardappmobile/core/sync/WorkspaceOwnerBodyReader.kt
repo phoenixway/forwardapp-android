@@ -57,6 +57,7 @@ private fun JsonReader.row(
         val text = name in strings || family?.text?.contains(name) == true
         val number = name in numbers || family?.numbers?.contains(name) == true
         values[name] = when {
+            name == "previous" -> readDayPredecessors()
             token == JsonToken.NULL -> { nextNull(); null }
             text && token == JsonToken.STRING -> nextString()
             number && token == JsonToken.NUMBER -> nextString().toLong()

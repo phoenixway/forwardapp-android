@@ -1,5 +1,6 @@
 package com.romankozak.forwardappmobile.core.sync
 
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.google.gson.Gson
 import com.romankozak.forwardappmobile.core.data.models.entities.Converters
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
@@ -62,6 +63,27 @@ internal fun AppDatabase.checkPriorityLinks(plan: String, links: DayTaskLinks, r
     requireWorkspaceCoverage(count == links.ids.size) { "Unresolved same-day priority" }
 }
 
+// Check aggregate bytes in SQLite before the domain resolver materializes its input.
+internal fun SupportSQLiteDatabase.requireBoundedRealization(plan: String) {
+    var remaining = 1024L * 1024
+    fun account(table: String, filter: String, limit: Int) {
+        val bytes = dayTextByteExpression(table)
+        query("SELECT count(*),coalesce(sum($bytes),0) FROM $table WHERE $filter", arrayOf(plan)).use {
+            it.moveToFirst()
+            remaining -= it.getLong(1)
+            requireWorkspaceCoverage(it.getInt(0) <= limit && remaining >= 0) { "Large Day dependency closure" }
+        }
+    }
+    val tasks = "dayPlanId=? AND recurrenceSeriesId IS NOT NULL AND isDeleted=0"
+    account("day_tasks", tasks, 64)
+    account("canonical_recurring_series", "id IN (SELECT recurrenceSeriesId FROM day_tasks WHERE $tasks)", 64)
+    account("day_focus_items", "dayPlanId=?", 128)
+    account("day_themes", "dayPlanId=?", 64)
+    account("theme_definitions", "id IN (SELECT themeId FROM day_themes WHERE dayPlanId=?)", 64)
+    account("day_theme_assignment_documents", "dayPlanId=?", 1)
+    account("planning_commitments", "scopeId=?", 512)
+}
+
 internal class DayEditAdmission(private val db: AppDatabase) {
     private val seen = mutableSetOf<Pair<String, String>>()
     private val plans = mutableSetOf<String>()
@@ -82,14 +104,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         val sql = db.openHelper.writableDatabase
         val journal = WorkspaceOwnerJournal(sql)
         for (plan in plans) {
-            val bounded = sql.query("""SELECT
-                (SELECT count(*) FROM day_tasks WHERE dayPlanId=?1 AND recurrenceSeriesId IS NOT NULL AND isDeleted=0),
-                (SELECT count(*) FROM day_themes WHERE dayPlanId=?1),
-                (SELECT count(*) FROM day_focus_items WHERE dayPlanId=?1)""", arrayOf(plan)).use {
-                it.moveToFirst()
-                it.getInt(0) <= 64 && it.getInt(1) <= 64 && it.getInt(2) <= 128
-            }
-            requireWorkspaceCoverage(bounded) { "Large Day dependency closure" }
+            sql.requireBoundedRealization(plan)
             val before = journal.window()
             db.reconcileRecurringTaskLinks(plan, System.currentTimeMillis())
             requireWorkspaceCoverage(before == journal.window()) { "Incomplete recurring task realization" }

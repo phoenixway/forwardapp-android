@@ -24,6 +24,7 @@ private suspend fun AppDatabase.checkAssignments(
 ) {
     val dao = canonicalDayThemeDao()
     val plan = current.dayPlanId
+    openHelper.writableDatabase.requireBoundedRealization(plan)
     val ownerPlan = dayPlanDao().getPlanById(plan)
     requireWorkspaceCoverage(ownerPlan?.isDeleted == false &&
         !current.isDeleted && current.assignmentsJson.toByteArray().size <= DAY_TEXT_BYTES) {
@@ -56,7 +57,7 @@ private suspend fun AppDatabase.checkAssignments(
 }
 
 internal suspend fun AppDatabase.writeAssignments(
-    plan: String, priorJson: String?, version: Long?, time: Long?, json: JsonWriter,
+    after: Long, plan: String, priorJson: String?, version: Long?, time: Long?, json: JsonWriter,
 ) {
     val current = canonicalDayThemeDao().getAssignmentDocumentByDayPlanId(plan)
     requireWorkspaceCoverage(current != null && current.version > (version ?: -1L)) { "Missing assignment revision" }
@@ -65,7 +66,11 @@ internal suspend fun AppDatabase.writeAssignments(
         updatedAt = requireNotNull(time), syncedAt = null) }
     checkAssignments(current, prior)
     json.beginObject().name("family").value(ASSIGNMENTS).name("id").value(plan)
-        .name("previous").value(prior?.digest()).name("result").value(current.digest())
+    writeDayPredecessors(json, after, ASSIGNMENTS, plan) { row ->
+        if (row.isNull(2)) null else current.copy(assignmentsJson = row.getString(4), version = row.getLong(2),
+            updatedAt = row.getLong(3), syncedAt = null).digest()
+    }
+    json.name("result").value(current.digest())
         .name("assignments").value(current.toCanonicalSnapshot().toCanonicalEntity().assignmentsJson)
         .name("createdAt").value(current.createdAt).name("updatedAt").value(current.updatedAt)
         .name("version").value(current.version).endObject()
@@ -73,8 +78,7 @@ internal suspend fun AppDatabase.writeAssignments(
 
 internal suspend fun AppDatabase.applyAssignments(row: Map<String, Any?>, plan: String) {
     require(row.keys == assignmentFields)
-    val previous = row["previous"] as String?
-    require(previous == null || previous.matches(Regex("[0-9a-f]{64}")))
+    val previous = row.required<Set<*>>("previous")
     val next = DayThemeAssignmentDocumentEntity(plan, row.required("assignments"), row.required("createdAt"),
         row.required("updatedAt"), null, row.required("version"), false)
     require(next.version >= 0 && next.assignmentsJson.toByteArray().size <= DAY_TEXT_BYTES)
@@ -82,7 +86,7 @@ internal suspend fun AppDatabase.applyAssignments(row: Map<String, Any?>, plan: 
     val dao = canonicalDayThemeDao()
     val local = dao.getAssignmentDocumentByDayPlanId(plan)
     if (local?.digest() == next.digest()) return
-    requireWorkspaceCoverage(local?.digest() == previous && (local == null ||
+    requireWorkspaceCoverage(local?.digest() in previous && (local == null ||
         (!local.isDeleted && local.createdAt == next.createdAt && next.version > local.version))) {
         "Assignment predecessor differs"
     }
