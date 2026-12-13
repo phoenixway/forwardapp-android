@@ -96,6 +96,46 @@ class WifiCompositionCheckpointRoomTest : WifiRecurringTaskFixture() {
         }
     }
 
+    @Test fun reverseDirectionCoalescesIntermediateAddRemoveAndReAddThenReachesIdle() = runBlocking {
+        peers { a, b ->
+            a.prepare()
+            val child = a.task("first")
+            val parent = a.task("second")
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertTrue((round(b, a, reverse = true) as WifiPreferenceRound.Delivered).receipt.manifest.isFullRoomImage)
+            val edge = a.links.addRelation(child.key, parent.key, now = 100)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            b.links.removeRelation(edge.id, 1, 200)
+            b.links.addRelation(child.key, parent.key, now = 300)
+            val echo = round(b, a, reverse = true) as WifiPreferenceRound.Delivered
+            assertFalse(echo.receipt.manifest.isFullRoomImage)
+            assertEquals(3L, a.rows().single().version)
+            assertEquals(b.rows(), a.rows())
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(WifiPreferenceRound.Idle, round(b, a, reverse = true))
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun largeTombstoneHistoryDoesNotForceAnUnrelatedFullImage() = runBlocking {
+        peers { a, b ->
+            a.prepare()
+            val child = a.task("first")
+            val parent = a.task("second")
+            val third = a.task("third")
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val edge = b.links.addRelation(child.key, parent.key, now = 100)
+            b.links.removeRelation(edge.id, 1, 200)
+            val historical = b.rows().single()
+            // Older imports can have distinct retired IDs for the same tuple.
+            b.db.planningCommitmentRelationDao().upsert(List(2050) { historical.copy(id = "history-$it") })
+            val fresh = a.links.addRelation(third.key, parent.key, now = 300)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(fresh.id.value, b.db.planningCommitmentRelationDao().liveRelations().single().id)
+            assertEquals(historical, b.db.planningCommitmentRelationDao().get(edge.id.value))
+        }
+    }
+
     @Test fun receiverOnlyPathBlocksCycleAndRollsBackEarlierTaskChanges() = runBlocking {
         peers { a, b ->
             a.prepare()
