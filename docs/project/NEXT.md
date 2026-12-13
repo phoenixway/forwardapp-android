@@ -58,9 +58,12 @@ retained history requires a fresh full image before resuming deltas.
 Coverage 17 adds one-off task creation and priority sorting. Coverage 18
 adds one current metric per plan and paired progress delivery with
 task completion, undo and repository deletion.
-Next, cover ordinary one-off task property edits including scheduling,
-duration, priority and points. Check the interactions with sorting and
-stored progress after edits. Keep external dependencies behind full recovery.
+Coverage 19 adds standalone task property edits, priority reordering
+and checks against stored Day totals.
+Next, cover creation and property edits of one-off Day priorities
+(focus and responsibility), including Orientation sources, budgets,
+ordering and same-day task links. Keep external dependencies behind
+full recovery.
 Day text, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining

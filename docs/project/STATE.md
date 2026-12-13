@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Standalone task property deltas
+
+Coverage 19 delivers one-off task property edits through the authenticated
+Room prototype. The repository saves the edit, priority sort and any
+affected stored progress together. The receiver checks final totals and
+rejects divergent property edits at tied revisions. External dependencies
+retain full recovery. Production phone routing is unchanged.
+[Contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#standalone-day-task-properties-coverage-19)
+
 ## 2026-12-13 - Day progress and task completion
 
 Android recalculates one current DailyMetric per Day plan. Analytics

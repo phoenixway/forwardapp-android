@@ -297,3 +297,13 @@ the plan and its current metric. Plan and metric updates without the
 command's paired evidence remain full recovery barriers. Execution
 and evidence own these values. The journal is SEMANTIC_NOT_HIERARCHY.
 [Identity, recovery and bounds](WIFI-INCREMENTAL-DELIVERY.md#day-progress-and-task-completion-coverage-18)
+
+### Standalone task property capture
+
+Coverage 19 admits scheduling, description, priority, duration, strictness
+and points through the existing task image. The local `progressImpact`
+marker limits sender checks to Days whose stored totals may have changed.
+The receiver derives that set independently. This journal evidence is
+SEMANTIC_NOT_HIERARCHY. Task, Planning and progress ownership, domain
+schema and backup format are unchanged.
+[Admission and limits](WIFI-INCREMENTAL-DELIVERY.md#standalone-day-task-properties-coverage-19)

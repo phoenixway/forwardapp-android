@@ -1124,7 +1124,7 @@ could therefore distort analytics even on one device.
 
 ### Day progress and task completion (coverage 18)
 
-The opt-in Room protocol uses mode 4 with capability 524288. Finish
+Coverage 18 used mode 4 with capability 524288. Finish
 pending transfers before upgrading and start each direction from a fresh
 baseline. The domain schema and the backup format do not change.
 The production listener continues to use full snapshots.
@@ -1181,3 +1181,51 @@ completion, metric arbitration and exact Restore. Corrupt or omitted
 progress and conflicting completions block a receipt. The repository
 deletion test now requires a delta. Validation used file-backed Room
 and loopback connections. Physical phone acceptance remains deferred.
+
+### Standalone Day task properties (coverage 19)
+
+The opt-in Room protocol uses mode 4 with capability 1048576. Finish
+pending transfers before upgrading and establish a fresh full baseline
+in each direction. Production phone sync still uses full snapshots.
+
+#### Local edit and capture
+
+A repository save reads the live task, applies the edit, reorders the
+Day by priority and refreshes any affected stored summary in one Room
+transaction. Alarm reconciliation runs after commit using the final task.
+For a standalone task, changing planned minutes or the points of a
+completed task can affect a summary. Missing minutes and negative points
+contribute zero. Editing properties alone does not start tracking a Day.
+The single-Day lookup prefers the current metric ID and falls back to
+the latest live legacy observation only when that ID is absent. A
+tombstone at the current ID suppresses fallback.
+
+Text-only edits retain the compact path. Changes to description, priority,
+duration, start, due time, execution strictness or points use the task
+image with predecessor evidence. They can travel with reordering, priority
+membership and completion changes. The receiver also admits edits made
+after creation, carry or detachment in the same retained history. These
+edits cannot change ownership, recurrence identity or external references.
+Unsupported project and attachment changes require full recovery.
+
+#### Progress and conflict checks
+
+The local journal marks revisions that can change stored totals with
+`progressImpact`. Before sending a delta, the sender compares any stored
+summary on each affected Day with SQL task totals. Stale totals require
+full recovery. The receiver independently identifies affected Days from
+the task images. It verifies incoming progress or checks the existing
+summary against the final tasks before acknowledging the packet. A
+missing required update rolls back the entire receipt. Completion and
+undo still require explicit paired progress evidence.
+
+Divergent property edits on live standalone tasks at the same revision
+block the Room full retry even after retained history expires. The check
+uses the existing batches of 100 IDs. User resolution remains pending.
+
+[Filtered app-prod run 49136310889](https://github.com/phoenixway/forwardapp-android/actions/runs/49136310889)
+passed 214 tests on `bbb31dd96` without skips. Coverage includes A→B→C
+relay, timing and clearing fields, sorting, retained links, edits before
+first delivery, metric lookup, transaction rollback, omitted progress,
+conflicts and external dependencies. Validation used Room and loopback
+connections. Physical phone acceptance remains deferred.
