@@ -1339,7 +1339,7 @@ acceptance remains deferred.
 
 ### Dated Day theme carry switches (coverage 22)
 
-The opt-in Room protocol uses mode 4 with capability 8388608. Finish
+Coverage 22 used mode 4 with capability 8388608. Finish
 pending transfers before upgrading and start each direction from a fresh
 full baseline. Installation replaces the local Day journal and triggers.
 The domain schema, backup format and production phone routing are unchanged.
@@ -1384,3 +1384,40 @@ divergent switches, rollback and retry, legacy policy, 65-edit recovery
 and mixed definition edits. The reference merge compares carry flags
 and rules. Validation used file-backed Room and loopback connections.
 Physical phone acceptance remains deferred.
+
+### Dated Day theme materialization (coverage 23)
+
+The opt-in Room protocol uses mode 4 with capability 16777216.
+Finish frozen transfers before upgrading. Each direction starts with
+a fresh full image. Installing the local Day journal replaces its
+triggers and preserves the shared sequence. Production phone routing,
+the domain schema and backups are unchanged.
+
+* Explicit Day preparation records the initial Day theme together with
+  its DAY.THEME participation. A `dated_theme` record contains the
+  version-one Day theme, a null predecessor, the exact source commitment
+  ID and a digest covering both initial facts. Both sides use the same
+  Planning constructor. Later budget and order edits remain separate.
+* Replay checks the canonical target ID, the keyed Days and the earlier
+  source participation for the same Theme Orientation. It checks the
+  effective dated decision, its original Day start, budget and order
+  after all packet rows and before committing the receipt. This permits
+  a new Day, a switch, preparation and subsequent edits in one transfer.
+  The receiver records verified creations for delivery to other peers.
+* Independent preparations with the same initial facts retain the later
+  clock. A budget edit advances only the daily revision. In that case
+  a later initial participation clock can still travel to a third peer
+  without replacing the edited budget. An advanced Planning revision
+  stays intact. Conflicting initial facts cannot silently replace each
+  other.
+* Tombstones, incomplete pairs, legacy carry, missing or superseded
+  decisions and unmarked inserts require full recovery. A rejected
+  packet leaves no partial Day or receipt. Unsupported lifecycle changes
+  also require full recovery.
+
+[Filtered app-prod run 49169777988](https://github.com/phoenixway/forwardapp-android/actions/runs/49169777988)
+passed 196 tests on `f8280fd0f` without skips. Eight focused tests cover
+A→B→C relay, independent preparation, later budget and order edits,
+tombstones, rollback and retry, raw inserts, legacy and superseded
+decisions. Validation used file-backed Room, loopback transport and
+comparisons against full merge. Physical phone acceptance remains deferred.

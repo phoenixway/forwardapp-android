@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-14 - Dated Day theme materialization deltas
+
+Coverage 23 delivers Day themes created by dated carry decisions and
+their exact DAY.THEME participation in the authenticated Room prototype.
+Independent preparation preserves subsequent daily edits. Unproven
+origins require full recovery. Phone sync still uses full snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#dated-day-theme-materialization-coverage-23)
+
 ## 2026-12-13 - Dated theme carry switch deltas
 
 Coverage 22 delivers dated carry switch edits in the authenticated

@@ -338,3 +338,16 @@ SEMANTIC_NOT_HIERARCHY evidence. The extension owns the switch and
 decision history. Orientation owns common text. Daily rows, assignments
 and Planning participation are independent of switch replay.
 [Replay and recovery](WIFI-INCREMENTAL-DELIVERY.md#dated-day-theme-carry-switches-coverage-22)
+
+### Dated Day theme materialization
+
+Coverage 23 adds SEMANTIC_NOT_HIERARCHY evidence to the optional local
+Day journal. Triggers leave candidate inserts and initial clock advances
+without a supported family. Only explicit dated preparation or verified
+relay can mark matching writes after the transaction's starting sequence.
+The marker records the original budget, order and exact source commitment.
+A verified initial member clock can advance independently after a budget
+edit. Raw writes cannot acquire delivery rights from matching values.
+Planning V3 owns participation, status and order. Daily status and order
+are TRANSITIONAL_PROJECTION. The daily row owns the budget.
+[Pair validation and recovery](WIFI-INCREMENTAL-DELIVERY.md#dated-day-theme-materialization-coverage-23)
