@@ -221,3 +221,12 @@ eligible task updates, and the earlier assignment aggregate for same-plan
 assignment edits. An assignment insert records absence. Scheduling, new
 occurrences and Theme lifecycle remain full-image barriers.
 [Protocol and fallback](WIFI-INCREMENTAL-DELIVERY.md#day-assignments-and-occurrence-edits-coverage-10)
+
+### Standalone recurrence capture
+
+Coverage 11 records creation of all three personal Day rows, standalone
+series creation and template updates, and new recurring tasks and priorities.
+Template projections retain previous version, origin revision, task fields,
+priority budget and prior Realizes data. Any unsupported intervening edit
+forces full recovery for the range. No new domain authority is introduced.
+[Admission and limits](WIFI-INCREMENTAL-DELIVERY.md#standalone-recurrence-delivery-coverage-11)

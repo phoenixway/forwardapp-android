@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Standalone recurrence delivery
+
+Coverage 11 adds initial personal days, standalone recurring task and
+priority series, template changes, and new keyed occurrences to the
+authenticated checkpoint prototype. Unsupported dependencies still use
+full images. Phone routing is unchanged.
+[Contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#standalone-recurrence-delivery-coverage-11)
+
 ## 2026-12-13 - Day assignment and occurrence deltas
 
 Coverage 10 adds Day Theme assignment documents, task priority links and

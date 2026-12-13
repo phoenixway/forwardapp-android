@@ -44,12 +44,12 @@ measurement test passed on `7609d8bc2` (run `48965010196`). Idle carried
 zero domain bytes; one edit carried one row (154 bytes in this fixture).
 Physical acceptance of the conflict notice, postponement and persisted
 selection is deferred. A1 build 61251641 predates manual conflict resolution.
-Coverage 10 adds Day assignment and occurrence Realizes edits. Next, check
-multi-day series edits and newly materialized task and priority occurrences
-against full merge, including dated defaults and one-day exceptions.
-Series writes and new occurrences still require full recovery. Verify
-convergence after large mixed imports before widening sparse coverage.
-Day text and assignment conflicts block delivery and need a resolution
+Coverage 11 adds standalone series, templates and keyed occurrences.
+Next, exercise recurring Planning SOURCE, Orientation-backed priorities
+and their participation closure. Splits, retirement, external sources
+and large mixed imports still need wider coverage. Verify convergence
+across three peers with independently created days.
+Day text, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining
 operational content still need wider delta coverage. Phone delivery also needs confirmed

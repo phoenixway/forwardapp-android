@@ -761,6 +761,9 @@ constant-memory full importer.
 
 ### Day assignments and occurrence edits (coverage 10)
 
+Historical handshake. Coverage 11 keeps the Day edit proofs and adds
+standalone series, occurrence images and initial personal days.
+
 The opt-in Room protocol uses mode 4 and capability 2048. A fresh
 authenticated baseline is mandatory across this change. Reconcile any
 pending transfer with the matching client first. Upgrading the test store
@@ -799,3 +802,53 @@ values never travel in this proof. Replaying an identical result is inert.
   and divergent live task text, including recurring occurrences. Delivery
   remains pending until the ambiguity is resolved. The Day conflict chooser
   and production listener remain outside this prototype.
+
+### Standalone recurrence delivery (coverage 11)
+
+The authenticated Room prototype requires mode 4, capability 4096 and a
+fresh baseline. Previous clients must finish pending transfers before
+upgrading. The Day journal now includes prior values of the fields a
+template can change. It remains local SEMANTIC_NOT_HIERARCHY state.
+The production phone listener still exchanges full images.
+
+Changes use the existing `dayEdits` transaction. The sender orders them
+by dependency and freezes the entire suffix at a single committed cut.
+
+1. A newly inserted personal Day requires all three captured rows. The
+   sender checks the compatibility plan, Planning scope and Day extension
+   against the same initial state used by Day creation. Date, creation zone,
+   title and wall clock recreate that state. The receiver checks the exact
+   scope ID, never matches by midnight alone, and preserves an independently
+   created matching day. Modified or partially present days use full merge.
+2. A series record carries the canonical snapshot and the hashes of the
+   previous templates in this range. Only creation and template revisions
+   with stable kind, schedule and identity qualify. The receiver invokes
+   the existing series merge planner, retaining its Realizes intent rules.
+3. Priority occurrences precede task occurrences, then come assignments.
+   For new keyed occurrences and template projections, `image` contains
+   canonical JSON and `series` binds the exact master. The receiver checks
+   schedule, physical ID, creation instant, plan, occurrence uniqueness and
+   series version. Initial proof comparison ignores the first revision's
+   wall clock. Updates need an exact previous image. Ordinary notes and
+   single-occurrence Realizes changes retain the smaller edit format.
+4. Recurring realization runs after all affected records arrive. This
+   includes existing local plans affected by a task template change.
+   Missing closure rolls back the batch before full recovery. Two different
+   live series at the same version block full admission and retain the
+   previous receipt.
+
+Each recurrence image is limited to 32 KiB of UTF-8 JSON. More than 64
+affected realization plans, unsupported changes, external Planning sources,
+project or attachment dependencies, schedule changes, splits and retirement
+use full recovery. Physical removal still requires evidence. The 256-event
+journal, deletion fence and exact receipt replay rules remain in force.
+
+[Filtered app-prod run 49075723104](https://github.com/phoenixway/forwardapp-android/actions/runs/49075723104)
+passed all 92 tests on `32fad588b`. The two-day fixture creates a task and
+a focus series through the authoring adapters, materializes the next day,
+edits both templates and combines forward defaults with a one-day exception.
+Its task, priority, series, plan and Day extension rows match an independent
+indexed full merge. Reverse baseline returns to idle. The conflict case
+retains the last receipt and both independent template edits. These are
+Room and loopback tests with the activation and unrelated service doubles
+described above. Physical phone performance remains unmeasured.
