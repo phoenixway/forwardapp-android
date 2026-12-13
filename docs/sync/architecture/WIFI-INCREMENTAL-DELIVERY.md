@@ -884,3 +884,12 @@ stay intact. Phone routing is unchanged.
 * Task Planning sources and participation, related links, detached one-offs
   created during a split and unsupported changes still use full exchange.
   The existing image, event and plan limits apply.
+
+[Filtered app-prod run 49103670430](https://github.com/phoenixway/forwardapp-android/actions/runs/49103670430)
+passed 121 tests on `8a13cf5f6` with no skips. Room loopback tests compare
+the results of a responsibility conversion, split, SOURCE removal and
+retirement, and a first-day task split and stop against an independent
+indexed full merge. Two peers also materialized the same sourced priority
+at different times and reached idle in both directions. Both delta and
+full paths rolled back a retirement that would strand a receiver-only
+occurrence. Physical phone tests remain deferred.
