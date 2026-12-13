@@ -64,10 +64,11 @@ Coverage 20 adds standalone Day priorities, Orientation sources,
 budget, type, order and same-day links.
 Coverage 21 adds daily theme budgets and order changes together
 with their Planning projection.
-Next, cover dated carry-forward switch edits on existing theme
-definitions. Preserve earlier decisions and already materialized
-Days. Compare concurrent toggles, relay and next-Day preparation
-against full merge. Keep uncovered lifecycle and semantic changes
+Coverage 22 adds dated carry switch edits on existing theme definitions.
+Next, cover newly materialized Day themes from dated carry decisions
+together with their DAY.THEME participation and exact source. Check
+independent Day preparation, relay, tombstones and the full merge
+result. Keep unproven origins and unsupported lifecycle changes
 behind full recovery.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.

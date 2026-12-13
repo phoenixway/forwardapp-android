@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Dated theme carry switch deltas
+
+Coverage 22 delivers dated carry switch edits in the authenticated
+Room prototype. Replay preserves historical defaults and existing Day
+occurrences. Explicit Day preparation still owns materialization.
+Production phone sync continues to use full snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#dated-day-theme-carry-switches-coverage-22)
+
 ## 2026-12-13 - Day theme property deltas
 
 Coverage 21 delivers daily budget and order edits on existing themes

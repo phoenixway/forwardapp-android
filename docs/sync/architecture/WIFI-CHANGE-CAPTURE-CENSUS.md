@@ -329,3 +329,12 @@ TRANSITIONAL_PROJECTION. The daily budget stays with the Day theme.
 Definition changes, carry rules and lifecycle writes still require
 full recovery.
 [Pair validation and recovery](WIFI-INCREMENTAL-DELIVERY.md#day-theme-budget-and-order-coverage-21)
+
+### Dated carry switch capture
+
+Coverage 22 records the previous `carryForward` and bounded `carryRuleJson`
+for eligible updates of existing `theme_definitions`. The journal carries
+SEMANTIC_NOT_HIERARCHY evidence. The extension owns the switch and
+decision history. Orientation owns common text. Daily rows, assignments
+and Planning participation are independent of switch replay.
+[Replay and recovery](WIFI-INCREMENTAL-DELIVERY.md#dated-day-theme-carry-switches-coverage-22)

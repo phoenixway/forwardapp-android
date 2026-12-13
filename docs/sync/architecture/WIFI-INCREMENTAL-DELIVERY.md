@@ -1287,7 +1287,7 @@ Room and loopback connections. Physical acceptance remains deferred.
 
 ### Day theme budget and order (coverage 21)
 
-The opt-in Room protocol uses mode 4 with capability 4194304. Finish
+Coverage 21 used mode 4 with capability 4194304. Finish
 pending transfers before upgrading and establish a fresh full baseline
 in each direction. Capture replaces the local journal and triggers.
 The domain schema, backup format and production phone routing are unchanged.
@@ -1336,3 +1336,51 @@ retry, independent budget and order conflicts, stale projection and full
 fallback. The reference merge compares both Day themes and commitments.
 Validation used file-backed Room and loopback connections. Physical phone
 acceptance remains deferred.
+
+### Dated Day theme carry switches (coverage 22)
+
+The opt-in Room protocol uses mode 4 with capability 8388608. Finish
+pending transfers before upgrading and start each direction from a fresh
+full baseline. Installation replaces the local Day journal and triggers.
+The domain schema, backup format and production phone routing are unchanged.
+
+#### Capture and replay
+
+* An existing live, unarchived ThemeDefinition owns the dated rule.
+  The editor and receiver use the same decision function. Each switch
+  preserves earlier decisions, replaces the suffix from the selected
+  Day and retains the legacy switch for dates before the first decision.
+  The decision captures the budget and order at switch time. Subsequent
+  daily edits leave these defaults intact.
+* A `theme_definitions` record carries the initial extension digest,
+  the bound Theme Orientation and an ordered list of edits. Each edit
+  contains the decision, revision, clock and resulting digest. The digest
+  excludes the write clock, device sync acknowledgement and projected
+  Orientation text. A clock-only update has no decision.
+* The sender reconstructs each transition from the prior local rule
+  and checks it against the next revision. Both sides verify each
+  replayed switch against its keyed Day, exact calendar start, live
+  Day theme, Orientation and DAY.THEME participation. A missing source
+  requires full recovery. The receiver can resume from an identical
+  intermediate result after a reverse exchange. Replayed edits enter
+  the local journal individually for the next peer.
+* Identical revisions with equal intent keep the later clock. Divergent
+  histories without a matching predecessor block delivery. No partial
+  switch batch or receipt survives a failed transaction. Applying a
+  switch alone never prepares, deletes or rewrites Day occurrences.
+  Preparation still runs on explicit Day entry.
+* Capture limits each old and new rule to 8 KiB. The definition read
+  limit is 32 KiB of text. Each batch contains at most 64 edits and
+  fits the existing 32 KiB image limit. Every edit consumes a slot in
+  the 256-entry Day packet limit. Longer histories require a fresh full
+  image. Definition creation, color/icon and lifecycle changes and
+  insertion of carried Day themes remain outside incremental coverage.
+
+[Filtered app-prod run 49162656642](https://github.com/phoenixway/forwardapp-android/actions/runs/49162656642)
+passed 188 tests on `a9be31fa1` without skips. Eight focused cases
+exercise A→B→C relay and Day preparation, preserved existing occurrences,
+reverse edits from an intermediate revision, concurrent equal and
+divergent switches, rollback and retry, legacy policy, 65-edit recovery
+and mixed definition edits. The reference merge compares carry flags
+and rules. Validation used file-backed Room and loopback connections.
+Physical phone acceptance remains deferred.
