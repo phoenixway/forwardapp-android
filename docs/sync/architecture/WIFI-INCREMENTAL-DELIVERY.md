@@ -1030,7 +1030,7 @@ live edge. Physical phone acceptance remains deferred.
 
 ### Day task carry-forward (coverage 16)
 
-Room mode 4 now requires capability 131072. Finish pending transfers
+Coverage 16 used Room mode 4 and capability 131072. Finish pending transfers
 before upgrading. The new local capture layout preserves the shared
 sequence and starts each direction from a fresh full baseline. Production
 phone routing, Planning v5, the domain schema and existing backup formats
@@ -1072,3 +1072,54 @@ wrong origin and valid retry. After 257 additional edits displaced the
 carry evidence, a full image restored the baseline and a subsequent delta
 retired only the copy and its dependent links. This was loopback testing.
 Physical phone acceptance remains deferred.
+
+### Standalone Day task creation (coverage 17)
+
+The opt-in Room protocol uses mode 4 with capability 262144. Drain
+pending transfers before upgrading and start from a new full baseline
+per direction. Reinstalling capture preserves the shared sequence.
+The production phone listener continues to exchange full snapshots.
+
+* The Day writer records the journal head immediately before its task
+  callback. It marks only a new standalone INSERT in that interval,
+  inside the same Room transaction as priority sorting, SOURCE and
+  participation. Relay repeats this step on insertion. An ordinary
+  upsert of an existing row cannot retroactively mark an older insert.
+  A raw, unmarked standalone insert remains a full recovery barrier.
+* A new task image has a null first predecessor and a `creation` digest.
+  The receiver checks the exact canonical task, SOURCE and RELATED
+  history, optional manual DAY.TASK participation, outgoing composition
+  and the task's memberships in its Day theme document before committing
+  the receipt. Explicit priority links travel in the task image.
+  Orientation requires participation. Aspect and Workspace sources
+  remain typed references. Creation carries no recurrence identity.
+* Priority sorting can move other tasks. For a live standalone revision
+  without creation evidence the receiver needs the exact prior task or
+  an identical replay. The permitted changes are order, text, priority
+  membership and revision metadata. An incompatible creation with the
+  same ID blocks delivery. Independent IDs can converge with equal order
+  values, preserving the canonical row values on both peers.
+* Creation uses the existing image and reference bounds plus an 8 KiB
+  assignment document limit. External task dependencies, unsupported
+  execution changes and mixed writes outside coverage require full
+  recovery. A task retirement alone can travel incrementally. Repository
+  deletion also refreshes DailyMetric and Day progress, which currently
+  require a full image. AI event delivery is outside this prototype.
+
+[Filtered app-prod run 49127969498](https://github.com/phoenixway/forwardapp-android/actions/runs/49127969498)
+passed 208 tests on `fb861f48e` with no skips. Nine standalone cases
+exercise the repository creation command, three-peer Room relay, sorting,
+typed references, themes, priorities, reverse notes edits, independent
+inserts, conflicts, incomplete packets and valid retry. A task deleted
+before delivery retained its tombstones. Repository deletion with metric
+recalculation used full recovery and the next insert resumed incremental
+delivery. The full merge fixture now uses the real DailyMetric DAO.
+These were loopback tests. Physical acceptance remains deferred.
+
+**Open issue for progress delivery.** Each call to
+`calculateAndSaveDailyMetrics` creates a new UUID at version 1.
+`getWeeklyInsights` counts rows as days and sums every row, while
+single-day reads can select one of several records. Repeated calculations
+can therefore distort analytics even on one device. Before admitting
+metric changes, resolve how to distinguish the current Day aggregate
+from historical observations and preserve existing user-entered fields.

@@ -279,3 +279,13 @@ marker expires with the journal. It adds no field to the task, commitment
 or backup. Planning V3 owns participation, typed references and composition.
 This is SEMANTIC_NOT_HIERARCHY transport evidence.
 [Carry checks and limits](WIFI-INCREMENTAL-DELIVERY.md#day-task-carry-forward-coverage-16)
+
+### Standalone task capture
+
+Coverage 17 marks authored one-off task inserts in the retained journal
+and captures accompanying order revisions. The marker expires with the
+suffix. Planning V3 owns typed references, participation and composition.
+Day tasks own explicit priority membership. Day theme assignment
+documents own theme membership. No new domain column or backup field
+is introduced. This is SEMANTIC_NOT_HIERARCHY transport evidence.
+[Creation and revision checks](WIFI-INCREMENTAL-DELIVERY.md#standalone-day-task-creation-coverage-17)

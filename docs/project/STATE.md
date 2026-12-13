@@ -1,5 +1,15 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Standalone Day task deltas
+
+Coverage 17 transports ordinary task creation, typed Planning sources,
+explicit priority and theme membership, and the accompanying task
+reordering. Receiver admission checks the complete result in the
+receipt transaction. Unmarked standalone inserts, external task
+dependencies and DailyMetric writes retain full recovery. Phone sync
+is unchanged.
+[Contract and limits](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#standalone-day-task-creation-coverage-17)
+
 ## 2026-12-13 - Day task carry-forward deltas
 
 Coverage 16 delivers a carried task, typed references, new participation
