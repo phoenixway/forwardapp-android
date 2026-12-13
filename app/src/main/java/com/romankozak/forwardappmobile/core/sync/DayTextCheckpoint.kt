@@ -110,7 +110,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
     json.serializeNulls = true
     json.name("dayEdits").beginArray()
     writeInitialDays(after, json, nextRow)
-    sql.query("""SELECT c.family,c.rowId,c.version,c.updatedAt,c.payload,grouped.projected,c.detachedFrom,c.carrySource
+    sql.query("""SELECT c.family,c.rowId,c.version,c.updatedAt,c.payload,grouped.projected,c.detachedFrom,c.carrySource,c.authored
         FROM day_checkpoint_changes c JOIN (
           SELECT MIN(sequence) AS firstSeq, MAX(occurrence) AS projected FROM day_checkpoint_changes
           WHERE sequence>? AND family NOT IN ('day_plans','planning_scopes','day_planning_scope_extensions')
@@ -139,7 +139,8 @@ internal suspend fun AppDatabase.writeDayTextChanges(
                 continue
             }
             if (rows.getInt(5) != 0) {
-                writeOccurrence(family, id, after, json, rows.getString(6), detachments[id], rows.getString(7))
+                writeOccurrence(family, id, after, json, rows.getString(6), detachments[id], rows.getString(7),
+                    authored = rows.getInt(8) == 1, inserted = rows.isNull(2))
                 continue
             }
             val time = if (rows.isNull(3)) null else rows.getLong(3)

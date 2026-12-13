@@ -18,10 +18,10 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     if (!hasCaptureTable("workspace_changes")) return
     if (hasCaptureTable("day_checkpoint_changes")) {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
-            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "carrySource" }
+            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "authored" }
         }
         if (upgraded) return
-        // Older journals lack carry evidence. Coverage 16 negotiates
+        // Older journals lack creation evidence. Coverage 17 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
@@ -36,7 +36,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         occurrence INTEGER, originVersion INTEGER, description TEXT, taskType TEXT, priority TEXT,
         estimate INTEGER, strictness TEXT, points INTEGER, budget INTEGER, priorEnd TEXT, priorDeleted INTEGER,
         priorOrder INTEGER, priorScheduled INTEGER, priorDue INTEGER, priorStatus TEXT, priorLevel TEXT,
-        detachedFrom TEXT, priorRelationOrder INTEGER, carrySource TEXT)""")
+        detachedFrom TEXT, priorRelationOrder INTEGER, carrySource TEXT, authored INTEGER)""")
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM day_checkpoint_changes WHERE sequence <= NEW.floor;
@@ -87,7 +87,7 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
     }
     val eligible = when {
         insert && table in initialDayTables -> if (table == "planning_scopes") "NEW.kind='DAY'" else "1"
-        // Standalone inserts remain full-image barriers unless their author marks an exact replacement or carry.
+        // Standalone inserts remain full-image barriers unless explicitly marked by their author.
         insert && task -> "1"
         insert && focus -> "NEW.recurrenceSeriesId IS NOT NULL"
         table == COMPOSITION -> {
@@ -130,7 +130,8 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
                 AND coalesce(length(CAST(OLD.description AS BLOB)),0)+coalesce(length(CAST(OLD.taskType AS BLOB)),0)<=$DAY_TEXT_BYTES"""
                 else ""
             val retire = unchanged("isDeleted", "updatedAt", "version")
-            val authored = if (task) """OR (NEW.recurrenceSeriesId IS NOT NULL AND
+            val authored = if (task) """OR (${unchanged(*text, "order")})
+                OR (NEW.recurrenceSeriesId IS NOT NULL AND
                 ${unchanged(*text, "order", "scheduledTime", "dueTime")})""" else ""
             """((${unchanged(*text)}) OR (NEW.isDeleted=1 AND $retire) $authored
                 OR (NEW.recurrenceSeriesId IS NOT NULL AND
@@ -172,6 +173,6 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
     }
     val relationOrder = if (!insert && table == COMPOSITION) "OLD.relationOrder" else "NULL"
     return """INSERT INTO day_checkpoint_changes
-        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL FROM capture_generation
+        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL FROM capture_generation
         WHERE length(CAST(NEW.$key AS BLOB))<=4096 AND ($eligible);"""
 }

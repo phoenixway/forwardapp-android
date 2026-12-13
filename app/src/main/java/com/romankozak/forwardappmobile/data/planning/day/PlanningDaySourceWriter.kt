@@ -6,6 +6,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.planning.*
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningRepository
 import com.romankozak.forwardappmobile.data.planning.toPlanningCommitmentStrict
+import com.romankozak.forwardappmobile.data.recurrence.captureTaskCreation
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.domain.planning.*
 import javax.inject.Inject
@@ -60,7 +61,7 @@ class PlanningDaySourceWriter @Inject constructor(
         persist(source, System.currentTimeMillis(), writeTask)
 
     suspend fun persist(source: PlanningReferenceTarget?, now: Long, writeTask: suspend () -> DayTask): DayTask =
-        persist(source, now, now, writeTask)
+        persist(source, now, now) { db.captureTaskCreation(writeTask) }
 
     internal suspend fun persist(
         source: PlanningReferenceTarget?,

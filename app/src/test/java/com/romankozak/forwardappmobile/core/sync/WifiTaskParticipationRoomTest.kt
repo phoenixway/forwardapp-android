@@ -5,6 +5,8 @@ import com.romankozak.forwardappmobile.core.data.models.entities.day_management.
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.TaskExecutionStrictness
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.*
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
+import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningRepository
+import com.romankozak.forwardappmobile.data.planning.day.PlanningDaySourceWriter
 import com.romankozak.forwardappmobile.data.planning.day.dayTaskParticipationId
 import com.romankozak.forwardappmobile.data.recurrence.*
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.*
@@ -20,6 +22,10 @@ import org.robolectric.annotation.SQLiteMode
 abstract class WifiRecurringTaskFixture : WifiDayCheckpointFixture() {
     internal val daily = RecurrenceRule(RecurrenceFrequency.DAILY, 1, null)
     internal val orientation = RecurringTaskPlanningSource(RecurringTaskSourceKind.ORIENTATION, "o")
+
+    internal val WifiTestNode.writer get() = PlanningDaySourceWriter(db, CanonicalPlanningReferenceRepository(db),
+        CanonicalPlanningRepository(db, db.planningDao(), db.dayPlanningScopeExtensionDao(),
+            db.tacticalPlanningScopeExtensionDao()))
 
     internal fun WifiTestNode.materializer() =
         CanonicalRecurrenceMaterializationAdapter(db, Dispatchers.Unconfined, recurrencePlanningSources(db))

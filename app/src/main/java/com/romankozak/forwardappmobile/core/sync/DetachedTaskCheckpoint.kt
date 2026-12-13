@@ -16,7 +16,7 @@ internal fun SupportSQLiteDatabase.detachedReplacements(after: Long): Map<String
         AND old.rowId=c.detachedFrom AND old.priorDeleted=0)
         FROM day_checkpoint_changes c JOIN day_tasks t ON t.id=c.rowId
         WHERE c.sequence>?1 AND c.family='day_tasks' AND c.version IS NULL
-        AND c.carrySource IS NULL AND t.recurrenceSeriesId IS NULL""", arrayOf<Any?>(after)).use { rows ->
+        AND c.authored IS NULL AND c.carrySource IS NULL AND t.recurrenceSeriesId IS NULL""", arrayOf<Any?>(after)).use { rows ->
         while (rows.moveToNext()) {
             requireWorkspaceCoverage(rows.getInt(2) == 1 && pairs.put(rows.getString(1), rows.getString(0)) == null) {
                 "Standalone task without a unique captured retirement"

@@ -9,6 +9,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_manag
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayTaskSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.RecurrenceOriginSnapshot
 import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceSnapshotMapper
+import com.romankozak.forwardappmobile.data.recurrence.captureTaskCreation
 import com.romankozak.forwardappmobile.data.recurrence.recordTaskCarry
 import com.romankozak.forwardappmobile.data.recurrence.recordTaskDetachment
 import com.romankozak.forwardappmobile.data.recurrence.verifiedRecurrenceDay
@@ -98,13 +99,16 @@ private fun Cursor.priorFocus(next: DayFocusItemSnapshot): String? {
 
 internal suspend fun AppDatabase.writeOccurrence(
     family: String, id: String, after: Long, json: JsonWriter, detachedFrom: String?, detachedTo: String?,
-    carrySource: String?,
+    carrySource: String?, authored: Boolean, inserted: Boolean,
 ) {
     json.beginObject().name("family").value(family).name("id").value(id)
     if (family == "day_tasks") {
         val task = requireNotNull(dayTaskDao().getTaskById(id)).toCanonicalDaySnapshot()
         if (detachedTo != null) json.name("detachedTo").value(detachedTo)
-        if (carrySource != null) {
+        if (authored) {
+            require(inserted && detachedFrom == null && detachedTo == null && carrySource == null)
+            task.requireAuthoredTask()
+        } else if (carrySource != null) {
             require(detachedFrom == null && detachedTo == null)
             requireTaskCarry(carrySource, task)
             json.name("carrySource").value(carrySource)
@@ -112,11 +116,12 @@ internal suspend fun AppDatabase.writeOccurrence(
             requireDetachment(detachedFrom, task)
             json.name("detachedFrom").value(detachedFrom)
         } else {
-            requireWorkspaceCoverage(task.recurrence != null || task.isDeleted) { "Ordinary one-off creation" }
+            requireWorkspaceCoverage(task.recurrence != null || !inserted) { "Unmarked standalone insert" }
         }
         val series = taskProof(task)
         requireDayReferences(DayReferenceOwner("DAY_TASK", id))
-        if (carrySource != null) json.name("result").value(taskCarryResult(id))
+        if (authored) json.name("creation").value(taskCreationResult(task))
+        if (carrySource != null) json.name("result").value(taskWithCompositionResult(id))
         if (detachedFrom != null) json.name("result").value(detachmentResult(task.dayPlanId, detachedFrom, id))
         writeDayPredecessors(json, after, family, id) { it.priorTask(task) }
         json.writeCheckpointImage(task, series)
@@ -132,16 +137,18 @@ internal suspend fun AppDatabase.writeOccurrence(
 }
 
 internal suspend fun AppDatabase.applyOccurrence(
-    row: Map<String, Any?>, family: String, id: String, detachments: DetachmentAdmission, carries: TaskCarryAdmission,
+    row: Map<String, Any?>, family: String, id: String, detachments: DetachmentAdmission, inserts: StandaloneTaskAdmission,
 ): String {
     val previous = row.required<Set<*>>("previous")
     val series = row["series"]
     if (family == "day_tasks") {
         val from = if ("detachedFrom" in row) row.required<String>("detachedFrom") else null
         val to = if ("detachedTo" in row) row.required<String>("detachedTo") else null
+        val creation = if ("creation" in row) row.required<String>("creation") else null
         val source = if ("carrySource" in row) row.required<String>("carrySource") else null
         val result = if (from != null || source != null) row.required<String>("result") else null
         val image = when {
+            creation != null -> row - "creation"
             source != null -> row - "carrySource" - "result"
             from != null -> row - "detachedFrom" - "result"
             else -> row
@@ -152,12 +159,18 @@ internal suspend fun AppDatabase.applyOccurrence(
         val dao = dayTaskDao()
         val local = dao.getTaskById(id)
         val current = local?.toCanonicalDaySnapshot()
-        if (source != null) {
-            require(from == null && to == null && null in previous)
-            carries.accept(this, source, next, requireNotNull(result))
-            require(current == null || current == next || current.proof() in previous) { "Conflicting task carry" }
-        } else {
-            detachments.checkTask(this, next, current, previous, from, to, result)
+        when {
+            source != null || creation != null -> {
+                require(from == null && to == null && null in previous)
+                if (source != null) requireTaskCarry(source, next) else next.requireAuthoredTask()
+                require(current == null || current == next || current.proof() in previous) {
+                    if (source != null) "Conflicting task carry" else "Conflicting task creation"
+                }
+                inserts.expect(next, creation ?: requireNotNull(result), source != null)
+            }
+            from == null && to == null && next.recurrence == null && !next.isDeleted ->
+                next.requireStandaloneRevision(current, previous)
+            else -> detachments.checkTask(this, next, current, previous, from, to, result)
         }
         if (current?.proof() == next.proof()) return next.dayPlanId
         if (to != null || from != null) require(current?.proof() in previous) { "Conflicting task detachment" }
@@ -169,7 +182,11 @@ internal suspend fun AppDatabase.applyOccurrence(
         val entity = CanonicalRecurrenceSnapshotMapper.dayTaskEntity(next, next.toEntity())
         val merged = mergeDayTaskRealizations(local, next, entity)
         requireWorkspaceCoverage(merged.toCanonicalDaySnapshot() == next) { "Task needs canonical merge" }
-        dao.insert(merged)
+        if (creation != null && local == null) {
+            captureTaskCreation { dao.insert(merged); merged }
+        } else {
+            dao.insert(merged)
+        }
         if (source != null && local == null) recordTaskCarry(source, id)
         if (from != null) recordTaskDetachment(from, id)
         check(dao.getTaskById(id)?.toCanonicalDaySnapshot() == next)

@@ -24,32 +24,17 @@ internal suspend fun AppDatabase.requireTaskCarry(source: String, next: DayTaskS
 
 // The result includes tombstones from subsequent edits. Read only outgoing
 // edges of this new participation, after first bounding their number and size.
-internal suspend fun AppDatabase.taskCarryResult(id: String): String {
+internal suspend fun AppDatabase.taskWithCompositionResult(id: String): String {
     val member = dayTaskParticipationId(id).value
     val sql = openHelper.writableDatabase
     val bytes = sql.dayTextByteExpression(COMPOSITION)
     sql.query("""SELECT count(*),coalesce(sum($bytes),0) FROM planning_commitment_relations
         WHERE sourceCommitmentId=?""", arrayOf(member)).use {
         it.moveToFirst()
-        requireWorkspaceCoverage(it.getLong(0) <= 256 && it.getLong(1) <= 1048576) { "Large carried composition" }
+        requireWorkspaceCoverage(it.getLong(0) <= 256 && it.getLong(1) <= 1048576) { "Large task composition" }
     }
     val edges = planningCommitmentRelationDao().outgoingHistory(member).map {
         dayFingerprint(it.copy(syncedAt = null).toRecord())
     }
     return dayFingerprint(listOf(taskPlanningResult(id), edges))
-}
-
-internal class TaskCarryAdmission {
-    private val results = mutableMapOf<String, String>()
-
-    suspend fun accept(db: AppDatabase, source: String, next: DayTaskSnapshot, result: String) {
-        db.requireTaskCarry(source, next)
-        require(result.length == 64 && results.put(next.id, result) == null)
-    }
-
-    suspend fun finish(db: AppDatabase) {
-        for ((id, result) in results) {
-            require(result == db.taskCarryResult(id)) { "Incomplete task carry" }
-        }
-    }
 }

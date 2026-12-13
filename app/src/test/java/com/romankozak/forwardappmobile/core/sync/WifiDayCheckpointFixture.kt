@@ -1,6 +1,16 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import android.content.Context
+import com.romankozak.forwardappmobile.core.data.models.entities.day_management.CanonicalDayThemeEntity
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalEntity
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentDocumentSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentSnapshot
+import com.romankozak.forwardappmobile.data.daythemes.CanonicalDayThemeBootstrapper
+import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationBootstrapper
+import com.romankozak.forwardappmobile.data.orientation.ThemeOrientationBridge
+import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayThemePlanningAdapter
+import com.romankozak.forwardappmobile.shared.core.models.day.canonicalDayThemeId
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
@@ -129,6 +139,29 @@ abstract class WifiDayCheckpointFixture {
         materializer.materializeForPlan(next.scopeId, now)
         return next.scopeId
     }
+
+    internal val themeId get() = canonicalDayThemeId(day.scopeId, "theme")
+
+    internal suspend fun WifiTestNode.addTheme() {
+        val dao = db.canonicalDayThemeDao()
+        val row = CanonicalDayThemeEntity(themeId, "theme", day.scopeId, 25, 0, true, 1000, 1000, null, 1, false)
+        dao.upsertDayThemes(listOf(row))
+        val bootstrap = CanonicalOrientationBootstrapper(db, db.orientationDao(), db.goalDao(), db.mainBeaconDao(),
+            db.arcQuestDao(), dao, CanonicalDayThemeBootstrapper(db, db.dayThemeDocumentDao(), dao))
+        val bridge = ThemeOrientationBridge(db.orientationDao(), dao, bootstrap)
+        bridge.ensureCutOver()
+        CanonicalDayThemePlanningAdapter(db.planningDao(), bridge, mockk(relaxed = true), db)
+            .applyProjectionChanges(listOf(row.toCanonicalSnapshot()))
+    }
+
+    internal suspend fun WifiTestNode.assign(task: String?, version: Long) {
+        val links = if (task == null) emptyList() else listOf(DayThemeAssignmentSnapshot(task, listOf(themeId)))
+        val doc = DayThemeAssignmentDocumentSnapshot(day.scopeId, links, 2000, 2000 + version, null, version, false)
+        db.canonicalDayThemeDao().upsertAssignmentDocuments(listOf(doc.toCanonicalEntity()))
+    }
+
+    internal suspend fun WifiTestNode.memberships() = db.canonicalDayThemeDao()
+        .getAssignmentDocumentByDayPlanId(day.scopeId)?.toCanonicalSnapshot()?.memberships()
 
     internal suspend fun WifiTestNode.orientation() {
         db.orientationDao().upsertManagedSubjects(listOf(

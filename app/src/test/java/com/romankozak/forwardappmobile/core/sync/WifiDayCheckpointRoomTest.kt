@@ -4,20 +4,10 @@ import androidx.room.withTransaction
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.CanonicalDayThemeEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
-import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalEntity
-import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
-import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentDocumentSnapshot
-import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentSnapshot
-import com.romankozak.forwardappmobile.data.daythemes.CanonicalDayThemeBootstrapper
-import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationBootstrapper
-import com.romankozak.forwardappmobile.data.orientation.ThemeOrientationBridge
-import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayThemePlanningAdapter
 import com.romankozak.forwardappmobile.data.planning.day.DayTaskRealizationRepository
 import com.romankozak.forwardappmobile.data.recurrence.*
-import com.romankozak.forwardappmobile.shared.core.models.day.canonicalDayThemeId
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.*
 import com.romankozak.forwardappmobile.sync.*
-import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -216,29 +206,6 @@ class WifiDayCheckpointRoomTest : WifiDayCheckpointFixture() {
             assertEquals(history, WorkspaceOwnerJournal(a.sql).window())
         }
     }
-
-    private val themeId get() = canonicalDayThemeId(day.scopeId, "theme")
-
-    private suspend fun WifiTestNode.addTheme() {
-        val dao = db.canonicalDayThemeDao()
-        val row = CanonicalDayThemeEntity(themeId, "theme", day.scopeId, 25, 0, true, 1000, 1000, null, 1, false)
-        dao.upsertDayThemes(listOf(row))
-        val bootstrap = CanonicalOrientationBootstrapper(db, db.orientationDao(), db.goalDao(), db.mainBeaconDao(),
-            db.arcQuestDao(), dao, CanonicalDayThemeBootstrapper(db, db.dayThemeDocumentDao(), dao))
-        val bridge = ThemeOrientationBridge(db.orientationDao(), dao, bootstrap)
-        bridge.ensureCutOver()
-        CanonicalDayThemePlanningAdapter(db.planningDao(), bridge, mockk(relaxed = true), db)
-            .applyProjectionChanges(listOf(row.toCanonicalSnapshot()))
-    }
-
-    private suspend fun WifiTestNode.assign(task: String?, version: Long) {
-        val links = if (task == null) emptyList() else listOf(DayThemeAssignmentSnapshot(task, listOf(themeId)))
-        val doc = DayThemeAssignmentDocumentSnapshot(day.scopeId, links, 2000, 2000 + version, null, version, false)
-        db.canonicalDayThemeDao().upsertAssignmentDocuments(listOf(doc.toCanonicalEntity()))
-    }
-
-    private suspend fun WifiTestNode.memberships() = db.canonicalDayThemeDao()
-        .getAssignmentDocumentByDayPlanId(day.scopeId)?.toCanonicalSnapshot()?.memberships()
 
     @Test fun assignmentAndPriorityMembershipChangeTogetherInBothDirections() = runBlocking {
         peers { a, b ->

@@ -9,7 +9,6 @@ import com.romankozak.forwardappmobile.core.data.models.entities.orientation.Ori
 import com.romankozak.forwardappmobile.core.data.models.entities.planning.*
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningCommitmentRelationRepository
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
-import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningRepository
 import com.romankozak.forwardappmobile.data.planning.day.*
 import com.romankozak.forwardappmobile.sync.WifiDeliveryDirection
 import io.mockk.mockk
@@ -26,10 +25,6 @@ import org.robolectric.annotation.SQLiteMode
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
 class WifiTaskCarryRoomTest : WifiRecurringTaskFixture() {
     private val DayTask.key get() = dayTaskParticipationId(id)
-    private val WifiTestNode.writer get() = PlanningDaySourceWriter(db, CanonicalPlanningReferenceRepository(db),
-        CanonicalPlanningRepository(db, db.planningDao(), db.dayPlanningScopeExtensionDao(),
-            db.tacticalPlanningScopeExtensionDao()))
-
     private suspend fun WifiTestNode.carry(task: DayTask, offset: Long = 1, now: Long = 8000L): DayTask {
         val target = PersonalPlanningDay(day.date.plusDays(offset), day.zone)
         val plan = db.dayPlanDao().getPlanById(target.scopeId) ?: CanonicalDayPlanningAdapter(db, db.dayPlanDao(),
