@@ -7,6 +7,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DailyMetric
 import kotlinx.coroutines.flow.Flow
 
@@ -70,6 +71,6 @@ interface DailyMetricDao {
     @Query("DELETE FROM daily_metrics")
     suspend fun deleteAllMetrics()
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertMetrics(metrics: List<DailyMetric>)
 }

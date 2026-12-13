@@ -128,9 +128,12 @@ internal suspend fun AppDatabase.planDayOccurrenceMerge(
 internal suspend fun DayTaskDao.applySnapshotBatches(tasks: List<DayTaskSnapshot>) {
     for (batch in tasks.asSequence().chunked(DAY_MERGE_BATCH_SIZE)) {
         val existing = findTasksForMerge(batch.map { it.id }).associateBy { it.id }
-        insertTasks(batch.map { snapshot ->
-            mergeDayTaskRealizations(existing[snapshot.id], snapshot,
+        insertTasks(batch.mapNotNull { snapshot ->
+            val local = existing[snapshot.id]
+            val merged = mergeDayTaskRealizations(local, snapshot,
                 CanonicalRecurrenceSnapshotMapper.dayTaskEntity(snapshot, snapshot.toEntity()))
+            // REPLACE of an unchanged row would create another outgoing change on every full round.
+            merged.takeUnless { local != null && it.toCanonicalDaySnapshot() == local.toCanonicalDaySnapshot() }
         })
     }
 }

@@ -361,7 +361,7 @@ internal class WifiDeliveryStore(
                 }
             }
         val receipt = try {
-            if (full != null) full.withPreparedMerge(verified, ::commit)
+            if (full != null) full.withPreparedMerge(verified, { db.requireCompatibleDayText(it) }, ::commit)
             else commit { requireNotNull(apply).invoke(verified) }
         } catch (review: WorkspaceReviewRequired) {
             WorkspaceLifecycleChoices(db).queue(review.conflicts)

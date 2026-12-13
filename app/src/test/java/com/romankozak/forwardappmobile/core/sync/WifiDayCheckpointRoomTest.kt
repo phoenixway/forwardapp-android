@@ -83,12 +83,12 @@ class WifiDayCheckpointRoomTest {
         })
     }
 
-    private suspend fun round(a: WifiTestNode, b: WifiTestNode): WifiPreferenceRound {
+    private suspend fun round(a: WifiTestNode, b: WifiTestNode, reverse: Boolean = false): WifiPreferenceRound {
         val source = a.full()
         val target = b.full()
         val (left, right) = wifiLoopback(
-            { WifiEpochNegotiation(a.store, ab).exchangeRecoverableWorkspaces(it, tmp.root, source) },
-            { WifiEpochNegotiation(b.store, ba).acceptRecoverableWorkspaces(it, tmp.root, target) },
+            { WifiEpochNegotiation(a.store, if (reverse) ba else ab).exchangeRecoverableWorkspaces(it, tmp.root, source) },
+            { WifiEpochNegotiation(b.store, if (reverse) ab else ba).acceptRecoverableWorkspaces(it, tmp.root, target) },
         )
         if (left.isFailure && right.isFailure) left.exceptionOrNull()?.addSuppressed(right.exceptionOrNull()!!)
         return left.getOrThrow().also { assertEquals(it, right.getOrThrow()) }
@@ -164,6 +164,7 @@ class WifiDayCheckpointRoomTest {
             val baseline = delivered(a, b)
             a.db.dayTaskDao().updateNotesIfLive("t0", "first", 2000L)
             a.db.dayTaskDao().updateNotesIfLive("t1", "second", 2000L)
+            b.db.dayTaskDao().updateNotesIfLive("t1", "local edit", 2500L)
             b.db.dayTaskDao().updateNotesIfLive("t1", "independent", 3000L)
             val direction = baseline.direction
             val next = a.store.prepareRecoverable(direction, tmp.root, b.store.receiver(direction), a.full())
@@ -203,6 +204,37 @@ class WifiDayCheckpointRoomTest {
             assertEquals(history, WorkspaceOwnerJournal(a.sql).window())
             a.sql.execSQL("DELETE FROM day_tasks WHERE id='t0'")
             assertEquals(WifiPreferenceRound.DeletionEvidenceRequired, round(a, b))
+        }
+    }
+
+    @Test fun bidirectionalBaselinesAndEchoOfAnAppliedDeltaReachIdle() = runBlocking {
+        peers { a, b ->
+            a.seed(1)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertTrue((round(b, a, reverse = true) as WifiPreferenceRound.Delivered).receipt.manifest.isFullRoomImage)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+            b.db.dayTaskDao().updateNotesIfLive("t0", "reverse", 2000L)
+            val reverse = round(b, a, reverse = true) as WifiPreferenceRound.Delivered
+            assertFalse(reverse.receipt.manifest.isFullRoomImage)
+            assertEquals("reverse", a.db.dayTaskDao().getTaskById("t0")?.notes)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(WifiPreferenceRound.Idle, round(b, a, reverse = true))
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun equalVersionTextConflictCannotBeOverwrittenByFullRecovery() = runBlocking {
+        peers { a, b ->
+            a.seed(1)
+            val baseline = delivered(a, b)
+            a.db.dayTaskDao().updateNotesIfLive("t0", "left", 2000L)
+            b.db.dayTaskDao().updateNotesIfLive("t0", "right", 3000L)
+            val failure = runCatching { round(a, b) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertTrue((listOfNotNull(failure) + failure!!.suppressed).any { it.message == "Conflicting Day text revision" })
+            assertEquals("right", b.db.dayTaskDao().getTaskById("t0")?.notes)
+            assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
+            assertTrue(requireNotNull(a.store.sender(baseline.direction).pending).isFullRoomImage)
         }
     }
 }

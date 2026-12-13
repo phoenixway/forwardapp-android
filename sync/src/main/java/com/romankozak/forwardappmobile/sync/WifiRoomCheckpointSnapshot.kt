@@ -34,14 +34,21 @@ class WifiRoomCheckpointSnapshot(
     }
 
     /** Keep the index alive through promotion, but open the Room writer only after decoding. */
-    suspend fun <T> withPreparedMerge(file: File, commit: suspend (suspend () -> Unit) -> T): T {
+    suspend fun <T> withPreparedMerge(
+        file: File,
+        validate: suspend (SnapshotBundle) -> Unit,
+        commit: suspend (suspend () -> Unit) -> T,
+    ): T {
         requireWifiSnapshotSize(file.length())
         return RandomAccessFile(file, "r").use { input ->
             withPreparedWifiIndex(file, requireNotNull(file.parentFile), onMeasurement = null, prepare = { index ->
                 decodeIndexedAssessmentEnvelope(file, input, index, reader)
             }) { snapshot ->
                 requireOwnerCoverage(snapshot)
-                commit { target.applyIndexedSnapshot(snapshot, source::prepareCanonicalSnapshotState) }
+                commit {
+                    validate(snapshot)
+                    target.applyIndexedSnapshot(snapshot, source::prepareCanonicalSnapshotState)
+                }
             }
         }
     }

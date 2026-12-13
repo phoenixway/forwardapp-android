@@ -1,0 +1,34 @@
+package com.romankozak.forwardappmobile.core.sync
+
+import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
+import com.romankozak.forwardappmobile.database.AppDatabase
+
+private data class DayTextCandidate(val id: String, val version: Long, val title: String, val notes: String?)
+
+/** Full recovery must never turn an ambiguous text delta into an unconditional overwrite. */
+internal fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBundle) {
+    val sql = openHelper.writableDatabase
+    check(sql.inTransaction())
+    fun validate(table: String, candidates: Sequence<DayTextCandidate>) {
+        for (batch in candidates.chunked(100)) {
+            val rows = batch.associateBy { it.id }
+            val placeholders = rows.keys.joinToString { "?" }
+            sql.query("""SELECT id,version,title,notes FROM $table
+                WHERE id IN ($placeholders) AND isDeleted=0 AND recurrenceSeriesId IS NULL""",
+                rows.keys.toTypedArray()).use { local ->
+                while (local.moveToNext()) {
+                    val incoming = rows.getValue(local.getString(0))
+                    if (local.getLong(1) == incoming.version) {
+                        require(local.getString(2) == incoming.title && local.getString(3) == incoming.notes) {
+                            "Conflicting Day text revision"
+                        }
+                    }
+                }
+            }
+        }
+    }
+    validate("day_tasks", snapshot.dayTasks.asSequence().filter { !it.isDeleted && it.recurrence == null }
+        .map { DayTextCandidate(it.id, it.version, it.title, it.notes) })
+    validate("day_focus_items", snapshot.dayFocusItems.asSequence().filter { !it.isDeleted && it.recurrence == null }
+        .map { DayTextCandidate(it.id, it.version, it.title, it.notes) })
+}
