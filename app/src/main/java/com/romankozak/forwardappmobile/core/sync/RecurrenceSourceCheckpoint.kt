@@ -58,10 +58,12 @@ internal suspend fun AppDatabase.requireDaySource(
     owner: DaySourceOwner, incoming: PlanningReferenceEntity? = null,
 ): String? {
     val (kind, id) = owner
-    val task = if (kind == "DAY_TASK") dayTaskDao().getTaskById(id)
-        ?: throw WorkspaceFullRequired("Missing task owner") else null
-    val priority = if (task == null) dayFocusItemDao().getByIdForCanonicalRecurrenceSync(id)
-        ?: throw WorkspaceFullRequired("Missing priority owner") else null
+    val task = if (kind == "DAY_TASK") {
+        dayTaskDao().getTaskById(id) ?: throw WorkspaceFullRequired("Missing task owner")
+    } else null
+    val priority = if (task == null) {
+        dayFocusItemDao().getByIdForCanonicalRecurrenceSync(id) ?: throw WorkspaceFullRequired("Missing priority owner")
+    } else null
     val deleted = task?.isDeleted ?: requireNotNull(priority).isDeleted
     val series = (task?.recurrenceSeriesId ?: priority?.recurrenceSeriesId)?.let {
         canonicalRecurringSeriesDao().getById(it)?.copy(syncedAt = null)?.toSnapshot()
@@ -78,6 +80,7 @@ internal suspend fun AppDatabase.requireDaySource(
     }
     if (incoming != null) {
         incoming.requireSourceIdentity()
+        if (task != null) taskProof(task.toCanonicalDaySnapshot())
         requireWorkspaceCoverage((incoming.matches(expected) || (master == null && deleted)) &&
             (incoming.isDeleted || !deleted)) { "Reference outside series" }
     } else {
@@ -92,6 +95,9 @@ internal suspend fun AppDatabase.requireDaySource(
             sources.single().copy(syncedAt = null).requireSourceIdentity()
         }
         if (task != null) {
+            requireWorkspaceCoverage(master != null || (deleted && sources.isNotEmpty())) {
+                "Unrelated one-off task change"
+            }
             requireTaskParticipation(task, expected, sources.any { !it.isDeleted })
         }
     }

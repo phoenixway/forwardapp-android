@@ -4,6 +4,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.TaskExecutionStrictness
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.*
+import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
 import com.romankozak.forwardappmobile.data.planning.day.dayTaskParticipationId
 import com.romankozak.forwardappmobile.data.recurrence.*
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.*
@@ -66,6 +67,23 @@ class WifiTaskParticipationRoomTest : WifiDayCheckpointFixture() {
             assertNull(recurrencePlanningSources(b.db).source(future.id))
             compareFullMerge(a, b)
             assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun explicitSourceRemovalDoesNotDeleteParticipationOrRepairItself() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            a.orientation()
+            val task = a.create(orientation)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val initial = b.member(task)
+            val source = a.db.planningReferenceDao().getAll().single()
+            CanonicalPlanningReferenceRepository(a.db).remove(source.id, source.version)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            b.materializer().materializeForPlan(day.scopeId, System.currentTimeMillis())
+            assertNull(recurrencePlanningSources(b.db).source(task.id))
+            assertEquals(initial, b.member(task))
+            compareFullMerge(a, b)
         }
     }
 
@@ -161,20 +179,26 @@ class WifiTaskParticipationRoomTest : WifiDayCheckpointFixture() {
         }
     }
 
-    @Test fun divergentParticipationCannotOverwriteReceiverOrAcknowledgeRetirement() = runBlocking {
+    @Test fun equalRevisionParticipationConflictBlocksRetirement() = retirementConflict(1,
+        "Equal-version Planning commitment divergence")
+
+    @Test fun newerParticipationCannotBeStrandedByFullRecovery() = retirementConflict(2,
+        "Retired task still has live planning metadata")
+
+    private fun retirementConflict(advance: Long, message: String) = runBlocking {
         peers { a, b ->
             a.seed(0)
             a.orientation()
             val task = a.create(orientation)
             val initial = delivered(a, b)
             val original = b.member(task)
-            val local = original.copy(status = "ACTIVE", updatedAt = 5000, version = original.version + 1)
+            val local = original.copy(status = "ACTIVE", updatedAt = 5000, version = original.version + advance)
             b.db.planningDao().upsertCommitment(local)
             a.author().stopSeriesFromOccurrence(task)
             val failure = runCatching { round(a, b) }.exceptionOrNull()
             assertNotNull(failure)
             assertTrue((listOfNotNull(failure) + failure!!.suppressed).any {
-                it.message.orEmpty().contains("Equal-version Planning commitment divergence")
+                it.message.orEmpty().contains(message)
             })
             assertEquals(local, b.member(task))
             assertEquals(orientation, recurrencePlanningSources(b.db).source(task.id))

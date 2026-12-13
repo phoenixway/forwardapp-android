@@ -35,7 +35,7 @@ internal data class DayTaskLinks(val ids: List<String>, val overrides: TaskReali
     }
 }
 
-/** The series itself is transported only by full merge. Bind occurrence edits to its actual revision. */
+/** Bind compact occurrence edits to the exact series revision. */
 internal suspend fun AppDatabase.seriesProof(task: DayTask): String? {
     val seriesId = task.recurrenceSeriesId
     if (seriesId == null) {

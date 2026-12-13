@@ -77,9 +77,9 @@ internal suspend fun AppDatabase.requireTaskParticipation(
     val id = dayTaskParticipationId(task.id).value
     val role = PlanningRoleCode.DAY_TASK.value
     val orientation = target?.takeIf { it.kind == PlanningReferenceTargetKind.ORIENTATION }?.id
-    val alias = sql.query("""SELECT 1 FROM planning_commitments WHERE provenanceSourceType='DAY_TASK'
-        AND provenanceSourceId=? AND role=? AND isDeleted=0 AND id<>? LIMIT 1""",
-        arrayOf(task.id, role, id)).use { it.moveToFirst() }
+    val alias = sql.query("""SELECT 1 FROM planning_commitments WHERE scopeId=? AND role=? AND isDeleted=0
+        AND provenanceSourceType='DAY_TASK' AND provenanceSourceId=? AND id<>? LIMIT 1""",
+        arrayOf(task.dayPlanId, role, task.id, id)).use { it.moveToFirst() }
     requireWorkspaceCoverage(!alias) { "Ambiguous task participation" }
     val record = dao.getCommitment(id)
     if (record == null) {
@@ -99,7 +99,12 @@ internal suspend fun AppDatabase.requireTaskParticipation(
         requireWorkspaceCoverage(!linked) { "Retired task participation still has composition links" }
         return
     }
-    sql.requireBoundedRealization(task.dayPlanId)
+    val bytes = sql.dayTextByteExpression(TASK_PARTICIPATION)
+    sql.query("""SELECT count(*),coalesce(sum($bytes),0) FROM planning_commitments
+        WHERE scopeId=? AND orientationId=? AND role=?""", arrayOf(task.dayPlanId, record.orientationId, role)).use {
+        it.moveToFirst()
+        requireWorkspaceCoverage(it.getInt(0) <= 512 && it.getLong(1) <= 1048576) { "Large participation history" }
+    }
     val scope = dao.getScope(task.dayPlanId)?.toPlanningScopeStrict()
     val peers = dao.getParticipationRecords(task.dayPlanId, record.orientationId, role)
         .map { it.toPlanningCommitmentStrict(roles) }
@@ -108,4 +113,18 @@ internal suspend fun AppDatabase.requireTaskParticipation(
         validateProspectivePlanningState(listOfNotNull(scope), peers, { live }, roles).isEmpty()) {
         "Invalid Day participation"
     }
+}
+
+// A higher receiver-side participation revision can outlive an incoming task
+// tombstone in full merge. Do not acknowledge that partial retirement.
+internal fun AppDatabase.requireRetiredTaskMetadata() {
+    val sql = openHelper.writableDatabase
+    check(sql.inTransaction())
+    val live = sql.query("""SELECT 1 FROM planning_commitments c JOIN day_tasks t ON t.id=c.provenanceSourceId
+        WHERE c.provenanceSourceType='DAY_TASK' AND c.role='DAY.TASK' AND c.isDeleted=0 AND t.isDeleted=1
+        UNION ALL
+        SELECT 1 FROM planning_references r JOIN day_tasks t ON t.id=r.ownerId
+        WHERE r.ownerKind='DAY_TASK' AND r.role='SOURCE' AND r.isDeleted=0 AND t.isDeleted=1
+        LIMIT 1""").use { it.moveToFirst() }
+    require(!live) { "Retired task still has live planning metadata" }
 }

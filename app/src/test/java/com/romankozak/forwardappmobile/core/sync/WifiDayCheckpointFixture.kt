@@ -2,17 +2,17 @@ package com.romankozak.forwardappmobile.core.sync
 
 import android.content.Context
 import androidx.room.withTransaction
-import com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectEntity
-import com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationEntity
-import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceMaterializationAdapter
-import com.romankozak.forwardappmobile.data.recurrence.toCanonicalSeries
 import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.ThemeDefinitionEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationEntity
 import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayPlanningAdapter
 import com.romankozak.forwardappmobile.data.planning.day.PersonalPlanningDay
+import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceMaterializationAdapter
+import com.romankozak.forwardappmobile.data.recurrence.toCanonicalSeries
 import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceProblemSyncStore
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.sync.*
