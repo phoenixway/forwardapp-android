@@ -211,6 +211,40 @@ class WifiStandaloneTaskRoomTest : WifiRecurringTaskFixture() {
         }
     }
 
+    @Test fun attachingSourceToEarlierRawInsertCannotClaimCommandCreation() = runBlocking {
+        peers { a, b ->
+            a.seed(1)
+            a.orientation()
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val raw = requireNotNull(a.db.dayTaskDao().getTaskById("t0")).copy(
+                id = "imported", order = 1, version = 1, realizedDayFocusItemIds = emptyList())
+            a.db.dayTaskDao().insert(raw)
+            a.writer.persist(source) { raw }
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertEquals(a.member(raw), b.member(raw))
+            compareFullMerge(a, b)
+        }
+    }
+
+    @Test fun concurrentEditOfDisplacedTaskBlocksWholeInsertion() = runBlocking {
+        peers { a, b ->
+            a.seed(1)
+            val baseline = delivered(a, b)
+            val task = a.repository().addTaskToDayPlan(params("top").copy(priority = TaskPriority.CRITICAL))
+            b.db.dayTaskDao().updateNotesIfLive("t0", "local", 8000L)
+            val failure = runCatching { round(a, b) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertTrue((listOfNotNull(failure) + failure!!.suppressed).any {
+                it.message.orEmpty().contains("Conflicting task order revision")
+            })
+            assertNull(b.db.dayTaskDao().getTaskById(task.id))
+            val kept = requireNotNull(b.db.dayTaskDao().getTaskById("t0"))
+            assertEquals("local", kept.notes)
+            assertEquals(0L, kept.order)
+            assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
+        }
+    }
+
     @Test fun linkedAttachmentStillRequiresFullRecovery() = runBlocking {
         peers { a, b ->
             a.seed(0)
