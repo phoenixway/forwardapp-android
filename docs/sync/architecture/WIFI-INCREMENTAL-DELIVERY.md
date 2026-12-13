@@ -986,7 +986,7 @@ loopback connections. Physical phone acceptance remains deferred.
 
 ### Planning composition (coverage 15)
 
-The opt-in Room path uses mode 4 and capability 65536. Drain older
+The coverage 15 prototype used mode 4 and capability 65536. Drain older
 transfers before upgrading and start a new baseline per direction.
 The new local journal captures the previous relation order alongside
 version, update time and deletion state. The Room domain schema and
@@ -1017,8 +1017,7 @@ Planning v5 export remain unchanged.
   endpoint checks use batches of at most 400 IDs and verify scope and
   Orientation availability in SQL.
 
-The production phone listener still uses full snapshots. Carried
-participations and other unsupported writes remain full-image barriers.
+At coverage 15, carried participations still required full recovery.
 
 [Filtered app-prod run 49111899475](https://github.com/phoenixway/forwardapp-android/actions/runs/49111899475)
 passed all 191 tests on `4b7dbcfa0` without skips. Room loopback cases
@@ -1028,3 +1027,48 @@ revisions. A receiver-only cycle, conflicting reorder and removal, omitted
 retirement and altered endpoint proof preserve the previous receipt.
 Over 2,000 retired rows did not force full recovery for an independent
 live edge. Physical phone acceptance remains deferred.
+
+### Day task carry-forward (coverage 16)
+
+Room mode 4 now requires capability 131072. Finish pending transfers
+before upgrading. The new local capture layout preserves the shared
+sequence and starts each direction from a fresh full baseline. Production
+phone routing, Planning v5, the domain schema and existing backup formats
+are unchanged.
+
+* The command and an admitted relay annotate the standalone insert with
+  `carrySource` in the same transaction. This marker lives only in the
+  bounded transport journal. It identifies the source task in another
+  Day. The receiver verifies the deterministic destination ID and the
+  same copy and reset rules used by the command. Text and explicit
+  priority changes may follow creation in the same suffix. An unmarked
+  standalone creation still requires a full image.
+* Planning V3 owns the new participation. Its existing provenance is
+  `CARRIED_FORWARD / PLANNING_COMMITMENT / priorCommitmentId`. Resolve
+  the prior task by deterministic participation ID within the prior
+  scope, then verify the new task, participation, role and Orientation.
+  This also permits later status edits and chains of carries. Neither
+  recurrence identity nor yesterday's priority choices move with a task.
+* Typed references, participation and outgoing composition travel as
+  ordinary revisions. A result digest binds all three to the new task,
+  including subsequent tombstones. Validation runs after graph admission
+  and before publishing the receipt. The receiver never recreates edges
+  from its own source graph. Only the author decides which links to copy.
+  Existing participation and incoming edges stay with the original.
+* The prior Day lookup reads at most 513 IDs and requests full recovery
+  above 512. The outgoing history check allows up to 256 edges and 1 MiB
+  of text per carried participation. The existing reference, image and
+  journal bounds still apply. An expired marker or a source that can no
+  longer explain the copy requires full recovery. Conflicting copies
+  with the same ID and no shared predecessor block the delta. The full
+  format has no task carry marker. There is no new conflict chooser.
+
+[Filtered app-prod run 49114908432](https://github.com/phoenixway/forwardapp-android/actions/runs/49114908432)
+passed 199 tests on `f80021911` with no skips. Three Room peers relayed
+two successive carries and a later status change. Tests compare against
+indexed full merge and cover a recurring source, coalesced notes, an
+unlinked task after journal upgrade, competing copies, omitted metadata,
+wrong origin and valid retry. After 257 additional edits displaced the
+carry evidence, a full image restored the baseline and a subsequent delta
+retired only the copy and its dependent links. This was loopback testing.
+Physical phone acceptance remains deferred.

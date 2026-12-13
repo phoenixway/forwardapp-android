@@ -1,5 +1,15 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Day task carry-forward deltas
+
+Coverage 16 delivers a carried task, typed references, new participation
+and outgoing composition in one authenticated Room checkpoint. The
+original task and its graph retain their identities. Independent copies
+with conflicting creation evidence block incremental delivery. Ordinary
+standalone inserts still require full recovery. Production phone sync
+continues to exchange full snapshots.
+[Contract and limits](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#day-task-carry-forward-coverage-16)
+
 ## 2026-12-13 - Planning composition deltas
 
 Coverage 15 adds COMPONENT_OF creation, ordering, removal, re-add and

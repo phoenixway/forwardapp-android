@@ -52,9 +52,12 @@ Checkpoints can detect independent replacements within the retained suffix.
 Full images lack the pair evidence needed to detect competing detachments
 after history expiry. Coverage 15 includes Planning composition changes
 and incident link retirement with task participation.
-Next, exercise Day task carry-forward with its new participation, typed
-references and remapped outgoing composition edges. Preserve the original
-participation and links. Large mixed imports still need wider coverage.
+Coverage 16 delivers chained Day task carries with typed references,
+participation and outgoing composition. A mixed batch exceeding the
+retained history requires a fresh full image before resuming deltas.
+Next, cover ordinary one-off Day task creation, including unlinked tasks
+and typed sources. Verify independent edits, retirement and relay against
+indexed full merge. Keep external dependencies behind full recovery.
 Day text, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining

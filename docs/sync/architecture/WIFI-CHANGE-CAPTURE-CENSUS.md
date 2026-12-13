@@ -269,3 +269,13 @@ Changing the durable tuple or creation time requires full recovery.
 Physical removal remains fenced. Planning V3 owns the graph and its
 lifecycle. This is SEMANTIC_NOT_HIERARCHY transport evidence.
 [Admission and bounds](WIFI-INCREMENTAL-DELIVERY.md#planning-composition-coverage-15)
+
+### Day task carry capture
+
+Coverage 16 records the source task ID on a retained standalone insertion
+when the Day carry command or an admitted relay creates it. Capture also
+recognizes DAY.TASK participation with CARRIED_FORWARD provenance. The
+marker expires with the journal. It adds no field to the task, commitment
+or backup. Planning V3 owns participation, typed references and composition.
+This is SEMANTIC_NOT_HIERARCHY transport evidence.
+[Carry checks and limits](WIFI-INCREMENTAL-DELIVERY.md#day-task-carry-forward-coverage-16)
