@@ -2,11 +2,12 @@ package com.romankozak.forwardappmobile.core.sync
 
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import com.romankozak.forwardappmobile.database.AppDatabase
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 
 private data class DayTextCandidate(val id: String, val version: Long, val title: String, val notes: String?)
 
 /** Full recovery must never turn an ambiguous text delta into an unconditional overwrite. */
-internal fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBundle) {
+internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBundle) {
     val sql = openHelper.writableDatabase
     check(sql.inTransaction())
     fun validate(table: String, candidates: Sequence<DayTextCandidate>) {
@@ -14,7 +15,7 @@ internal fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBundle) {
             val rows = batch.associateBy { it.id }
             val placeholders = rows.keys.joinToString { "?" }
             sql.query("""SELECT id,version,title,notes FROM $table
-                WHERE id IN ($placeholders) AND isDeleted=0 AND recurrenceSeriesId IS NULL""",
+                WHERE id IN ($placeholders) AND isDeleted=0""",
                 rows.keys.toTypedArray()).use { local ->
                 while (local.moveToNext()) {
                     val incoming = rows.getValue(local.getString(0))
@@ -27,8 +28,17 @@ internal fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBundle) {
             }
         }
     }
-    validate("day_tasks", snapshot.dayTasks.asSequence().filter { !it.isDeleted && it.recurrence == null }
+    validate("day_tasks", snapshot.dayTasks.asSequence().filter { !it.isDeleted }
         .map { DayTextCandidate(it.id, it.version, it.title, it.notes) })
     validate("day_focus_items", snapshot.dayFocusItems.asSequence().filter { !it.isDeleted && it.recurrence == null }
         .map { DayTextCandidate(it.id, it.version, it.title, it.notes) })
+    for (incoming in snapshot.dayThemeAssignmentDocuments.orEmpty()) {
+        val local = canonicalDayThemeDao().getAssignmentDocumentByDayPlanId(incoming.dayPlanId) ?: continue
+        if (local.version == incoming.version) {
+            require(local.isDeleted == incoming.isDeleted && (local.isDeleted ||
+                local.toCanonicalSnapshot().memberships() == incoming.memberships())) {
+                "Conflicting Day theme assignments"
+            }
+        }
+    }
 }

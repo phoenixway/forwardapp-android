@@ -14,6 +14,18 @@ import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceProblemS
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.sync.*
 import com.romankozak.forwardappmobile.sync.datasource.CanonicalWorkspaceProblemSyncPayload
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalEntity
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentDocumentSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentSnapshot
+import com.romankozak.forwardappmobile.data.daythemes.CanonicalDayThemeBootstrapper
+import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationBootstrapper
+import com.romankozak.forwardappmobile.data.orientation.ThemeOrientationBridge
+import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayThemePlanningAdapter
+import com.romankozak.forwardappmobile.data.planning.day.DayTaskRealizationRepository
+import com.romankozak.forwardappmobile.data.recurrence.*
+import com.romankozak.forwardappmobile.shared.core.models.day.canonicalDayThemeId
+import com.romankozak.forwardappmobile.shared.core.models.recurrence.*
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkClass
@@ -282,6 +294,83 @@ class WifiDayCheckpointRoomTest {
             assertTrue(runCatching { dao.upsertDayThemes(listOf(row, row.copy(id = "duplicate"))) }.isFailure)
             assertEquals(updated, dao.getDayThemeById(row.id))
             assertEquals(history, WorkspaceOwnerJournal(a.sql).window())
+        }
+    }
+
+    private val themeId get() = canonicalDayThemeId(day.scopeId, "theme")
+
+    private suspend fun WifiTestNode.addTheme() {
+        val dao = db.canonicalDayThemeDao()
+        val row = CanonicalDayThemeEntity(themeId, "theme", day.scopeId, 25, 0, true, 1000, 1000, null, 1, false)
+        dao.upsertDayThemes(listOf(row))
+        val bootstrap = CanonicalOrientationBootstrapper(db, db.orientationDao(), db.goalDao(), db.mainBeaconDao(),
+            db.arcQuestDao(), dao, CanonicalDayThemeBootstrapper(db, db.dayThemeDocumentDao(), dao))
+        val bridge = ThemeOrientationBridge(db.orientationDao(), dao, bootstrap)
+        bridge.ensureCutOver()
+        CanonicalDayThemePlanningAdapter(db.planningDao(), bridge, mockk(relaxed = true), db)
+            .applyProjectionChanges(listOf(row.toCanonicalSnapshot()))
+    }
+
+    private suspend fun WifiTestNode.assign(task: String?, version: Long) {
+        val links = if (task == null) emptyList() else listOf(DayThemeAssignmentSnapshot(task, listOf(themeId)))
+        val doc = DayThemeAssignmentDocumentSnapshot(day.scopeId, links, 2000, 2000 + version, null, version, false)
+        db.canonicalDayThemeDao().upsertAssignmentDocuments(listOf(doc.toCanonicalEntity()))
+    }
+
+    private suspend fun WifiTestNode.memberships() = db.canonicalDayThemeDao()
+        .getAssignmentDocumentByDayPlanId(day.scopeId)?.toCanonicalSnapshot()?.memberships()
+
+    @Test fun assignmentAndPriorityMembershipChangeTogetherInBothDirections() = runBlocking {
+        peers { a, b ->
+            a.seed(1)
+            a.addTheme()
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertTrue((round(b, a, reverse = true) as WifiPreferenceRound.Delivered).receipt.manifest.isFullRoomImage)
+            a.assign("t0", 1)
+            DayTaskRealizationRepository(a.db).toggle("t0", "p", 3000L)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(mapOf("t0" to setOf(themeId)), b.memberships())
+            assertEquals(emptyList<String>(), b.db.dayTaskDao().getTaskById("t0")?.realizedDayFocusItemIds)
+            b.assign(null, 2)
+            DayTaskRealizationRepository(b.db).toggle("t0", "p", 4000L)
+            val reply = round(b, a, reverse = true) as WifiPreferenceRound.Delivered
+            assertFalse(reply.receipt.manifest.isFullRoomImage)
+            assertTrue(requireNotNull(a.memberships()).isEmpty())
+            assertEquals(listOf("p"), a.db.dayTaskDao().getTaskById("t0")?.realizedDayFocusItemIds)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(WifiPreferenceRound.Idle, round(b, a, reverse = true))
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun recurringTaskNotesAndOneDayThemeExceptionTravelWithoutChangingTheSeries() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            a.addTheme()
+            val date = day.date.toString()
+            val series = RecurringTaskSeries("series", 1000, 1000, null, false, 1,
+                RecurrenceRule(RecurrenceFrequency.DAILY, 1, null), date, null,
+                RecurringTaskTemplate("Task", null, null, emptyList(), emptyList(),
+                    com.romankozak.forwardappmobile.shared.core.models.day.TaskPriority.NONE, null, 0,
+                    realizesDefaults = RecurringTaskRealizesDefaults(themeDefinitionIds = setOf("theme"))))
+            a.db.canonicalRecurringSeriesDao().insert(series.toAndroidEntity())
+            val id = "recurrence:TASK:series:$date"
+            a.db.dayTaskDao().insert(DayTask(id = id, dayPlanId = day.scopeId, title = "Task",
+                createdAt = 1000, updatedAt = 1000, recurrenceSeriesId = series.id,
+                recurrenceOccurrenceDayKey = date, recurrenceSourceSeriesVersion = 1))
+            a.db.withTransaction { a.db.reconcileRecurringTaskLinks(day.scopeId, 2000) }
+            assertEquals(mapOf(id to setOf(themeId)), a.memberships())
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val editor = RecurringTaskRealizesEditor(a.db)
+            editor.set(id, TaskRealizesKind.THEMES, setOf(themeId), selected = false, forward = false)
+            a.db.dayTaskDao().updateNotesIfLive(id, "today only", 4000)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            val local = requireNotNull(b.db.dayTaskDao().getTaskById(id))
+            assertEquals("today only", local.notes)
+            assertEquals(setOf("theme"), local.realizesOverride?.themes?.excluded)
+            assertTrue(requireNotNull(b.memberships()).isEmpty())
+            assertEquals(1L, b.db.canonicalRecurringSeriesDao().getById(series.id)?.version)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
         }
     }
 }

@@ -24,9 +24,7 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File, includeDay:
     val links = WorkspaceLinkCheckpoint(this)
     try {
         links.begin()
-        val seen = mutableSetOf<Pair<String, String>>()
-        val day: (suspend (Map<String, Any?>) -> Unit)? =
-            if (includeDay) { row -> applyDayTextChange(row, seen) } else null
+        val day = if (includeDay) DayEditAdmission(this) else null
         readWorkspaceOwnerBody(file, hierarchy::container, day, acceptOwner = { candidate, complete, blocked, proof, rows ->
             rows.validateWorkspaceDependencies(candidate)
             require(complete || proof == null)
@@ -65,6 +63,7 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File, includeDay:
         })
         links.finish()
         hierarchy.finish()
+        day?.finish()
     } finally {
         hierarchy.close()
         links.close()
