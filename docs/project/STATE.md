@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Day progress and task completion
+
+Android recalculates one current DailyMetric per Day plan. Analytics
+selects one record per plan and backup retains legacy observations.
+Coverage 18 delivers completion, undo and paired metric and Day progress
+updates through the authenticated Room prototype. Production phone
+routing is unchanged.
+[Identity and admission](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#day-progress-and-task-completion-coverage-18)
+
 ## 2026-12-13 - Standalone Day task deltas
 
 Coverage 17 transports ordinary task creation, typed Planning sources,

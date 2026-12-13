@@ -55,12 +55,12 @@ and incident link retirement with task participation.
 Coverage 16 delivers chained Day task carries with typed references,
 participation and outgoing composition. A mixed batch exceeding the
 retained history requires a fresh full image before resuming deltas.
-Coverage 17 adds one-off task creation and priority sorting. Repository
-deletion also updates Day progress and writes DailyMetric, so that batch
-still needs full recovery. Next, establish the identity and merge rules
-for repeated daily metric recalculations before enabling progress deltas.
-Check repeated deletion and completion on both peers against indexed
-full merge. Keep external dependencies behind full recovery.
+Coverage 17 adds one-off task creation and priority sorting. Coverage 18
+adds one current metric per plan and paired progress delivery with
+task completion, undo and repository deletion.
+Next, cover ordinary one-off task property edits including scheduling,
+duration, priority and points. Check the interactions with sorting and
+stored progress after edits. Keep external dependencies behind full recovery.
 Day text, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining

@@ -289,3 +289,11 @@ Day tasks own explicit priority membership. Day theme assignment
 documents own theme membership. No new domain column or backup field
 is introduced. This is SEMANTIC_NOT_HIERARCHY transport evidence.
 [Creation and revision checks](WIFI-INCREMENTAL-DELIVERY.md#standalone-day-task-creation-coverage-17)
+
+### Day progress capture
+
+Coverage 18 captures task completion, undo and the paired writes of
+the plan and its current metric. Plan and metric updates without the
+command's paired evidence remain full recovery barriers. Execution
+and evidence own these values. The journal is SEMANTIC_NOT_HIERARCHY.
+[Identity, recovery and bounds](WIFI-INCREMENTAL-DELIVERY.md#day-progress-and-task-completion-coverage-18)

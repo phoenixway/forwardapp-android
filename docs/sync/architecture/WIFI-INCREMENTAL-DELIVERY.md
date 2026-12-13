@@ -1075,7 +1075,7 @@ Physical phone acceptance remains deferred.
 
 ### Standalone Day task creation (coverage 17)
 
-The opt-in Room protocol uses mode 4 with capability 262144. Drain
+Coverage 17 used mode 4 with capability 262144. Drain
 pending transfers before upgrading and start from a new full baseline
 per direction. Reinstalling capture preserves the shared sequence.
 The production phone listener continues to exchange full snapshots.
@@ -1103,8 +1103,8 @@ The production phone listener continues to exchange full snapshots.
   assignment document limit. External task dependencies, unsupported
   execution changes and mixed writes outside coverage require full
   recovery. A task retirement alone can travel incrementally. Repository
-  deletion also refreshes DailyMetric and Day progress, which currently
-  require a full image. AI event delivery is outside this prototype.
+  deletion also refreshed DailyMetric and Day progress, which at this
+  stage required a full image. AI event delivery is outside this prototype.
 
 [Filtered app-prod run 49127969498](https://github.com/phoenixway/forwardapp-android/actions/runs/49127969498)
 passed 208 tests on `fb861f48e` with no skips. Nine standalone cases
@@ -1116,10 +1116,68 @@ recalculation used full recovery and the next insert resumed incremental
 delivery. The full merge fixture now uses the real DailyMetric DAO.
 These were loopback tests. Physical acceptance remains deferred.
 
-**Open issue for progress delivery.** Each call to
-`calculateAndSaveDailyMetrics` creates a new UUID at version 1.
-`getWeeklyInsights` counts rows as days and sums every row, while
-single-day reads can select one of several records. Repeated calculations
-can therefore distort analytics even on one device. Before admitting
-metric changes, resolve how to distinguish the current Day aggregate
-from historical observations and preserve existing user-entered fields.
+**Issue identified in coverage 17, addressed in coverage 18.** Each call to
+`calculateAndSaveDailyMetrics` created a new UUID at version 1.
+`getWeeklyInsights` counted rows as days. Repeated calculations
+could therefore distort analytics even on one device.
+
+
+### Day progress and task completion (coverage 18)
+
+The opt-in Room protocol uses mode 4 with capability 524288. Finish
+pending transfers before upgrading and start each direction from a fresh
+baseline. The domain schema and the backup format do not change.
+The production listener continues to use full snapshots.
+
+#### Current record and history
+
+Android uses `day-progress:v1:<dayPlanId>` for the current DailyMetric.
+The whole plan ID is significant, including the calendar identity of a
+keyed Day. Reads select one live record per plan. Before the first
+refresh they prefer the latest live legacy row by effective edit time,
+version and ID. A tombstone at the current ID suppresses older rows.
+Backups and exact Restore keep all rows, including legacy observations.
+
+The existing refresh commands aggregate live tasks in SQLite. The first
+refresh seeds personal fields from the latest live observation with
+personal data. Later refreshes retain the current record's observations
+and creation time. An unchanged aggregate and matching plan progress
+produce no write. Otherwise a Room transaction updates both the current
+metric and the plan's completed minutes and percentage. The existing
+task deletion remains visible before refresh. This is a stored summary
+at the last refresh, not a live recomputation on every task insertion.
+
+Normal metric merge remaps legacy plan IDs, preserves newer current
+revisions and rejects divergent ties or incompatible personal fields.
+Equivalent ties reconcile creation and edit clocks. Full Room checkpoint
+validation compares the completed task identities at tied metric
+revisions, using the existing task batches. Equal numbers alone would
+miss two devices completing different tasks.
+
+#### Incremental receipt
+
+* Only the paired writer and admitted relay can annotate the two
+  consecutive capture entries for the plan and metric. Other metric or
+  progress writes still require full recovery. The shared suffix retains
+  the digest of each previous pair, including intermediate revisions.
+* A `day_progress` row carries the keyed plan ID, plan version, metric
+  snapshot, predecessors and result digest. Plan progress and edit time
+  are reconstructed from the metric. Task revisions include their
+  previous completion flag, status and completion time. Task completion
+  and undo require accompanying progress evidence.
+* The receiver stages progress until task, reference and composition
+  winners are known. It checks the calendar, revisions, personal fields,
+  reconstructed digest and SQL totals, then saves the pair inside the
+  receipt transaction. Missing completion evidence, malformed results
+  and conflicting local totals roll back the packet. There is no new
+  conflict UI. Unsupported changes and stale sender summaries use the
+  existing full recovery path.
+
+[Filtered app-prod run 49132536345](https://github.com/phoenixway/forwardapp-android/actions/runs/49132536345)
+passed 195 tests on `230cc3a9f` without skips. Eight progress cases
+cover legacy history and personal data, unchanged refresh, A→B→C relay,
+coalesced deletion and undo, reverse delivery, creation and recurring
+completion, metric arbitration and exact Restore. Corrupt or omitted
+progress and conflicting completions block a receipt. The repository
+deletion test now requires a delta. Validation used file-backed Room
+and loopback connections. Physical phone acceptance remains deferred.
