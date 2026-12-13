@@ -95,10 +95,11 @@ internal suspend fun AppDatabase.writeThemeCarry(id: String, after: Long, json: 
     json.writeCheckpointImage(CarryChanges(edits.asReversed()), themeEndpoint(id), "endpoints")
 }
 
-internal suspend fun AppDatabase.applyThemeCarry(row: Map<String, Any?>, id: String) {
+internal suspend fun AppDatabase.applyThemeCarry(row: Map<String, Any?>, id: String, limit: Int): Int {
     val edits = row.checkpointImage(CarryChanges::class.java, "endpoints").edits
-    require(edits.size in 1..MAX_SWITCH_EDITS && row.required<String>("endpoints") == themeEndpoint(id))
-    val first = row.required<Set<*>>("previous").single() as String
+    require(edits.size in 1..minOf(MAX_SWITCH_EDITS, limit)) { "Too many theme switch edits" }
+    require(row.required<String>("endpoints") == themeEndpoint(id)) { "Different carry Orientation" }
+    val first = requireNotNull(row.required<Set<*>>("previous").singleOrNull() as? String)
     var current = carryDefinition(id)
     val digest = current.carryDigest()
     val matched = edits.indexOfLast { it.digest == digest && it.version == current.version }
@@ -121,4 +122,5 @@ internal suspend fun AppDatabase.applyThemeCarry(row: Map<String, Any?>, id: Str
         current = next
     }
     check(carryDefinition(id) == current)
+    return edits.size
 }

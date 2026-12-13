@@ -171,6 +171,39 @@ class WifiThemeCarryRoomTest : WifiDayThemeFixture() {
         }
     }
 
+    @Test fun firstDatedSwitchKeepsLegacyPolicyForEarlierDays() = runBlocking {
+        peers { a, b ->
+            a.setup()
+            a.db.canonicalDayThemeDao().upsertThemeDefinitions(listOf(a.definition().copy(carryForward = true)))
+            val next = a.openDay(1)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            a.change(next) { it.copy(carryForward = false) }
+            assertFalse(delivered(a, b).isFullRoomImage)
+            val rule = requireNotNull(b.definition().toCanonicalSnapshot().carryRule)
+            assertTrue(rule.legacyEnabled)
+            assertTrue(rule.switchOn(day.start))
+            assertFalse(rule.switchOn(rule.decisions.single().afterDayStartMillis))
+            assertEquals(next, rule.decisions.single().sourceDayPlanId)
+            assertTrue(b.db.canonicalDayThemeDao().getDayThemesForDay(b.openDay(2)).isEmpty())
+        }
+    }
+
+    @Test fun boundedSwitchHistoryRecoversThenResumesDeltas() = runBlocking {
+        peers { a, b ->
+            a.setup()
+            assertTrue(delivered(a, b).isFullRoomImage)
+            repeat(65) { a.change { theme -> theme.copy(carryForward = !theme.carryForward) } }
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertEquals(a.definition(), b.definition())
+            assertTrue(b.definition().carryForward)
+            a.change { it.copy(carryForward = false) }
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(a.definition(), b.definition())
+            assertFalse(b.definition().carryForward)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
     @Test fun colorAndSwitchInSameSaveStillRequireFullRecovery() = runBlocking {
         peers { a, b ->
             a.setup()
