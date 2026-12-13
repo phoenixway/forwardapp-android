@@ -59,10 +59,11 @@ internal suspend fun AppDatabase.writeDatedTheme(id: String, after: Long, json: 
     // Recover the first pair even when a later user edit in this same
     // suffix has already advanced the local order or budget.
     val (item, source) = openHelper.writableDatabase.query("""SELECT carrySource,priorThemeBudget,priorOrder,
-        max(updatedAt),sum(themeCandidate='day_themes'),sum(themeCandidate='planning_commitments')
+        max(updatedAt),sum(themeCandidate='day_themes'),sum(themeCandidate='planning_commitments'),
+        sum(themeCandidate='member_clock')
         FROM day_checkpoint_changes WHERE sequence>? AND family=? AND rowId=?
         GROUP BY carrySource,priorThemeBudget,priorOrder""", arrayOf<Any?>(after, DATED_THEME, id)).use { rows ->
-        requireWorkspaceCoverage(rows.count == 1 && rows.moveToFirst() && rows.getInt(4) > 0 &&
+        requireWorkspaceCoverage(rows.count == 1 && rows.moveToFirst() && rows.getInt(4) + rows.getInt(6) > 0 &&
             rows.getInt(4) == rows.getInt(5)) { "Incomplete dated theme capture" }
         current.theme.copy(budgetPercent = rows.getInt(1), order = rows.getLong(2),
             updatedAt = rows.getLong(3), version = 1L) to rows.getString(0)
@@ -92,21 +93,28 @@ internal class DatedThemeAdmission(private val db: AppDatabase) {
         requireWorkspaceCoverage((local == null) == (member == null) &&
             local?.isDeleted != true && member?.isDeleted != true) { "Retired or incomplete local Day theme" }
         pending.add(initial)
+        val memberClockOnly = local != null && local.version > 1
         if (local != null) {
             val current = db.themeState(id)
             requireWorkspaceCoverage(current.member.provenance == initial.member.provenance &&
                 current.theme.createdAt == 0L && current.member.createdAt == 0L) { "Different local theme origin" }
             // Never overwrite a later local edit with initial defaults.
-            if (local.version > 1 || current.member.version > 1) return item.dayPlanId
-            require(current.result() == initial.result()) { "Conflicting initial Day theme" }
-            requireWorkspaceCoverage(current.member.updatedAt == local.updatedAt) { "Split theme carry clocks" }
-            if (local.updatedAt >= item.updatedAt) return item.dayPlanId
+            if (current.member.version > 1) return item.dayPlanId
+            require(current.memberDigest() == initial.memberDigest()) { "Conflicting initial theme participation" }
+            if (!memberClockOnly) {
+                require(current.themeDigest() == initial.themeDigest()) { "Conflicting initial Day theme" }
+                requireWorkspaceCoverage(current.member.updatedAt == local.updatedAt) { "Split theme carry clocks" }
+            }
+            val clock = current.member.updatedAt ?: throw WorkspaceFullRequired("Missing initial theme clock")
+            if (clock >= item.updatedAt) return item.dayPlanId
         }
-        db.captureDatedThemes(listOf(item), mapOf(id to PlanningCommitmentId(source))) {
+        db.captureDatedThemes(listOf(item), mapOf(id to PlanningCommitmentId(source)), memberClockOnly) {
             db.planningDao().upsertCommitment(initial.member.toPlanningCommitmentEntity())
-            dao.upsertDayThemes(listOf(item.toCanonicalEntity()))
+            if (!memberClockOnly) dao.upsertDayThemes(listOf(item.toCanonicalEntity()))
         }
-        check(db.themeState(id) == initial)
+        val saved = db.themeState(id)
+        check(saved.member == initial.member)
+        if (memberClockOnly) check(dao.getDayThemeById(id) == local) else check(saved.theme == item)
         return item.dayPlanId
     }
 

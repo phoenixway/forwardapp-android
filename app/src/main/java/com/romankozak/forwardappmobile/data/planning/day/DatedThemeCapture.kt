@@ -11,6 +11,7 @@ internal const val DATED_THEME = "dated_theme"
 internal suspend fun AppDatabase.captureDatedThemes(
     themes: List<DayThemeSnapshot>,
     origins: Map<String, PlanningCommitmentId>,
+    memberClockOnly: Boolean = false,
     write: suspend () -> Unit,
 ) {
     val sql = openHelper.writableDatabase
@@ -26,7 +27,10 @@ internal suspend fun AppDatabase.captureDatedThemes(
     for (item in themes) {
         val origin = origins[item.id] ?: continue
         if (item.createdAt != 0L || item.version != 1L || item.id.toByteArray().size > 4096) continue
-        sql.execSQL("""UPDATE day_checkpoint_changes SET family=?,rowId=?,carrySource=?,
+        // A budget edit advances the Day but not its member. The receiver
+        // can then advance just the initial member clock on a proven tie.
+        val kind = if (memberClockOnly) "'member_clock'" else "themeCandidate"
+        sql.execSQL("""UPDATE day_checkpoint_changes SET family=?,rowId=?,carrySource=?,themeCandidate=$kind,
             priorThemeBudget=?,priorOrder=?,updatedAt=?
             WHERE sequence>? AND family IS NULL AND
             ((themeCandidate='day_themes' AND rowId=?) OR

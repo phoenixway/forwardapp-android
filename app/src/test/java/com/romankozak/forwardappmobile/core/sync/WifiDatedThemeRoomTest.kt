@@ -1,7 +1,10 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import com.google.gson.JsonParser
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.data.planning.day.DATED_THEME
+import com.romankozak.forwardappmobile.data.planning.day.initialThemeCommitment
+import com.romankozak.forwardappmobile.data.planning.toPlanningCommitmentEntity
 import com.romankozak.forwardappmobile.data.planning.day.canonicalDayThemeCommitmentId
 import com.romankozak.forwardappmobile.shared.core.models.day.canonicalDayThemeId
 import com.romankozak.forwardappmobile.sync.*
@@ -88,6 +91,33 @@ class WifiDatedThemeRoomTest : WifiDayThemeFixture() {
         }
     }
 
+    @Test fun laterIndependentClockRelaysWithoutRevertingTheEditedBudget() = runBlocking {
+        peers { a, b ->
+            WifiTestNode.open(context, prefix + "C", true).use { c ->
+                val cId = wifiTestIdentity(tmp.root, "c")
+                val bc = bId.confirm(cId.certificate)
+                val cb = cId.confirm(bId.certificate)
+                suspend fun relay() = (exchange(b, c, bc, cb) as WifiPreferenceRound.Delivered).receipt.manifest
+                a.setup()
+                a.enable()
+                assertTrue(delivered(a, b).isFullRoomImage)
+                val next = b.openDay(1)
+                val id = canonicalDayThemeId(next, "theme")
+                b.change(next) { it.copy(budgetPercent = 90) }
+                val local = b.item(id)
+                assertTrue(relay().isFullRoomImage)
+                a.openDay(1, day.start + 200)
+                assertFalse(delivered(a, b).isFullRoomImage)
+                assertFalse(relay().isFullRoomImage)
+                assertEquals(local, b.item(id))
+                assertEquals(local, c.item(id))
+                assertEquals(a.member(id), b.member(id))
+                assertEquals(a.member(id), c.member(id))
+                compareFullMerge(b, c)
+            }
+        }
+    }
+
     @Test fun receivingInitialCarryNeverResurrectsATombstone() = runBlocking {
         peers { a, b ->
             a.setup()
@@ -137,6 +167,24 @@ class WifiDatedThemeRoomTest : WifiDayThemeFixture() {
             }
             assertFalse(delivered(a, b).isFullRoomImage)
             compareFullMerge(a, b)
+        }
+    }
+
+    @Test fun matchingRawInsertsCannotClaimPreparationEvidence() = runBlocking {
+        peers { a, b ->
+            a.setup()
+            a.enable()
+            val next = a.openDay(1, day.start + 4 * 86_400_000L)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val id = canonicalDayThemeId(next, "theme")
+            val row = a.item().copy(id = id, dayPlanId = next, createdAt = 0, updatedAt = day.start, version = 1)
+            val member = row.toCanonicalSnapshot().initialThemeCommitment(
+                a.member().orientationId, canonicalDayThemeCommitmentId(themeId))
+            a.db.planningDao().upsertCommitment(member.toPlanningCommitmentEntity())
+            a.db.canonicalDayThemeDao().insertDayTheme(row)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertEquals(row, b.item(id))
+            assertEquals(a.member(id), b.member(id))
         }
     }
 
