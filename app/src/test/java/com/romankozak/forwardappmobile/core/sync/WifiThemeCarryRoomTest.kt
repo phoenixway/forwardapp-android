@@ -2,11 +2,8 @@ package com.romankozak.forwardappmobile.core.sync
 
 import com.google.gson.JsonParser
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
-import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayPlanningAdapter
-import com.romankozak.forwardappmobile.data.planning.day.PersonalPlanningDay
 import com.romankozak.forwardappmobile.shared.core.models.day.canonicalDayThemeId
 import com.romankozak.forwardappmobile.sync.*
-import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -24,14 +21,6 @@ class WifiThemeCarryRoomTest : WifiDayThemeFixture() {
 
     private suspend fun WifiTestNode.decisions() =
         requireNotNull(definition().toCanonicalSnapshot().carryRule).decisions
-
-    private suspend fun WifiTestNode.openDay(offset: Long): String {
-        val key = PersonalPlanningDay(day.date.plusDays(offset), day.zone)
-        CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(),
-            mockk(relaxed = true)).createOrUpdate(key.start, null, day.start, key.zone)
-        themes().prepareDay(key.scopeId, day.start)
-        return key.scopeId
-    }
 
     @Test fun relayUsesSwitchTimeDefaultsAndKeepsAnAlreadyPreparedDay() = runBlocking {
         peers { a, b ->

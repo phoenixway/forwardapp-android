@@ -7,6 +7,8 @@ import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonical
 import com.romankozak.forwardappmobile.data.daythemes.CanonicalDayThemeBootstrapper
 import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationBootstrapper
 import com.romankozak.forwardappmobile.data.orientation.ThemeOrientationBridge
+import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayPlanningAdapter
+import com.romankozak.forwardappmobile.data.planning.day.PersonalPlanningDay
 import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayThemePlanningAdapter
 import com.romankozak.forwardappmobile.data.planning.day.canonicalDayThemeCommitmentId
 import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceMaterializationAdapter
@@ -43,6 +45,14 @@ abstract class WifiDayThemeFixture : WifiDayCheckpointFixture() {
 
     internal suspend fun WifiTestNode.change(plan: String = day.scopeId, transform: (DayTheme) -> DayTheme) {
         themes().update(plan) { it.copy(themes = it.themes.map(transform)) }
+    }
+
+    internal suspend fun WifiTestNode.openDay(offset: Long, now: Long = day.start): String {
+        val key = PersonalPlanningDay(day.date.plusDays(offset), day.zone)
+        CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(),
+            mockk(relaxed = true)).createOrUpdate(key.start, null, day.start, key.zone)
+        themes().prepareDay(key.scopeId, now)
+        return key.scopeId
     }
 
     internal suspend fun WifiTestNode.setup() {
@@ -120,7 +130,7 @@ class WifiDayThemePropertiesRoomTest : WifiDayThemeFixture() {
             val carried = canonicalDayThemeId(next, "theme")
             assertEquals(25, a.item(carried).budgetPercent)
             assertEquals(0L, a.item(carried).order)
-            assertTrue(delivered(a, b).isFullRoomImage)
+            assertFalse(delivered(a, b).isFullRoomImage)
             val origin = b.member(carried).provenanceSourceId
             assertEquals(a.member().id, origin)
             a.change(next) { it.copy(order = 2, budgetPercent = 15) }

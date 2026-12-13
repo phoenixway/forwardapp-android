@@ -80,27 +80,7 @@ class CanonicalDayThemePlanningAdapter
                 }
                 if (existing == null) {
                     planningDao.upsertCommitment(
-                        PlanningCommitment(
-                            id = id,
-                            scopeId = PlanningScopeId(source.dayPlanId),
-                            orientationId = orientationId,
-                            role = PlanningRoleCode.DAY_THEME,
-                            order = source.order,
-                            priorityLevel = null,
-                            status = desiredStatus,
-                            provenance = carriedFrom[source.id]?.let { previous ->
-                                PlanningProvenance(PlanningProvenanceKind.CARRIED_FORWARD, "PLANNING_COMMITMENT", previous.value)
-                            } ?: PlanningProvenance(
-                                    PlanningProvenanceKind.MANUAL,
-                                    sourceType = "DAY_THEME",
-                                    sourceId = source.id,
-                                ),
-                            createdAt = source.createdAt,
-                            updatedAt = source.updatedAt,
-                            syncedAt = null,
-                            version = 1L,
-                            isDeleted = false,
-                        ).toPlanningCommitmentEntity(),
+                        source.initialThemeCommitment(orientationId, carriedFrom[source.id]).toPlanningCommitmentEntity(),
                     )
                 } else if (
                     existing.isDeleted ||
@@ -159,3 +139,23 @@ class CanonicalDayThemePlanningAdapter
             }
         }
     }
+
+internal fun DayThemeSnapshot.initialThemeCommitment(
+    orientationId: String, origin: PlanningCommitmentId?,
+) = PlanningCommitment(
+    id = canonicalDayThemeCommitmentId(id),
+    scopeId = PlanningScopeId(dayPlanId),
+    orientationId = orientationId,
+    role = PlanningRoleCode.DAY_THEME,
+    order = order,
+    priorityLevel = null,
+    status = if (isActive) PlanningCommitmentStatus.ACTIVE else PlanningCommitmentStatus.PAUSED,
+    provenance = origin?.let {
+        PlanningProvenance(PlanningProvenanceKind.CARRIED_FORWARD, "PLANNING_COMMITMENT", it.value)
+    } ?: PlanningProvenance(PlanningProvenanceKind.MANUAL, "DAY_THEME", id),
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    syncedAt = null,
+    version = 1L,
+    isDeleted = false,
+)

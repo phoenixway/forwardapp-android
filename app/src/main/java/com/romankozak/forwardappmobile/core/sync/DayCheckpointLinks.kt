@@ -7,6 +7,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.day_management.
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.TaskRealizesOverride
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toSnapshot
 import com.romankozak.forwardappmobile.data.recurrence.reconcileRecurringTaskLinks
+import com.romankozak.forwardappmobile.data.planning.day.DATED_THEME
 import com.romankozak.forwardappmobile.data.repository.DAY_PROGRESS
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringSeriesKind
@@ -93,6 +94,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
     private val detachments = DetachmentAdmission()
     private val inserts = StandaloneTaskAdmission()
     private val priorities = StandalonePriorityAdmission()
+    private val themes = DatedThemeAdmission(db)
     private val progress = ProgressAdmission(db)
     private val composition = CompositionAdmission(db)
 
@@ -108,6 +110,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         remainingEdits--
         when {
             family == "day_plans" -> db.applyInitialDay(row, id)
+            family == DATED_THEME -> plans.add(themes.accept(row, id))
             family == DAY_THEMES -> plans.add(db.applyDayTheme(row, id))
             family == DAY_PROGRESS -> { progress.accept(row, id); plans.add(id) }
             family == SERIES -> db.applySeriesChange(row, id, plans)
@@ -138,6 +141,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         detachments.finish(db)
         inserts.finish(db)
         priorities.finish(db, seen)
+        themes.finish()
         progress.finish()
         val journal = WorkspaceOwnerJournal(sql)
         for (plan in plans) {

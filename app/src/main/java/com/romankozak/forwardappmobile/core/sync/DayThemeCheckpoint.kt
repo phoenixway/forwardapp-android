@@ -25,7 +25,7 @@ internal fun SupportSQLiteDatabase.changedThemeOrders(after: Long): MutableSet<S
         mutableSetOf<String>().apply { while (rows.moveToNext()) add(rows.getString(0)) }
     }
 
-private data class ThemeState(val theme: DayThemeSnapshot, val member: PlanningCommitment) {
+internal data class ThemeState(val theme: DayThemeSnapshot, val member: PlanningCommitment) {
     // Two phones may have materialized the very same first carry at different times.
     // Keep the exact provenance in the proof. Only the initial clock can differ.
     private val carried get() = member.provenance.kind == PlanningProvenanceKind.CARRIED_FORWARD
@@ -50,7 +50,7 @@ internal suspend fun AppDatabase.requireThemeCarrySource(themeId: String, plan: 
         verifiedRecurrenceDay(plan)?.start == start) { "Mismatched Day theme carry source" }
 }
 
-private suspend fun AppDatabase.themeState(id: String): ThemeState {
+internal suspend fun AppDatabase.themeState(id: String): ThemeState {
     val dao = canonicalDayThemeDao()
     val item = dao.getDayThemeById(id)?.toCanonicalSnapshot()?.copy(syncedAt = null)
         ?: throw WorkspaceFullRequired("Missing Day theme")

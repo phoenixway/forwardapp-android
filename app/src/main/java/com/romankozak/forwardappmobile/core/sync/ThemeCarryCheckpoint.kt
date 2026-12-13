@@ -32,7 +32,7 @@ private data class CarryChanges(@SerializedName("edits") val edits: List<SwitchE
 private fun ThemeDefinitionSnapshot.carryDigest() =
     dayFingerprint(copy(title = "", description = "", updatedAt = 0, syncedAt = null))
 
-private suspend fun AppDatabase.carryDefinition(id: String): ThemeDefinitionSnapshot {
+internal suspend fun AppDatabase.carryDefinition(id: String): ThemeDefinitionSnapshot {
     val sql = openHelper.writableDatabase
     val bytes = sql.dayTextByteExpression(THEME_CARRY)
     sql.query("""SELECT $bytes, coalesce(length(CAST(carryRuleJson AS BLOB)),0)

@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.features.daymanagement.ui.daythemes
 
 import androidx.room.withTransaction
+import com.romankozak.forwardappmobile.data.planning.day.captureDatedThemes
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeSnapshot
@@ -79,8 +80,10 @@ internal suspend fun carryForwardDayThemes(
         DayThemeSnapshot(id, definition.id, dayPlanId, rule.budgetPercent, rule.order, true, creationBaseline, now, null, 1, false)
     }
     if (ruleAdditions.isNotEmpty()) {
-        planning.applyProjectionChanges(ruleAdditions, carriedFrom = ruleOrigins, policyMaterialization = true)
-        dao.upsertDayThemes(ruleAdditions.map { it.toCanonicalEntity() })
+        db.captureDatedThemes(ruleAdditions, ruleOrigins) {
+            planning.applyProjectionChanges(ruleAdditions, carriedFrom = ruleOrigins, policyMaterialization = true)
+            dao.upsertDayThemes(ruleAdditions.map { it.toCanonicalEntity() })
+        }
     }
     if (additions.isNotEmpty()) {
         planning.applyProjectionChanges(additions, carriedFrom = lineage)

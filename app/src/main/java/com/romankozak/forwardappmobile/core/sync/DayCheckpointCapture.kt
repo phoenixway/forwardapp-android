@@ -18,10 +18,10 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     if (!hasCaptureTable("workspace_changes")) return
     if (hasCaptureTable("day_checkpoint_changes")) {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
-            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "priorCarryForward" }
+            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "themeCandidate" }
         }
         if (upgraded) return
-        // Older journals lack dated carry capture. Coverage 22 negotiates
+        // Older journals lack theme insert evidence. Coverage 23 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
@@ -38,7 +38,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         priorOrder INTEGER, priorScheduled INTEGER, priorDue INTEGER, priorStatus TEXT, priorLevel TEXT,
         detachedFrom TEXT, priorRelationOrder INTEGER, carrySource TEXT, authored INTEGER,
         priorCompleted INTEGER, priorCompletedAt INTEGER, progressImpact INTEGER, priorFocusType TEXT, priorThemeBudget INTEGER,
-        priorCarryForward INTEGER)""")
+        priorCarryForward INTEGER, themeCandidate TEXT)""")
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM day_checkpoint_changes WHERE sequence <= NEW.floor;
@@ -66,10 +66,21 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
                 else -> ""
             }
             val entry = captureEntry(table, op, key, fields)
+            // Leave the family null until the dated preparation command proves both writes.
+            val candidate = if (table in setOf(DAY_THEMES, TASK_PARTICIPATION) && op != "DELETE") {
+                val eligible = if (op == "INSERT") "1" else
+                    "NEW.updatedAt>OLD.updatedAt AND NOT (${changed(fields - "updatedAt")})"
+                """INSERT INTO day_checkpoint_changes(sequence,themeCandidate,rowId)
+                    SELECT head,'$table',NEW.id FROM capture_generation
+                    WHERE NEW.createdAt=0 AND NEW.version=1 AND NEW.isDeleted=0 AND ($eligible)
+                    AND length(CAST(NEW.id AS BLOB))<=4096
+                    AND NOT EXISTS(SELECT 1 FROM day_checkpoint_changes WHERE sequence=head);"""
+            } else ""
             execSQL("""CREATE TRIGGER capture_day_checkpoint_${table}_$op AFTER $op ON $table
                 WHEN EXISTS(SELECT 1 FROM capture_generation)$guard BEGIN
                     UPDATE capture_generation SET head=head+1,floor=MAX(floor,head+1-256)$removal;
                     $entry
+                    $candidate
                     INSERT INTO day_checkpoint_changes(sequence) SELECT head FROM capture_generation
                     WHERE NOT EXISTS(SELECT 1 FROM day_checkpoint_changes WHERE sequence=head);
                 END""")
@@ -225,7 +236,7 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
             AND ${unchanged("commitmentOrder", "version", "updatedAt")};"""
     } else ""
     return """INSERT INTO day_checkpoint_changes
-        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL,$completion,$impact,$priorFocusType,NULL,NULL FROM capture_generation
+        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL,$completion,$impact,$priorFocusType,NULL,NULL,NULL FROM capture_generation
         WHERE length(CAST(NEW.$key AS BLOB))<=4096 AND ($eligible);
         $themeOrder"""
 }
