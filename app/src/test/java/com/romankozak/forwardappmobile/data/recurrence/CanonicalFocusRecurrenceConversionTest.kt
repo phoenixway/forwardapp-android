@@ -2,14 +2,11 @@ package com.romankozak.forwardappmobile.data.recurrence
 
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusType
-import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayPlan
 import com.romankozak.forwardappmobile.data.dao.CanonicalRecurringSeriesDao
-import com.romankozak.forwardappmobile.data.dao.DayPlanDao
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurrenceFrequency
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurrenceRule
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringFocusSeries
-import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -24,20 +21,16 @@ class CanonicalFocusRecurrenceConversionTest {
     @Test
     fun `one off focus converts to canonical series and occurrence atomically`() = runTest {
         val appDatabase = mockk<AppDatabase>()
-        val dayPlanDao = mockk<DayPlanDao>()
         val seriesDao = mockk<CanonicalRecurringSeriesDao>(relaxed = true)
         val materializer = mockk<CanonicalRecurrenceMaterializationAdapter>(relaxed = true)
-        val dayPlan = mockk<DayPlan>()
+        val day = appDatabase.stubFocusPlanningDay()
 
-        every { appDatabase.dayPlanDao() } returns dayPlanDao
         every { appDatabase.canonicalRecurringSeriesDao() } returns seriesDao
-        every { dayPlan.date } returns 1_777_000_000_000L
-        coEvery { dayPlanDao.getPlanById("plan") } returns dayPlan
 
         val source =
             DayFocusItem(
                 id = "one-off-focus",
-                dayPlanId = "plan",
+                dayPlanId = day.scopeId,
                 title = "Old title",
                 type = DayFocusType.FOCUS,
                 isEveryday = false,
@@ -82,12 +75,14 @@ class CanonicalFocusRecurrenceConversionTest {
             )
         }
         coVerify(exactly = 0) { materializer.materializeForDate(any(), any()) }
+        coVerify(exactly = 0) { materializer.materializeForPlan(any(), any()) }
 
         val series = seriesSlot.captured.toCanonicalSeries() as RecurringFocusSeries
         val occurrence = occurrenceSlot.captured
         val dayKey = requireNotNull(occurrence.recurrenceOccurrenceDayKey)
 
         assertEquals(series.id, occurrence.recurrenceSeriesId)
+        assertEquals(day.date.toString(), dayKey)
         assertEquals(series.startDayKey, dayKey)
         assertEquals("recurrence:FOCUS:${series.id}:$dayKey", occurrence.id)
         assertEquals(1L, occurrence.recurrenceSourceSeriesVersion)

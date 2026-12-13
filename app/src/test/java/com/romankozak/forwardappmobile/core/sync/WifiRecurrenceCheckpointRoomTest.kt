@@ -203,8 +203,9 @@ class WifiRecurrenceCheckpointRoomTest : WifiDayCheckpointFixture() {
                 b.db, Dispatchers.Unconfined, recurrencePlanningSources(b.db)))
             author.stopSeriesFromOccurrence(task)
             if (forceFull) {
+                // Priority order is delta-capable. A raw insert still requires a full image.
                 val focus = requireNotNull(a.db.dayFocusItemDao().getByIdForCanonicalRecurrenceSync("p"))
-                a.db.dayFocusItemDao().update(focus.copy(order = 12, version = 2, updatedAt = 8000))
+                a.db.dayFocusItemDao().insert(focus.copy(id = "uncaptured", version = 1))
             }
             val failure = runCatching { round(a, b) }.exceptionOrNull()
             assertNotNull(failure)
