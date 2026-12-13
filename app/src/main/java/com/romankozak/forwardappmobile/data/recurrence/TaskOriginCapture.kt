@@ -41,7 +41,7 @@ internal suspend fun AppDatabase.captureTaskCreation(write: suspend () -> DayTas
     if (task.recurrenceSeriesId == null) {
         sql.execSQL("""UPDATE day_checkpoint_changes SET authored=1
             WHERE sequence>? AND family='day_tasks' AND rowId=? AND version IS NULL
-            AND detachedFrom IS NULL AND carrySource IS NULL""", arrayOf(before, task.id))
+            AND detachedFrom IS NULL AND carrySource IS NULL""", arrayOf<Any?>(before, task.id))
     }
     return task
 }

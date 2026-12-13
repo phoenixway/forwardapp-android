@@ -176,6 +176,41 @@ class WifiStandaloneTaskRoomTest : WifiRecurringTaskFixture() {
         }
     }
 
+    @Test fun deletedBeforeFirstDeliveryRelaysTheTombstonesWithoutResurrection() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            a.orientation()
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val task = a.repository().addTaskToDayPlan(params("removed", source))
+            val now = System.currentTimeMillis()
+            a.writer.deleteTask(task.id, now) { a.db.dayTaskDao().softDelete(task.id, now) }
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertTrue(requireNotNull(b.db.dayTaskDao().getTaskById(task.id)).isDeleted)
+            assertTrue(b.member(task).isDeleted)
+            assertTrue(b.db.planningReferenceDao().getForOwner("DAY_TASK", task.id).single().isDeleted)
+            compareFullMerge(a, b)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun repositoryDeleteIncludesDailyMetricsAndUsesFullRecoveryThenResumesDeltas() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            a.orientation()
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val repo = a.repository()
+            val task = repo.addTaskToDayPlan(params("retire", source))
+            assertFalse(delivered(a, b).isFullRoomImage)
+            repo.deleteTask(task.id)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertTrue(b.member(task).isDeleted)
+            assertEquals(a.db.dailyMetricDao().getAll().single(), b.db.dailyMetricDao().getAll().single())
+            repo.addTaskToDayPlan(params("after"))
+            assertFalse(delivered(a, b).isFullRoomImage)
+            compareFullMerge(a, b)
+        }
+    }
+
     @Test fun linkedAttachmentStillRequiresFullRecovery() = runBlocking {
         peers { a, b ->
             a.seed(0)
