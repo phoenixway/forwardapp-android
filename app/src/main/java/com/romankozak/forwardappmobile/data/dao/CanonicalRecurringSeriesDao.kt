@@ -42,6 +42,9 @@ interface CanonicalRecurringSeriesDao {
     """)
     suspend fun getRealizablePriorityOccurrences(dayPlanId: String): List<DayFocusItem>
 
+    @Query("SELECT * FROM canonical_recurring_series WHERE id IN (:ids)")
+    suspend fun getSeriesForCheckpoint(ids: List<String>): List<CanonicalRecurringSeriesEntity>
+
     @Query("SELECT * FROM canonical_recurring_series WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): CanonicalRecurringSeriesEntity?
 

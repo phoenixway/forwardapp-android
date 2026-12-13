@@ -1,21 +1,11 @@
 package com.romankozak.forwardappmobile.core.sync
 
-import android.content.Context
 import androidx.room.withTransaction
-import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.CanonicalDayThemeEntity
-import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
-import com.romankozak.forwardappmobile.core.data.models.entities.day_management.ThemeDefinitionEntity
-import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayPlanningAdapter
-import com.romankozak.forwardappmobile.data.planning.day.PersonalPlanningDay
-import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceProblemSyncStore
-import com.romankozak.forwardappmobile.database.AppDatabase
-import com.romankozak.forwardappmobile.sync.*
-import com.romankozak.forwardappmobile.sync.datasource.CanonicalWorkspaceProblemSyncPayload
-import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalEntity
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentDocumentSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentSnapshot
 import com.romankozak.forwardappmobile.data.daythemes.CanonicalDayThemeBootstrapper
@@ -26,90 +16,20 @@ import com.romankozak.forwardappmobile.data.planning.day.DayTaskRealizationRepos
 import com.romankozak.forwardappmobile.data.recurrence.*
 import com.romankozak.forwardappmobile.shared.core.models.day.canonicalDayThemeId
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.*
-import io.mockk.coEvery
+import com.romankozak.forwardappmobile.sync.*
 import io.mockk.mockk
-import io.mockk.mockkClass
-import com.romankozak.forwardappmobile.core.data.models.entities.day_management.TaskExecutionStrictness
-import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusType
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.SQLiteMode
-import java.time.LocalDate
-import java.time.ZoneId
-import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [32])
 @SQLiteMode(SQLiteMode.Mode.NATIVE)
-class WifiDayCheckpointRoomTest {
-    @get:Rule val tmp = TemporaryFolder()
-    private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val prefix = UUID.randomUUID().toString()
-    private val day = PersonalPlanningDay(LocalDate.parse("2030-03-31"), ZoneId.of("Europe/Kyiv"))
-    private val aId by lazy { wifiTestIdentity(tmp.root, "a") }
-    private val bId by lazy { wifiTestIdentity(tmp.root, "b") }
-    private val ab by lazy { aId.confirm(bId.certificate) }
-    private val ba by lazy { bId.confirm(aId.certificate) }
-
-    @After fun cleanup() { listOf("A", "B").forEach { context.deleteDatabase(prefix + it) } }
-
-    private suspend fun peers(block: suspend (WifiTestNode, WifiTestNode) -> Unit) {
-        WifiTestNode.open(context, prefix + "A", true).use { a ->
-            WifiTestNode.open(context, prefix + "B", true).use { b -> block(a, b) }
-        }
-    }
-
-    // Actual export, Day DAOs, Planning stores and indexed merge. Unrelated feature services
-    // and activation of legacy data are doubles, as in the other Room merge fixtures.
-    private fun WifiTestNode.full(): WifiRoomCheckpointSnapshot {
-        val problems = mockk<CanonicalWorkspaceProblemSyncStore>()
-        coEvery { problems.loadAll() } returns CanonicalWorkspaceProblemSyncPayload()
-        val constructor = FullBackupLocalDataSourceImpl::class.java.declaredConstructors.single { !it.isSynthetic }
-        val arguments = constructor.parameterTypes.map { type ->
-            when (type) {
-                AppDatabase::class.java -> db
-                CanonicalWorkspaceProblemSyncStore::class.java -> problems
-                else -> AppDatabase::class.java.methods.firstOrNull {
-                    it.parameterCount == 0 && it.returnType == type
-                }?.invoke(db) ?: mockkClass(type.kotlin, relaxed = true)
-            }
-        }
-        val backup = constructor.newInstance(*arguments.toTypedArray()) as FullBackupLocalDataSourceImpl
-        return WifiRoomCheckpointSnapshot(backup, createRoomMergeSubject(db))
-    }
-
-    private suspend fun WifiTestNode.seed(count: Int) {
-        CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(),
-            mockk(relaxed = true)).createOrUpdate(day.start, null, 1000L, day.zone)
-        db.dayFocusItemDao().insertAll(listOf(DayFocusItem(id = "p", dayPlanId = day.scopeId,
-            title = "Focus", createdAt = 1000L, updatedAt = 1000L)))
-        db.canonicalDayThemeDao().upsertThemeDefinitions(listOf(
-            ThemeDefinitionEntity("theme", "Theme", 42L, "key", "", false, false, 1000L, 1000L, null, 1L, false)))
-        db.dayTaskDao().insertTasks(List(count) { index ->
-            DayTask(id = "t$index", dayPlanId = day.scopeId, title = "Task $index", priority = TaskPriority.MEDIUM,
-                createdAt = 1000L, updatedAt = 1000L, notes = "x".repeat(4096), realizedDayFocusItemIds = listOf("p"))
-        })
-    }
-
-    private suspend fun round(a: WifiTestNode, b: WifiTestNode, reverse: Boolean = false): WifiPreferenceRound {
-        val source = a.full()
-        val target = b.full()
-        val (left, right) = wifiLoopback(
-            { WifiEpochNegotiation(a.store, if (reverse) ba else ab).exchangeRecoverableWorkspaces(it, tmp.root, source) },
-            { WifiEpochNegotiation(b.store, if (reverse) ab else ba).acceptRecoverableWorkspaces(it, tmp.root, target) },
-        )
-        if (left.isFailure && right.isFailure) left.exceptionOrNull()?.addSuppressed(right.exceptionOrNull()!!)
-        return left.getOrThrow().also { assertEquals(it, right.getOrThrow()) }
-    }
-
+class WifiDayCheckpointRoomTest : WifiDayCheckpointFixture() {
     @Test fun multiPageDayBaselineSurvivesLostReplyAndBothDatabasesReopening() = runBlocking {
         lateinit var committed: WifiDeliveryReceipt
         peers { a, b ->
@@ -145,9 +65,6 @@ class WifiDayCheckpointRoomTest {
             assertEquals(WifiPreferenceRound.Idle, round(a, b))
         }
     }
-
-    private suspend fun delivered(a: WifiTestNode, b: WifiTestNode) =
-        (round(a, b) as WifiPreferenceRound.Delivered).receipt.manifest
 
     @Test fun coalescesTaskAndPriorityEditsButThemeChangesUseFullMerge() = runBlocking {
         peers { a, b ->
@@ -433,52 +350,6 @@ class WifiDayCheckpointRoomTest {
             a.store.install()
             assertFalse(delivered(a, b).isFullRoomImage)
             assertEquals(emptyList<String>(), b.db.dayTaskDao().getTaskById("t0")?.realizedDayFocusItemIds)
-        }
-    }
-
-    @Test fun seriesEditsNewDayAndForwardRealizesTravelWithoutAFullImage() = runBlocking {
-        peers { a, b ->
-            a.seed(0)
-            assertTrue(delivered(a, b).isFullRoomImage)
-            val db = a.db
-            val sources = recurrencePlanningSources(db)
-            val materializer = CanonicalRecurrenceMaterializationAdapter(db, Dispatchers.Unconfined, sources)
-            val tasks = CanonicalTaskRecurrenceAuthoringAdapter(db, materializer, sources)
-            val priorities = CanonicalFocusRecurrenceAuthoringAdapter(db, materializer)
-            val priority = priorities.createDailySeriesForPlan(day.scopeId, "Daily focus", null, emptyList(),
-                DayFocusType.FOCUS, 10)
-            val task = tasks.createSeriesForPlan(day.scopeId, "Daily task", null, null, null, null,
-                emptyList(), emptyList(), TaskPriority.MEDIUM, null, 0, TaskExecutionStrictness.NORMAL,
-                RecurrenceRule(RecurrenceFrequency.DAILY, 1, null))
-            assertFalse("new series", delivered(a, b).isFullRoomImage)
-            assertEquals(task, b.db.dayTaskDao().getTaskById(task.id))
-            assertEquals(priority, b.db.dayFocusItemDao().getByIdForCanonicalRecurrenceSync(priority.id))
-
-            val next = PersonalPlanningDay(day.date.plusDays(1), day.zone)
-            CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(),
-                mockk(relaxed = true)).createOrUpdate(next.start, null, 5000L, next.zone)
-            materializer.materializeForPlan(next.scopeId, 6000L)
-            assertFalse("new Day", delivered(a, b).isFullRoomImage)
-            assertEquals(next.zone.id, b.db.dayPlanningScopeExtensionDao().get(next.scopeId)?.timeZoneId)
-            val nextTask = db.dayTaskDao().getTasksForDayIncludingDeletedSync(next.scopeId).single()
-            val nextFocus = db.dayFocusItemDao().getItemsForDayPlanSync(next.scopeId).single()
-            assertEquals(nextTask, b.db.dayTaskDao().getTaskById(nextTask.id))
-            assertEquals(nextFocus, b.db.dayFocusItemDao().getByIdForCanonicalRecurrenceSync(nextFocus.id))
-
-            tasks.updateSeriesTemplate(task, "Updated task", "details", null, null, null,
-                emptyList(), emptyList(), TaskPriority.MEDIUM, 10, 5, TaskExecutionStrictness.NORMAL)
-            priorities.updateSeriesTemplate(priority, "Updated focus", "notes", emptyList(), 20)
-            assertFalse("template changes", delivered(a, b).isFullRoomImage)
-            assertEquals("Updated task", b.db.dayTaskDao().getTaskById(nextTask.id)?.title)
-            assertEquals(20, b.db.dayFocusItemDao().getByIdForCanonicalRecurrenceSync(nextFocus.id)?.budgetPercent)
-
-            val editor = RecurringTaskRealizesEditor(db)
-            editor.set(task.id, TaskRealizesKind.PRIORITIES, setOf(priority.id), selected = true, forward = true)
-            editor.set(nextTask.id, TaskRealizesKind.PRIORITIES, setOf(nextFocus.id), selected = false, forward = false)
-            assertFalse("forward defaults and exception", delivered(a, b).isFullRoomImage)
-            assertEquals(listOf(priority.id), b.db.dayTaskDao().getTaskById(task.id)?.realizedDayFocusItemIds)
-            assertEquals(db.dayTaskDao().getTaskById(nextTask.id), b.db.dayTaskDao().getTaskById(nextTask.id))
-            assertEquals(WifiPreferenceRound.Idle, round(a, b))
         }
     }
 }

@@ -74,7 +74,7 @@ internal suspend fun AppDatabase.applySeriesChange(
     val local = dao.getById(id)?.copy(syncedAt = null)
     val previous = row.required<Set<*>>("previous")
     val current = local?.toSnapshot()
-    if (current == next) return
+    if (current != null && dayFingerprint(current) == dayFingerprint(next)) return
     requireWorkspaceCoverage(current?.let(::dayFingerprint) in previous && (current == null ||
         (next.version > current.version && next.copy(template = current.template, updatedAt = current.updatedAt,
             version = current.version) == current))) { "Series identity or predecessor differs" }

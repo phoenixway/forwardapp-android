@@ -3,6 +3,8 @@ package com.romankozak.forwardappmobile.core.sync
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.database.AppDatabase
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toEntity
+import com.romankozak.forwardappmobile.data.recurrence.toCanonicalSeries
 
 private data class DayTextCandidate(val id: String, val version: Long, val title: String, val notes: String?)
 
@@ -32,6 +34,19 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
         .map { DayTextCandidate(it.id, it.version, it.title, it.notes) })
     validate("day_focus_items", snapshot.dayFocusItems.asSequence().filter { !it.isDeleted && it.recurrence == null }
         .map { DayTextCandidate(it.id, it.version, it.title, it.notes) })
+    for (batch in snapshot.recurringSeries.asSequence().chunked(32)) {
+        val incomingById = batch.associateBy { it.id }
+        for (local in canonicalRecurringSeriesDao().getSeriesForCheckpoint(incomingById.keys.toList())) {
+            val incoming = incomingById.getValue(local.id)
+            if (local.version == incoming.version && !local.isDeleted && !incoming.isDeleted) {
+                // A full retry cannot turn two independently edited versions into a timestamp race.
+                require(local.copy(syncedAt = null, updatedAt = incoming.updatedAt).toCanonicalSeries() ==
+                    incoming.toEntity().copy(syncedAt = null).toCanonicalSeries()) {
+                    "Conflicting recurring series revision"
+                }
+            }
+        }
+    }
     for (batch in snapshot.dayThemeAssignmentDocuments.orEmpty().asSequence().chunked(32)) {
         val incomingByPlan = batch.associateBy { it.dayPlanId }
         for (local in canonicalDayThemeDao().getAssignmentsForCheckpoint(incomingByPlan.keys.toList())) {

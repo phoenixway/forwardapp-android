@@ -236,3 +236,10 @@ private fun nextVersion(current: Long): Long {
     require(current < Long.MAX_VALUE) { "Day planning version is exhausted" }
     return current + 1L
 }
+
+internal suspend fun AppDatabase.insertInitialDay(plan: DayPlan, scope: PlanningScope, extension: DayPlanningScopeExtension) {
+    check(openHelper.writableDatabase.inTransaction())
+    dayPlanDao().insert(plan)
+    planningDao().upsertScope(scope.toPlanningScopeEntity())
+    dayPlanningScopeExtensionDao().upsert(extension.toEntity())
+}

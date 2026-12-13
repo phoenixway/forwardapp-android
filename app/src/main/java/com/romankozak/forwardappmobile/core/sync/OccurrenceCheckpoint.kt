@@ -47,7 +47,7 @@ private suspend fun AppDatabase.taskProof(task: DayTaskSnapshot): String {
 
 private suspend fun AppDatabase.priorityProof(item: DayFocusItemSnapshot): String {
     requireWorkspaceCoverage(!item.isDeleted && item.version > 0 && item.syncedAt == null &&
-        item.relatedLinks.isEmpty() && item.type != RecurringSeriesKind.TASK.name) { "Priority needs full merge" }
+        item.relatedLinks.isEmpty() && item.recurringKey == null && !item.isEveryday && item.type != RecurringSeriesKind.TASK.name) { "Priority needs full merge" }
     return originProof(item.id, item.dayPlanId, item.createdAt, item.recurrence, RecurringSeriesKind.valueOf(item.type))
 }
 

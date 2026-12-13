@@ -1,8 +1,6 @@
 package com.romankozak.forwardappmobile.data.planning.day
 
 import com.romankozak.forwardappmobile.core.data.models.entities.DayStatus
-import com.romankozak.forwardappmobile.data.planning.toPlanningScopeEntity
-import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayPlan
 import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningScope
 import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningScopeId
@@ -79,11 +77,4 @@ internal fun PersonalPlanningDay.initialRows(title: String?, now: Long): Initial
         createdAt = now, updatedAt = now, syncedAt = null, version = 1)
     return InitialDayRows(plan, plan.toCanonicalDayPlanningScope().copy(createdAt = 0L),
         plan.toCanonicalDayPlanningScopeExtension().copy(createdAt = 0L, localDate = date.toString(), timeZoneId = zone.id))
-}
-
-internal suspend fun AppDatabase.insertInitialDay(plan: DayPlan, scope: PlanningScope, extension: DayPlanningScopeExtension) {
-    check(openHelper.writableDatabase.inTransaction())
-    dayPlanDao().insert(plan)
-    planningDao().upsertScope(scope.toPlanningScopeEntity())
-    dayPlanningScopeExtensionDao().upsert(extension.toEntity())
 }
