@@ -3,7 +3,9 @@ package com.romankozak.forwardappmobile.data.repository
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusType
 import com.romankozak.forwardappmobile.data.dao.DayFocusItemDao
+import com.romankozak.forwardappmobile.database.AppDatabase
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -15,7 +17,7 @@ class DayFocusesRepositoryCanonicalEditTest {
     @Test
     fun `single occurrence edit preserves canonical provenance`() = runTest {
         val dao = mockk<DayFocusItemDao>(relaxed = true)
-        val repository = DayFocusesRepository(dao)
+        val repository = DayFocusesRepository(mockk<AppDatabase> { every { dayFocusItemDao() } returns dao })
         val original =
             DayFocusItem(
                 id = "recurrence:FOCUS:series-1:2026-08-20",

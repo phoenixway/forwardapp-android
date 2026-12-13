@@ -91,6 +91,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
     private val owners = mutableSetOf<DayReferenceOwner>()
     private val detachments = DetachmentAdmission()
     private val inserts = StandaloneTaskAdmission()
+    private val priorities = StandalonePriorityAdmission()
     private val progress = ProgressAdmission(db)
     private val composition = CompositionAdmission(db)
 
@@ -110,7 +111,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
                 plans.add(id)
             }
             "image" in row -> {
-                plans.add(db.applyOccurrence(row, family, id, detachments, inserts, progress))
+                plans.add(db.applyOccurrence(row, family, id, detachments, inserts, priorities, progress))
                 owners.add(DayReferenceOwner(if (family == "day_focus_items") "DAY_FOCUS" else "DAY_TASK", id))
             }
             else -> db.applyDayTextChange(row)?.let { plans.add(it) }
@@ -128,6 +129,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         for (owner in owners) db.requireDayReferences(owner)
         detachments.finish(db)
         inserts.finish(db)
+        priorities.finish(db)
         progress.finish()
         val journal = WorkspaceOwnerJournal(sql)
         for (plan in plans) {

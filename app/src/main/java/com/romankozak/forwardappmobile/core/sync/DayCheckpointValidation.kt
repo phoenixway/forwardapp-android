@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.core.sync
 
 import android.database.Cursor
 import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayFocusItemSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayTaskSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.data.dao.progressMetricId
@@ -11,7 +12,7 @@ import com.romankozak.forwardappmobile.data.recurrence.toCanonicalSeries
 
 private data class DayTextCandidate(
     val id: String, val version: Long, val title: String, val notes: String?, val deleted: Boolean,
-    val task: DayTaskSnapshot? = null,
+    val task: DayTaskSnapshot? = null, val priority: DayFocusItemSnapshot? = null,
 ) {
     val plan get() = task?.dayPlanId
 }
@@ -58,7 +59,7 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
             val rows = batch.associateBy { it.id }
             val placeholders = rows.keys.joinToString { "?" }
             val execution = if (table == "day_tasks") """,dayPlanId,completed,status,recurrenceSeriesId,
-                description,priority,estimatedDurationMinutes,scheduledTime,dueTime,executionStrictness,points""" else ""
+                description,priority,estimatedDurationMinutes,scheduledTime,dueTime,executionStrictness,points""" else ",dayPlanId,type,budgetPercent,recurrenceSeriesId,`order`"
             val unmatched = rows.values.filter { it.task?.completed == true && it.task.dayPlanId in remaining && !it.deleted }.mapTo(hashSetOf()) { it.id }
             sql.query("""SELECT id,version,title,notes,isDeleted$execution FROM $table
                 WHERE id IN ($placeholders)""",
@@ -75,6 +76,15 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
                     if (local.getLong(1) == incoming.version) {
                         require((local.getInt(4) != 0) == incoming.deleted) { "Conflicting Day retirement" }
                         if (incoming.deleted) continue
+                        incoming.priority?.let { item ->
+                            if (item.recurrence == null && local.isNull(8)) {
+                                val budget = if (local.isNull(7)) null else local.getInt(7)
+                                require(local.getString(5) == item.dayPlanId && local.getString(6) == item.type &&
+                                    budget == item.budgetPercent && local.getLong(9) == item.order) {
+                                    "Conflicting Day priority properties"
+                                }
+                            }
+                        }
                         incoming.task?.let { task ->
                             if (task.recurrence == null && local.isNull(8)) {
                                 require(local.matchesProperties(task)) { "Conflicting Day task properties" }
@@ -96,7 +106,7 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
         .map { DayTextCandidate(it.id, it.version, it.title, it.notes, it.isDeleted, it) })
     require(remaining.values.all { it == 0L }) { "Unmatched local completion at equal Day progress" }
     validate("day_focus_items", snapshot.dayFocusItems.asSequence()
-        .map { DayTextCandidate(it.id, it.version, it.title, it.notes, it.isDeleted) })
+        .map { DayTextCandidate(it.id, it.version, it.title, it.notes, it.isDeleted, priority = it) })
     for (batch in snapshot.recurringSeries.asSequence().chunked(32)) {
         val incomingById = batch.associateBy { it.id }
         for (local in canonicalRecurringSeriesDao().getSeriesForCheckpoint(incomingById.keys.toList())) {

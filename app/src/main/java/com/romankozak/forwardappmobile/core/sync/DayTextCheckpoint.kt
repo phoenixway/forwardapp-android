@@ -69,7 +69,7 @@ internal fun AppDatabase.writeDayPredecessors(
     json.name("previous").beginArray()
     openHelper.writableDatabase.query("""SELECT title,notes,version,updatedAt,payload,intent,
         originVersion,description,taskType,priority,estimate,strictness,points,budget,priorEnd,priorDeleted,
-        priorOrder,priorScheduled,priorDue,priorStatus,priorLevel,priorRelationOrder,priorCompleted,priorCompletedAt
+        priorOrder,priorScheduled,priorDue,priorStatus,priorLevel,priorRelationOrder,priorCompleted,priorCompletedAt,priorFocusType
         FROM day_checkpoint_changes WHERE sequence>? AND family=? AND rowId=? ORDER BY sequence""",
         arrayOf<Any?>(after, family, id)).use { rows ->
         check(rows.count in 1..256)

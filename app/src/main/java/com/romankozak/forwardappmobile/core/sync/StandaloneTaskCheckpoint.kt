@@ -38,15 +38,19 @@ internal fun DayTaskSnapshot.requireStandaloneRevision(local: DayTaskSnapshot?, 
 internal suspend fun AppDatabase.taskCreationResult(task: DayTaskSnapshot): String {
     val member = planningDao().getCommitment(dayTaskParticipationId(task.id).value)
     requireWorkspaceCoverage(member == null || member.provenanceKind == "MANUAL") { "Unexpected task origin" }
+    val themes = dayCreationThemes(task.dayPlanId, task.id)
+    requireWorkspaceCoverage(!task.isDeleted || themes.isEmpty()) { "Retired task retains themes" }
+    return dayFingerprint(listOf(dayFingerprint(task), taskWithCompositionResult(task.id), themes))
+}
+
+internal suspend fun AppDatabase.dayCreationThemes(plan: String, id: String): List<String> {
     val sql = openHelper.writableDatabase
     sql.query("""SELECT length(CAST(assignmentsJson AS BLOB)) FROM day_theme_assignment_documents
-        WHERE dayPlanId=?""", arrayOf(task.dayPlanId)).use {
+        WHERE dayPlanId=?""", arrayOf(plan)).use {
         requireWorkspaceCoverage(!it.moveToFirst() || it.getLong(0) <= DAY_TEXT_BYTES) { "Large theme assignment document" }
     }
-    val themes = canonicalDayThemeDao().getAssignmentDocumentByDayPlanId(task.dayPlanId)
-        ?.takeUnless { it.isDeleted }?.toCanonicalSnapshot()?.memberships()?.get(task.id).orEmpty()
-    requireWorkspaceCoverage(!task.isDeleted || themes.isEmpty()) { "Retired task retains themes" }
-    return dayFingerprint(listOf(dayFingerprint(task), taskWithCompositionResult(task.id), themes.sorted()))
+    return canonicalDayThemeDao().getAssignmentDocumentByDayPlanId(plan)
+        ?.takeUnless { it.isDeleted }?.toCanonicalSnapshot()?.memberships()?.get(id).orEmpty().sorted()
 }
 
 internal class StandaloneTaskAdmission {

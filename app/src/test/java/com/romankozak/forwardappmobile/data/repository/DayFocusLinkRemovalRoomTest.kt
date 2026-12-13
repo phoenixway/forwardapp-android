@@ -27,10 +27,10 @@ class DayFocusLinkRemovalRoomTest {
     @Test fun `removing stale link survives reopen and preserves other fields days and recurrence provenance`() = runBlocking {
         fixture { db ->
             val before = db.dayFocusItemDao().getAllSync().filter { it.id != original.id }
-            val updated = DayFocusesRepository(db.dayFocusItemDao()).removeRelatedLink(original.id, oldLink)
+            val updated = DayFocusesRepository(db).removeRelatedLink(original.id, oldLink)
             assertEquals(emptyList<RelatedLink>(), updated.relatedLinks)
             assertEquals(original.copy(relatedLinks = emptyList(), updatedAt = updated.updatedAt, syncedAt = null, version = 7), updated)
-            val reopened = DayFocusesRepository(db.dayFocusItemDao()).getItemsForDayPlan("today").first().single()
+            val reopened = DayFocusesRepository(db).getItemsForDayPlan("today").first().single()
             assertEquals(updated, reopened)
             assertEquals(before, db.dayFocusItemDao().getAllSync().filter { it.id != original.id })
             assertNull(db.workspaceDao().getById(oldLink.target))
@@ -43,7 +43,7 @@ class DayFocusLinkRemovalRoomTest {
             val note = oldLink.copy(type = LinkType.NOTE_DOCUMENT, displayName = "Note")
             val otherVault = oldLink.copy(vault = "another-vault")
             db.dayFocusItemDao().update(original.copy(relatedLinks = listOf(oldLink, note, otherVault)))
-            val repository = DayFocusesRepository(db.dayFocusItemDao())
+            val repository = DayFocusesRepository(db)
             val updated = repository.removeRelatedLink(original.id, oldLink.copy(displayName = "Renamed label", vault = ""))
             assertEquals(listOf(note, otherVault), updated.relatedLinks)
             assertEquals(updated, repository.removeRelatedLink(original.id, oldLink))
@@ -55,14 +55,14 @@ class DayFocusLinkRemovalRoomTest {
             val current = original.copy(title = "New stored title", notes = "New stored notes", budgetPercent = 25,
                 order = 9, type = DayFocusType.RESPONSIBILITY, version = 10)
             db.dayFocusItemDao().update(current)
-            val updated = DayFocusesRepository(db.dayFocusItemDao()).removeRelatedLink(original.id, oldLink)
+            val updated = DayFocusesRepository(db).removeRelatedLink(original.id, oldLink)
             assertEquals(current.copy(relatedLinks = emptyList(), updatedAt = updated.updatedAt, syncedAt = null, version = 11), updated)
         }
     }
 
     @Test fun `missing deleted and unmatched focus link commands do not rewrite data`() = runBlocking {
         fixture { db ->
-            val repository = DayFocusesRepository(db.dayFocusItemDao())
+            val repository = DayFocusesRepository(db)
             assertEquals(original, repository.removeRelatedLink(original.id, oldLink.copy(target = "other")))
             val deleted = original.copy(isDeleted = true)
             db.dayFocusItemDao().update(deleted)
@@ -76,7 +76,7 @@ class DayFocusLinkRemovalRoomTest {
         fixture { db ->
             val before = db.dayFocusItemDao().getAllSync()
             db.openHelper.writableDatabase.execSQL("CREATE TRIGGER reject_unlink BEFORE UPDATE ON day_focus_items BEGIN SELECT RAISE(ABORT,'test'); END")
-            assertTrue(runCatching { DayFocusesRepository(db.dayFocusItemDao()).removeRelatedLink(original.id, oldLink) }.isFailure)
+            assertTrue(runCatching { DayFocusesRepository(db).removeRelatedLink(original.id, oldLink) }.isFailure)
             assertEquals(before, db.dayFocusItemDao().getAllSync())
         }
     }

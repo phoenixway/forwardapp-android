@@ -3,7 +3,9 @@ package com.romankozak.forwardappmobile.data.repository
 import com.romankozak.forwardappmobile.core.data.models.entities.RelatedLink
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusType
-import com.romankozak.forwardappmobile.data.dao.DayFocusItemDao
+import androidx.room.withTransaction
+import com.romankozak.forwardappmobile.data.recurrence.capturePriorityCreation
+import com.romankozak.forwardappmobile.database.AppDatabase
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -12,8 +14,10 @@ import javax.inject.Singleton
 class DayFocusesRepository
     @Inject
     constructor(
-        private val dayFocusItemDao: DayFocusItemDao,
+        private val db: AppDatabase,
     ) {
+        private val dayFocusItemDao = db.dayFocusItemDao()
+
         fun getItemsForDayPlan(dayPlanId: String): Flow<List<DayFocusItem>> = dayFocusItemDao.getItemsForDayPlan(dayPlanId)
 
         suspend fun nextOrderForDayPlan(dayPlanId: String): Long =
@@ -48,8 +52,12 @@ class DayFocusesRepository
                     syncedAt = null,
                     version = 1,
                 )
-            dayFocusItemDao.insert(item)
-            return item
+            return db.withTransaction {
+                db.capturePriorityCreation {
+                    dayFocusItemDao.insert(item)
+                    item
+                }
+            }
         }
 
         suspend fun updateItem(
@@ -94,7 +102,7 @@ class DayFocusesRepository
             )
         }
 
-        suspend fun reorderItems(items: List<DayFocusItem>) {
+        suspend fun reorderItems(items: List<DayFocusItem>) = db.withTransaction {
             val now = System.currentTimeMillis()
             items.forEachIndexed { index, item ->
                 dayFocusItemDao.updateOrder(

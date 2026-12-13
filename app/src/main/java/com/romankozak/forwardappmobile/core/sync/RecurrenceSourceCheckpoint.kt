@@ -78,20 +78,22 @@ internal suspend fun AppDatabase.requireDayReferences(
         it.moveToFirst()
         requireWorkspaceCoverage(it.getInt(0) <= 64 && it.getLong(1) <= 131072) { "Large Day reference set" }
     }
-    val oneOff = task != null && master == null
+    val oneOff = master == null
     if (incoming != null) {
         incoming.requireReferenceIdentity()
         if (task != null && !oneOff) taskProof(task.toCanonicalDaySnapshot())
-        requireWorkspaceCoverage((incoming.role == "RELATED" || oneOff || incoming.matches(expected) ||
-            (master == null && deleted)) && (incoming.isDeleted || !deleted)) { "Reference outside task lifecycle" }
+        requireWorkspaceCoverage((incoming.role == "RELATED" || oneOff || incoming.matches(expected)) && (incoming.isDeleted || !deleted)) { "Reference outside task lifecycle" }
     } else {
         val references = planningReferenceDao().getForOwner(kind, id)
         require(!deleted || references.none { !it.isDeleted }) { "Retired owner still has live references" }
         val sources = references.filter { it.role == "SOURCE" }
         val target = when {
             oneOff -> {
-                // Detached tasks own their references directly. A removed edge can
+                // A standalone Day item owns its references directly. A removed edge can
                 // still explain existing participation, but never recreates a link.
+                requireWorkspaceCoverage(priority == null || references.size == sources.size) {
+                    "Unsupported standalone priority references"
+                }
                 requireWorkspaceCoverage(sources.size <= 1) { "Multiple one-off source histories" }
                 sources.singleOrNull()?.let {
                     it.copy(syncedAt = null).requireReferenceIdentity()
@@ -113,7 +115,7 @@ internal suspend fun AppDatabase.requireDayReferences(
         }
         if (task != null) requireTaskParticipation(task, target, sources.any { !it.isDeleted })
     }
-    return if (oneOff) taskProof(requireNotNull(task).toCanonicalDaySnapshot()) else series?.let(::dayFingerprint)
+    return if (oneOff && task != null) taskProof(task.toCanonicalDaySnapshot()) else series?.let(::dayFingerprint)
 }
 
 internal suspend fun AppDatabase.writeDayReference(id: String, after: Long, json: JsonWriter) {

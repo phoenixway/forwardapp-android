@@ -18,10 +18,10 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     if (!hasCaptureTable("workspace_changes")) return
     if (hasCaptureTable("day_checkpoint_changes")) {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
-            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "progressImpact" }
+            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "priorFocusType" }
         }
         if (upgraded) return
-        // Older journals lack property capture. Coverage 19 negotiates
+        // Older journals lack priority type capture. Coverage 20 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
@@ -37,7 +37,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         estimate INTEGER, strictness TEXT, points INTEGER, budget INTEGER, priorEnd TEXT, priorDeleted INTEGER,
         priorOrder INTEGER, priorScheduled INTEGER, priorDue INTEGER, priorStatus TEXT, priorLevel TEXT,
         detachedFrom TEXT, priorRelationOrder INTEGER, carrySource TEXT, authored INTEGER,
-        priorCompleted INTEGER, priorCompletedAt INTEGER, progressImpact INTEGER)""")
+        priorCompleted INTEGER, priorCompletedAt INTEGER, progressImpact INTEGER, priorFocusType TEXT)""")
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM day_checkpoint_changes WHERE sequence <= NEW.floor;
@@ -89,8 +89,7 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
     val eligible = when {
         insert && table in initialDayTables -> if (table == "planning_scopes") "NEW.kind='DAY'" else "1"
         // Standalone inserts remain full-image barriers unless explicitly marked by their author.
-        insert && task -> "1"
-        insert && focus -> "NEW.recurrenceSeriesId IS NOT NULL"
+        insert && (task || focus) -> "1"
         table == COMPOSITION -> {
             if (insert) "NEW.relationType='COMPONENT_OF'" else """NEW.relationType='COMPONENT_OF'
                 AND ${unchanged("relationOrder", "version", "updatedAt", "isDeleted")}
@@ -142,7 +141,11 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
                 """OR ((($execution) OR (NEW.recurrenceSeriesId IS NULL AND $standalone)) AND $validStatus)
                    OR (NEW.recurrenceSeriesId IS NOT NULL AND
                        ${unchanged(*text, "order", "scheduledTime", "dueTime")})"""
-            } else ""
+            } else {
+                val standalone = unchanged(*text, "type", "budgetPercent", "order")
+                """OR (NEW.recurrenceSeriesId IS NULL AND $standalone)
+                   OR (NEW.recurrenceSeriesId IS NOT NULL AND ${unchanged(*text, "order")})"""
+            }
             """((${unchanged(*text)}) OR (NEW.isDeleted=1 AND $retire) $authored
                 OR (NEW.recurrenceSeriesId IS NOT NULL AND
                 NEW.recurrenceSourceSeriesVersion>OLD.recurrenceSourceSeriesVersion AND $projected))
@@ -172,7 +175,9 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
             OR NEW.recurrenceSourceSeriesVersion IS NOT OLD.recurrenceSourceSeriesVersion END,
             OLD.recurrenceSourceSeriesVersion,OLD.description,OLD.taskType,OLD.priority,
             OLD.estimatedDurationMinutes,OLD.executionStrictness,OLD.points,NULL"""
-        else -> "NEW.isDeleted=1 OR NEW.recurrenceSeriesId IS NOT NULL,OLD.recurrenceSourceSeriesVersion,NULL,NULL,NULL,NULL,NULL,NULL,OLD.budgetPercent"
+        else -> """NEW.isDeleted=1 OR NEW.recurrenceSeriesId IS NOT NULL OR NEW.type IS NOT OLD.type
+            OR NEW.budgetPercent IS NOT OLD.budgetPercent OR NEW.`order` IS NOT OLD.`order`,
+            OLD.recurrenceSourceSeriesVersion,NULL,NULL,NULL,NULL,NULL,NULL,OLD.budgetPercent"""
     }
     val lifecycle = when {
         insert -> "NULL,NULL"
@@ -182,15 +187,17 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
     val details = when {
         insert -> "NULL,NULL,NULL,NULL,NULL"
         task -> "OLD.`order`,OLD.scheduledTime,OLD.dueTime,OLD.status,NULL"
+        focus -> "OLD.`order`,NULL,NULL,NULL,NULL"
         table == TASK_PARTICIPATION -> "OLD.commitmentOrder,NULL,NULL,OLD.status,OLD.priorityLevel"
         else -> "NULL,NULL,NULL,NULL,NULL"
     }
+    val priorFocusType = if (!insert && focus) "OLD.type" else "NULL"
     val completion = if (!insert && task) "OLD.completed,OLD.completedAt" else "NULL,NULL"
     val impact = if (!insert && task) """NEW.recurrenceSeriesId IS NULL AND
         (coalesce(OLD.estimatedDurationMinutes,0)<>coalesce(NEW.estimatedDurationMinutes,0)
          OR (NEW.completed=1 AND max(OLD.points,0)<>max(NEW.points,0)))""" else "NULL"
     val relationOrder = if (!insert && table == COMPOSITION) "OLD.relationOrder" else "NULL"
     return """INSERT INTO day_checkpoint_changes
-        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL,$completion,$impact FROM capture_generation
+        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL,$completion,$impact,$priorFocusType FROM capture_generation
         WHERE length(CAST(NEW.$key AS BLOB))<=4096 AND ($eligible);"""
 }
