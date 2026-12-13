@@ -48,12 +48,12 @@ internal suspend fun AppDatabase.requireThemeCarrySource(themeId: String, plan: 
         verifiedRecurrenceDay(plan)?.start == start) { "Mismatched Day theme carry source" }
 }
 
-internal suspend fun AppDatabase.themeState(id: String): ThemeState {
+internal suspend fun AppDatabase.themeState(id: String, allowRetired: Boolean = false): ThemeState {
     val dao = canonicalDayThemeDao()
     val item = dao.getDayThemeById(id)?.toCanonicalSnapshot()?.copy(syncedAt = null)
         ?: throw WorkspaceFullRequired("Missing Day theme")
     val plan = item.dayPlanId
-    requireWorkspaceCoverage(!item.isDeleted && item.budgetPercent in 0..100 &&
+    requireWorkspaceCoverage((allowRetired || !item.isDeleted) && item.budgetPercent in 0..100 &&
         id == canonicalDayThemeId(plan, item.themeId) && verifiedRecurrenceDay(plan) != null &&
         dayPlanDao().getPlanById(plan)?.isDeleted == false) { "Invalid Day theme owner" }
     requireWorkspaceCoverage(dao.hasLiveThemeDefinition(item.themeId)) {
@@ -67,10 +67,8 @@ internal suspend fun AppDatabase.themeState(id: String): ThemeState {
     val commitment = planningDao().getCommitment(canonicalDayThemeCommitmentId(id).value)
         ?.toPlanningCommitmentStrict(PlanningRoleRegistry.INITIAL)?.copy(syncedAt = null)
         ?: throw WorkspaceFullRequired("Missing Day theme participation")
-    val status = themeStatus(item.isActive)
-    requireWorkspaceCoverage(!commitment.isDeleted && commitment.scopeId.value == plan &&
-        commitment.role == PlanningRoleCode.DAY_THEME && commitment.orientationId == subject &&
-        commitment.status == status && commitment.order == item.order) { "Day theme projection mismatch" }
+    requireWorkspaceCoverage(commitment.scopeId.value == plan && commitment.role == PlanningRoleCode.DAY_THEME &&
+        commitment.orientationId == subject && item.matchesParticipation(commitment)) { "Day theme projection mismatch" }
     val source = commitment.provenance
     if (source.kind == PlanningProvenanceKind.CARRIED_FORWARD) {
         val origin = source.sourceId?.let { planningDao().getCommitment(it) }
@@ -87,6 +85,13 @@ internal suspend fun AppDatabase.themeState(id: String): ThemeState {
 
 private fun themeStatus(active: Boolean) =
     if (active) PlanningCommitmentStatus.ACTIVE else PlanningCommitmentStatus.PAUSED
+
+// A tombstone retains the last daily isActive value. Planning records DROPPED.
+// The editor writes both retirement clocks together, even after budget-only edits.
+private fun DayThemeSnapshot.matchesParticipation(member: PlanningCommitment): Boolean =
+    member.order == order && member.isDeleted == isDeleted &&
+        if (isDeleted) member.status == PlanningCommitmentStatus.DROPPED && member.updatedAt == updatedAt
+        else member.status == themeStatus(isActive)
 
 // Compare both paths, including intermediate pauses that a resume can hide.
 // Ignore repeated projections from budget-only edits and coalesced relays.
@@ -107,14 +112,18 @@ private class ThemePath {
 internal suspend fun AppDatabase.writeDayTheme(
     id: String, after: Long, json: JsonWriter, changedParticipants: MutableSet<String>,
 ) {
-    val state = themeState(id)
+    val state = themeState(id, allowRetired = true)
     val (item, member) = state
+    if (item.isDeleted) {
+        openHelper.writableDatabase.requireBoundedRealization(item.dayPlanId)
+        requireRetiredThemeLinks(item.dayPlanId, setOf(id))
+    }
     json.beginObject().name("family").value(DAY_THEMES).name("id").value(id)
     val daily = ThemePath()
     val planning = ThemePath()
     writeDayPredecessors(json, after, DAY_THEMES, id) { old ->
         val prior = item.copy(version = old.getLong(2), updatedAt = old.getLong(3),
-            order = old.getLong(16), budgetPercent = old.getInt(25), isActive = old.getInt(26) != 0)
+            order = old.getLong(16), budgetPercent = old.getInt(25), isActive = old.getString(26) == "ACTIVE", isDeleted = false)
         daily.add(prior.order, themeStatus(prior.isActive))
         state.themeDigest(prior)
     }
@@ -124,7 +133,7 @@ internal suspend fun AppDatabase.writeDayTheme(
         json.name("version").value(member.version).name("updatedAt").value(requireNotNull(member.updatedAt))
         writeDayPredecessors(json, after, DAY_THEME_PARTICIPATION, member.id.value, "planningPrevious") { old ->
             val prior = member.copy(version = old.getLong(2), updatedAt = if (old.isNull(3)) null else old.getLong(3),
-                order = old.getLong(16), status = PlanningCommitmentStatus.valueOf(old.getString(19)))
+                order = old.getLong(16), status = PlanningCommitmentStatus.valueOf(old.getString(19)), isDeleted = false)
             planning.add(prior.order, prior.status)
             state.memberDigest(prior)
         }
@@ -133,23 +142,24 @@ internal suspend fun AppDatabase.writeDayTheme(
     json.writeCheckpointImage(item, state.result(), "result")
 }
 
-internal suspend fun AppDatabase.applyDayTheme(row: Map<String, Any?>, id: String): String {
+internal suspend fun AppDatabase.applyDayTheme(row: Map<String, Any?>, id: String): DayThemeSnapshot {
     val participationChanged = "planningPrevious" in row
     val image = if (participationChanged) row - "planningPrevious" - "version" - "updatedAt" - "commitmentOrder" - "commitmentStatus" else row
     val next = image.checkpointImage(DayThemeSnapshot::class.java, "result")
-    val current = themeState(id)
+    val current = themeState(id, allowRetired = next.isDeleted)
     val (item, member) = current
     require(next.budgetPercent in 0..100 && item.copy(budgetPercent = next.budgetPercent, order = next.order, isActive = next.isActive,
-        version = next.version, updatedAt = next.updatedAt) == next) { "Invalid Day theme edit" }
+        version = next.version, updatedAt = next.updatedAt, isDeleted = next.isDeleted) == next) { "Invalid Day theme edit" }
     val projected = if (participationChanged) member.copy(order = row.required("commitmentOrder"),
         status = PlanningCommitmentStatus.valueOf(row.required<String>("commitmentStatus")), version = row.required("version"),
-        updatedAt = row.required<Long>("updatedAt")) else member
+        updatedAt = row.required<Long>("updatedAt"), isDeleted = next.isDeleted) else member
     val result = row.required<String>("result")
-    require(projected.order == next.order && projected.status == themeStatus(next.isActive) &&
+    require((!next.isDeleted || participationChanged) && next.matchesParticipation(projected) &&
         ThemeState(next, projected).result() == result) {
         "Incomplete Day theme projection"
     }
-    if (current.result() == result) return item.dayPlanId
+    if (current.result() == result) return item
+    require(!item.isDeleted) { "Conflicting Day theme retirement" }
     require(next.version > item.version && current.themeDigest() in row.required<Set<*>>("previous")) {
         "Conflicting Day theme properties"
     }
@@ -161,6 +171,6 @@ internal suspend fun AppDatabase.applyDayTheme(row: Map<String, Any?>, id: Strin
         planningDao().upsertCommitment(winner.toPlanningCommitmentEntity())
     }
     check(canonicalDayThemeDao().updateDayTheme(next.toCanonicalEntity()) == 1)
-    check(themeState(id).result() == result)
-    return item.dayPlanId
+    check(themeState(id, allowRetired = next.isDeleted).result() == result)
+    return next
 }

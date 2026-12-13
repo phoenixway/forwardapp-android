@@ -95,6 +95,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
     private val inserts = StandaloneTaskAdmission()
     private val priorities = StandalonePriorityAdmission()
     private val themes = DatedThemeAdmission(db)
+    private val retiredThemes = mutableMapOf<String, MutableSet<String>>()
     private val progress = ProgressAdmission(db)
     private val composition = CompositionAdmission(db)
 
@@ -111,7 +112,11 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         when {
             family == "day_plans" -> db.applyInitialDay(row, id)
             family == DATED_THEME -> plans.add(themes.accept(row, id))
-            family == DAY_THEMES -> plans.add(db.applyDayTheme(row, id))
+            family == DAY_THEMES -> {
+                val theme = db.applyDayTheme(row, id)
+                plans.add(theme.dayPlanId)
+                if (theme.isDeleted) retiredThemes.getOrPut(theme.dayPlanId) { mutableSetOf() }.add(id)
+            }
             family == DAY_PROGRESS -> { progress.accept(row, id); plans.add(id) }
             family == SERIES -> db.applySeriesChange(row, id, plans)
             family == DAY_REFERENCES -> owners.add(db.applyDayReference(row, id))
@@ -146,6 +151,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         val journal = WorkspaceOwnerJournal(sql)
         for (plan in plans) {
             sql.requireBoundedRealization(plan)
+            retiredThemes[plan]?.let { db.requireRetiredThemeLinks(plan, it) }
             val before = journal.window()
             db.reconcileRecurringTaskLinks(plan, System.currentTimeMillis())
             requireWorkspaceCoverage(before == journal.window()) { "Incomplete recurring task realization" }

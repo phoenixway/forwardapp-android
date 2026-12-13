@@ -127,8 +127,9 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
         val incoming = batch.associateBy { it.id }
         for (local in canonicalDayThemeDao().themesForCheckpoint(incoming.keys.toList())) {
             val next = incoming.getValue(local.id)
-            if (local.version == next.version && !local.isDeleted && !next.isDeleted) {
-                require(local.budgetPercent == next.budgetPercent) {
+            if (local.version == next.version) {
+                require(local.isDeleted == next.isDeleted) { "Conflicting Day theme retirement" }
+                require(local.isDeleted || local.budgetPercent == next.budgetPercent) {
                     "Conflicting Day theme properties"
                 }
             }

@@ -367,6 +367,7 @@ internal class WifiDeliveryStore(
                         if (manifest.isFullRoomImage) {
                             db.requireClosedSeries()
                             db.requireRetiredTaskMetadata()
+                            db.requireRetiredThemeMetadata()
                         }
                         saveManifest(manifest, Role.RECEIVE)
                         requireNotNull(admission.next.lastReceipt)

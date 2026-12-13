@@ -55,7 +55,7 @@ private suspend fun AppDatabase.checkDatedRule(initial: ThemeState) {
 }
 
 internal suspend fun AppDatabase.writeDatedTheme(id: String, after: Long, json: JsonWriter) {
-    val current = themeState(id)
+    val current = themeState(id, allowRetired = true)
     // Recover the first pair even when a later user edit in this same
     // suffix has already advanced the local order or budget.
     val (item, source) = openHelper.writableDatabase.query("""SELECT carrySource,priorThemeBudget,priorOrder,
@@ -65,7 +65,7 @@ internal suspend fun AppDatabase.writeDatedTheme(id: String, after: Long, json: 
         GROUP BY carrySource,priorThemeBudget,priorOrder""", arrayOf<Any?>(after, DATED_THEME, id)).use { rows ->
         requireWorkspaceCoverage(rows.count == 1 && rows.moveToFirst() && rows.getInt(4) + rows.getInt(6) > 0 &&
             rows.getInt(4) == rows.getInt(5)) { "Incomplete dated theme capture" }
-        current.theme.copy(isActive = true, budgetPercent = rows.getInt(1), order = rows.getLong(2),
+        current.theme.copy(isActive = true, isDeleted = false, budgetPercent = rows.getInt(1), order = rows.getLong(2),
             updatedAt = rows.getLong(3), version = 1L) to rows.getString(0)
     }
     val initial = datedPair(item, source)
