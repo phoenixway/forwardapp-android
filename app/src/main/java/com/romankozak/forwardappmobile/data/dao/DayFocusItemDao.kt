@@ -1,11 +1,10 @@
 package com.romankozak.forwardappmobile.data.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
 import com.romankozak.forwardappmobile.core.data.models.entities.RelatedLink
 import com.romankozak.forwardappmobile.core.data.models.entities.sameReferenceAs
@@ -60,13 +59,13 @@ interface DayFocusItemDao {
     )
     fun getItemsForDayPlan(dayPlanId: String): Flow<List<DayFocusItem>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insert(item: DayFocusItem)
 
     @Update
     suspend fun update(item: DayFocusItem)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAll(items: List<DayFocusItem>)
 
     @Query("SELECT * FROM day_focus_items WHERE id = :itemId LIMIT 1")

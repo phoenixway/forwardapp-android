@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.Context
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.CanonicalRecurringSeriesEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
@@ -24,10 +25,10 @@ data class CanonicalTaskSplitSourceVersion(
 
 @Dao
 interface CanonicalRecurringSeriesDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insert(series: CanonicalRecurringSeriesEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAll(series: List<CanonicalRecurringSeriesEntity>)
 
     @Update

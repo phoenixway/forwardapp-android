@@ -161,11 +161,12 @@ internal class WifiEpochNegotiation(
             val wire = Wire(socket, pair.bindingId)
             val sender = store.negotiationState(pair.bindingId, WifiDeliveryStore.Role.SEND, mode.owners)
             wire.header(capabilities, mode)
+            val requested = reset ?: if (mode == Mode.ROOM_CHECKPOINT) store.expiredRoomEpoch(sender.active) else null
             wire.write(sender)
-            wire.writeToken(reset)
+            wire.writeToken(requested)
             wire.flush()
             wire.requireCommon(capabilities, mode)
-            val target = agree(sender, wire.read(), reset, mode)
+            val target = agree(sender, wire.read(), requested, mode)
             if (mode.owners && sender.active != null && sender.active != target) {
                 require(store.sender(sender.active).pending == null) { "Reconcile pending owner transfer before rebaseline" }
             }

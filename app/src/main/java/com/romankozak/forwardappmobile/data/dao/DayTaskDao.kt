@@ -3,11 +3,10 @@ package com.romankozak.forwardappmobile.data.dao
 
 import androidx.room.Dao
 import androidx.room.Delete
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.Context
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskStatus
@@ -34,10 +33,10 @@ interface DayTaskDao {
     @Query("UPDATE day_tasks SET notes=:notes, updatedAt=:now, syncedAt=NULL, version=version+1 WHERE id=:id AND isDeleted=0")
     suspend fun updateNotesIfLive(id: String, notes: String, now: Long): Int
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertRaw(task: DayTask)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAllRaw(tasks: List<DayTask>)
 
     @Update

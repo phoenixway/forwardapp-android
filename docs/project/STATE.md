@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Day changes in authenticated Room checkpoints
+
+Coverage 9 captures Day, Theme, recurrence and Planning writes in the
+explicit Room delivery store. Eligible task and priority text changes
+travel as guarded deltas. Other Day writes use full recovery. Equal-version
+text ambiguity blocks the receipt. Production devices still use full sync.
+[Scope and recovery](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#day-and-planning-checkpoints-coverage-9)
+
 ## 2026-12-13 - Full Room recovery for Workspace deltas
 
 Coverage 8 starts an authenticated direction with a full Room image, then

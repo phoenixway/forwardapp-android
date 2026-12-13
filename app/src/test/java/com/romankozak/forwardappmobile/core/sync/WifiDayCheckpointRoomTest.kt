@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
+import com.romankozak.forwardappmobile.core.data.models.entities.day_management.CanonicalDayThemeEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.ThemeDefinitionEntity
@@ -235,6 +236,52 @@ class WifiDayCheckpointRoomTest {
             assertEquals("right", b.db.dayTaskDao().getTaskById("t0")?.notes)
             assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
             assertTrue(requireNotNull(a.store.sender(baseline.direction).pending).isFullRoomImage)
+        }
+    }
+
+    @Test fun expiredSuffixRecoversPendingReceiptBeforeNegotiatingAFreshBaseline() = runBlocking {
+        peers { a, b ->
+            a.seed(1)
+            val initial = delivered(a, b)
+            val direction = initial.direction
+            a.db.dayTaskDao().updateNotesIfLive("t0", "pending", 2000L)
+            val frozen = a.store.prepareRecoverable(direction, tmp.root, b.store.receiver(direction), a.full())
+                as WifiPreferencePreparation.Ready
+            val receipt = a.store.withFrozenBody(frozen.manifest, tmp.root) { file ->
+                b.store.receive(frozen.manifest, file, tmp.root, b.store::applyRoomDelta)
+            }
+            a.db.withTransaction {
+                repeat(257) { a.db.dayTaskDao().updateNotesIfLive("t0", "edit $it", 3000L + it) }
+            }
+            assertTrue(WorkspaceOwnerJournal(a.sql).window().floor > frozen.manifest.throughInclusive)
+            assertEquals(WifiPreferenceRound.Recovered(receipt), round(a, b))
+            assertEquals("pending", b.db.dayTaskDao().getTaskById("t0")?.notes)
+            val replacement = delivered(a, b)
+            assertTrue(replacement.isFullRoomImage)
+            assertNull(replacement.fromExclusive)
+            assertNotEquals(direction.epoch, replacement.direction.epoch)
+            assertEquals("edit 256", b.db.dayTaskDao().getTaskById("t0")?.notes)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun replacingAnExistingDayRowIsAnUpdateAndDuplicateThemeIdentityRollsBack() = runBlocking {
+        peers { a, _ ->
+            a.seed(1)
+            val plan = a.db.dayPlanDao().getAllPlansSync().single()
+            a.db.dayPlanDao().insert(plan.copy(name = "edited", version = plan.version + 1))
+            val task = requireNotNull(a.db.dayTaskDao().getTaskById("t0"))
+            a.db.dayTaskDao().insert(task.copy(title = "edited", version = task.version + 1))
+            val dao = a.db.canonicalDayThemeDao()
+            val row = CanonicalDayThemeEntity("d", "theme", day.scopeId, 10, 0, true, 1L, 1L, null, 1L, false)
+            dao.upsertDayThemes(listOf(row))
+            val updated = row.copy(budgetPercent = 20, version = 2)
+            dao.upsertDayThemes(listOf(updated))
+            val history = WorkspaceOwnerJournal(a.sql).window()
+            assertEquals(0L, history.lastUnprovenRemoval)
+            assertTrue(runCatching { dao.upsertDayThemes(listOf(row, row.copy(id = "duplicate"))) }.isFailure)
+            assertEquals(updated, dao.getDayThemeById(row.id))
+            assertEquals(history, WorkspaceOwnerJournal(a.sql).window())
         }
     }
 }

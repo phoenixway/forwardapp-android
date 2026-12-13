@@ -202,3 +202,19 @@ test uses three separate databases with the Workspace owner already present
 on all peers. It exercises the preference scope in process.
 [Protocol tests](https://github.com/phoenixway/forwardapp-android/actions/runs/48741855822)
 [Room tests](https://github.com/phoenixway/forwardapp-android/actions/runs/48741855842)
+
+### Day and Planning capture in the opt-in checkpoint store
+
+Coverage 9 observes all columns except `syncedAt` on the following Room
+211 tables. Insert and physical removal always affect the shared sequence.
+
+| Scope | Tables |
+| --- | --- |
+| Execution | day_plans, day_tasks, day_focus_items, daily_metrics |
+| Theme and recurrence | theme_definitions, day_themes, day_theme_assignment_documents, canonical_recurring_series |
+| Common Planning | planning_scopes, planning_commitments, planning_references, planning_commitment_relations |
+| Extensions | day_planning_scope_extensions, tactical_planning_scope_extensions, strategic_planning_scope_extensions |
+
+Legacy theme documents, activation markers and DataStore are outside this
+capture. Only guarded task and priority text edits have a sparse body.
+[Protocol and fallback](WIFI-INCREMENTAL-DELIVERY.md#day-and-planning-checkpoints-coverage-9)

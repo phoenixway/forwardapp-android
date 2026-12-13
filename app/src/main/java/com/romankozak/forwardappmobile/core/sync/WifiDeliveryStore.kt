@@ -68,6 +68,17 @@ internal class WifiDeliveryStore(
         WifiEpochState(localGeneration(), stored(binding, role)?.direction)
     }
 
+    /** Start a fresh full cut for an offline peer. A frozen transfer always reconciles first. */
+    suspend fun expiredRoomEpoch(direction: WifiDeliveryDirection?): String? = db.withTransaction {
+        if (direction?.coverageVersion != RECOVERABLE_WORKSPACE_COVERAGE) return@withTransaction null
+        val sender = readSender(direction)
+        val cursor = sender.acknowledgedThrough ?: return@withTransaction null
+        val window = windowFor(direction)
+        direction.epoch.takeIf {
+            sender.pending == null && window.lastUnprovenRemoval == 0L && cursor < window.floor
+        }
+    }
+
     private fun clearBody(binding: String) =
         sql.execSQL("DELETE FROM wifi_delivery_body WHERE binding=?", arrayOf(binding))
 

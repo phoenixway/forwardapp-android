@@ -4,6 +4,9 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.CanonicalDayThemeEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayThemeAssignmentDocumentEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.ThemeDefinitionEntity
@@ -45,7 +48,7 @@ interface CanonicalDayThemeDao {
     @Query("SELECT * FROM theme_definitions WHERE id = :id LIMIT 1")
     suspend fun getThemeDefinitionById(id: String): ThemeDefinitionEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertThemeDefinitions(items: List<ThemeDefinitionEntity>)
 
     /** Canonical Theme common fields are projected without creating extension sync authority. */
@@ -98,8 +101,18 @@ interface CanonicalDayThemeDao {
     @Query("SELECT * FROM day_themes WHERE dayPlanId = :dayPlanId")
     fun observeDayThemesForDay(dayPlanId: String): Flow<List<CanonicalDayThemeEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertDayThemes(items: List<CanonicalDayThemeEntity>)
+    // A secondary unique key also protects (dayPlanId, themeId). A collision with
+    // a different id must fail instead of replacing that identity or dropping a write.
+    @Update
+    suspend fun updateDayTheme(item: CanonicalDayThemeEntity): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertDayTheme(item: CanonicalDayThemeEntity)
+
+    @Transaction
+    suspend fun upsertDayThemes(items: List<CanonicalDayThemeEntity>) {
+        for (item in items) if (updateDayTheme(item) == 0) insertDayTheme(item)
+    }
 
     /** Derived compatibility projection; DAY.THEME commitment owns order and planning status. */
     @Query(
@@ -138,7 +151,7 @@ interface CanonicalDayThemeDao {
     @Query("SELECT * FROM day_theme_assignment_documents WHERE dayPlanId = :dayPlanId LIMIT 1")
     fun observeAssignmentDocumentByDayPlanId(dayPlanId: String): Flow<DayThemeAssignmentDocumentEntity?>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertAssignmentDocuments(items: List<DayThemeAssignmentDocumentEntity>)
 
     @Query(

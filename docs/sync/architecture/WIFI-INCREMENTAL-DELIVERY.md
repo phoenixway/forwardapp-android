@@ -659,6 +659,9 @@ continue to use full exchange.
 
 ### Recoverable Workspace rounds (coverage 8)
 
+Historical capability. Coverage 9 below supersedes this handshake and
+retains its full-image and rejection protocol.
+
 The opt-in `exchangeRecoverableWorkspaces` and `acceptRecoverableWorkspaces`
 entry points require mode 4 and capability 512 on both ends of the
 authenticated connection. A new epoch separates these rounds from coverage
@@ -705,3 +708,50 @@ still requires a new negotiated epoch. Full-image recovery does not extend
 change capture to every family present in the full snapshot. Production
 phones continue to exchange full snapshots until coverage and listener
 integration are complete.
+
+### Day and Planning checkpoints (coverage 9)
+
+Both authenticated endpoints require mode 4 and capability 1024. Previous
+epochs need a new full cut. Finish any pending work using the matching
+protocol before upgrading. Production phone routing remains on full sync.
+
+The explicit Room delivery store installs Day triggers alongside owner
+capture. The local table `day_checkpoint_changes` is SEMANTIC_NOT_HIERARCHY.
+It shares the 256-event suffix, generation, floor and physical removal fence
+with Workspace capture. Replacement clears the suffix. The full image must
+include the canonical Theme arrays and composition-format Planning arrays.
+The existing Day, recurrence and Planning owners retain authority.
+
+* For live one-off tasks and priorities, an UPDATE limited to title, notes,
+  increasing version and timestamp can emit a sparse edit. The journal
+  retains the previous text and revision for each eligible change. Freeze
+  takes the earliest predecessor since the cursor and the current row in
+  the same transaction. Prior and resulting text each fit 8 KiB, identifiers
+  fit 4 KiB and the row's stored text fits 128 KiB. Larger edits use full
+  recovery. Updates confined to `syncedAt` produce no change.
+* After the three Workspace arrays, every delta includes `dayText`. Each
+  record carries family, id, previous, result, title, nullable notes, version
+  and updatedAt. Both digests use SHA-256 of UTF-8 Gson output for the
+  canonical Day snapshot with sync bookkeeping cleared. They bind the text
+  to the rest of the row, including its Day and realization links. Different
+  serializations can conservatively trigger full recovery.
+* The receiver validates the live parent and exact previous and resulting
+  images. An identical result is inert. An unavailable predecessor or
+  incompatible context rolls back the entire batch before requesting a
+  full image. Full admission rejects differing live one-off text at the
+  same version, preserving the pending transfer and both edits. There is
+  no Day conflict chooser in this prototype. A newer explicit revision
+  on the receiving device can resolve the ambiguity before retry.
+* Inserts, tombstones, series, theme assignments, Planning and other
+  changes outside the text subset trigger full merge. A physical deletion
+  or primary key change still needs evidence. When an acknowledged prefix
+  falls behind the floor, the initiator requests a fresh epoch on the next
+  handshake, only after pending work has been reconciled and with no
+  unproven removals. A suffix expiring during negotiation can still return
+  rebaseline-required and needs a new connection.
+
+`WifiDayCheckpointRoomTest` uses two file-backed databases, production
+export, paged writer, indexed merge and loopback TLS. Activation services
+and unrelated repositories are doubles. This covers a bounded Day fixture,
+without establishing whole-app idle, end-to-end phone performance or a
+constant-memory full importer.
