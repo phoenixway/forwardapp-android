@@ -41,7 +41,7 @@ internal fun CanonicalRecurringSeriesSnapshot.checkpointSeries(): RecurringSerie
     fun RecurringFocusTemplate.supported() = relatedLinks.isEmpty() && sourceOrientationId?.isBlank() != true
     val simple = when (series) {
         is RecurringTaskSeries -> with(series.template) {
-            planningSource == null && goalId == null && projectId == null &&
+            goalId == null && projectId == null &&
                 linkedProjectIds.isEmpty() && linkedAttachmentIds.isEmpty()
         }
         is RecurringFocusSeries -> series.template.supported()
@@ -86,7 +86,7 @@ internal suspend fun AppDatabase.applySeriesChange(
             endDayKey = oldEnd, isDeleted = current.isDeleted, version = current.version)
         requireWorkspaceCoverage(!current.isDeleted && next.version > current.version && original == current &&
             (oldEnd == null || (newEnd != null && newEnd <= oldEnd)) &&
-            current.checkpointSeries().priorityOrientation() == master.priorityOrientation()) {
+            current.checkpointSeries().creationTarget() == master.creationTarget()) {
             "Series identity or lifecycle differs"
         }
     }

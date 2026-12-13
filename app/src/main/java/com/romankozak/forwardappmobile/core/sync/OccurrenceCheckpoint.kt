@@ -17,7 +17,7 @@ import com.romankozak.forwardappmobile.shared.core.domain.recurrence.recurringSe
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringSeriesKind
 
 // Independent keyed materializations can have different wall clocks on their first revision.
-private fun DayTaskSnapshot.proof() = dayFingerprint(if (version == 1L) copy(updatedAt = createdAt) else this)
+private fun DayTaskSnapshot.proof() = dayFingerprint(if (recurrence != null && version == 1L) copy(updatedAt = createdAt) else this)
 private fun DayFocusItemSnapshot.proof() =
     dayFingerprint(if (recurrence != null && version == 1L) copy(updatedAt = createdAt) else this)
 
@@ -44,11 +44,16 @@ private suspend fun AppDatabase.originProof(
     return dayFingerprint(series)
 }
 
-private suspend fun AppDatabase.taskProof(task: DayTaskSnapshot): String {
+internal suspend fun AppDatabase.taskProof(task: DayTaskSnapshot): String? {
     requireWorkspaceCoverage(task.version > 0 && task.projectId == null &&
         task.goalId == null && task.activityRecordId == null && task.entityId == null &&
         task.linkedProjectIds.isNullOrEmpty() && task.linkedAttachmentIds.isNullOrEmpty() &&
         task.recurringTaskId == null && task.nextOccurrenceTime == null) { "Task has external dependencies" }
+    if (task.recurrence == null) {
+        requireWorkspaceCoverage(task.isDeleted && task.realizesOverride == null &&
+            verifiedRecurrenceDay(task.dayPlanId) != null) { "Not a retired task" }
+        return null
+    }
     if (!task.isDeleted) {
         checkPriorityLinks(task.dayPlanId, DayTaskLinks(requireNotNull(task.realizedDayFocusItemIds), task.realizesOverride), true)
     }
@@ -74,7 +79,9 @@ private fun Cursor.priorTask(next: DayTaskSnapshot): String? {
         recurrence = next.recurrence?.copy(sourceSeriesVersion = getLong(6)),
         description = getString(7), taskType = getString(8), priority = getString(9),
         estimatedDurationMinutes = if (isNull(10)) null else getLong(10), executionStrictness = getString(11),
-        points = getInt(12)).proof()
+        points = getInt(12), order = getLong(16),
+        scheduledTime = if (isNull(17)) null else getLong(17),
+        dueTime = if (isNull(18)) null else getLong(18)).proof()
 }
 
 private fun Cursor.priorFocus(next: DayFocusItemSnapshot): String? {
@@ -90,6 +97,7 @@ internal suspend fun AppDatabase.writeOccurrence(family: String, id: String, aft
     if (family == "day_tasks") {
         val task = requireNotNull(dayTaskDao().getTaskById(id)).toCanonicalDaySnapshot()
         val series = taskProof(task)
+        requireDaySource(DaySourceOwner("DAY_TASK", id))
         writeDayPredecessors(json, after, family, id) { it.priorTask(task) }
         json.writeRecurrenceImage(task, series)
     } else {
@@ -97,7 +105,7 @@ internal suspend fun AppDatabase.writeOccurrence(family: String, id: String, aft
         val focus = requireNotNull(dayFocusItemDao().getByIdForCanonicalRecurrenceSync(id))
             .copy(syncedAt = null).toCanonicalDaySnapshot()
         val series = priorityProof(focus)
-        requirePrioritySource(id)
+        requireDaySource(DaySourceOwner("DAY_FOCUS", id))
         writeDayPredecessors(json, after, family, id) { it.priorFocus(focus) }
         json.writeRecurrenceImage(focus, series)
     }
@@ -114,6 +122,7 @@ internal suspend fun AppDatabase.applyOccurrence(row: Map<String, Any?>, family:
         val local = dao.getTaskById(id)
         val current = local?.toCanonicalDaySnapshot()
         if (current?.proof() == next.proof()) return next.dayPlanId
+        requireWorkspaceCoverage(next.recurrence != null || current != null) { "Missing one-off task predecessor" }
         requireWorkspaceCoverage(current?.proof() in previous && (current == null ||
             (current.createdAt == next.createdAt && current.version < next.version && current.dayPlanId == next.dayPlanId &&
                 current.recurrence?.seriesId == next.recurrence?.seriesId && !current.isDeleted))) {

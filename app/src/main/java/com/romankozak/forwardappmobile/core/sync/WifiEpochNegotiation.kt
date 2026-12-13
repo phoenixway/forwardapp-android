@@ -293,7 +293,7 @@ internal class WifiEpochNegotiation(
         const val MAGIC = 0x4641574e // FAWN
         const val PREFERENCE_DELIVERY = 8 // Manual conflict resolution and a fresh baseline for old cursors.
         const val OWNER_DELIVERY = 256
-        const val ROOM_DELIVERY = 8192
+        const val ROOM_DELIVERY = 16384
         const val MODE_MASK = 6
     }
 }

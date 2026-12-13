@@ -1,6 +1,11 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import android.content.Context
+import androidx.room.withTransaction
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationEntity
+import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceMaterializationAdapter
+import com.romankozak.forwardappmobile.data.recurrence.toCanonicalSeries
 import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
@@ -29,11 +34,11 @@ abstract class WifiDayCheckpointFixture {
     internal val prefix = UUID.randomUUID().toString()
     internal val day = PersonalPlanningDay(LocalDate.parse("2030-03-31"), ZoneId.of("Europe/Kyiv"))
     private val aId by lazy { wifiTestIdentity(tmp.root, "a") }
-    private val bId by lazy { wifiTestIdentity(tmp.root, "b") }
+    internal val bId by lazy { wifiTestIdentity(tmp.root, "b") }
     internal val ab by lazy { aId.confirm(bId.certificate) }
     internal val ba by lazy { bId.confirm(aId.certificate) }
 
-    @After fun cleanup() { listOf("A", "B", "reference").forEach { context.deleteDatabase(prefix + it) } }
+    @After fun cleanup() { listOf("A", "B", "C", "reference").forEach { context.deleteDatabase(prefix + it) } }
 
     internal suspend fun peers(block: suspend (WifiTestNode, WifiTestNode) -> Unit) {
         WifiTestNode.open(context, prefix + "A", true).use { a ->
@@ -73,12 +78,17 @@ abstract class WifiDayCheckpointFixture {
         })
     }
 
-    internal suspend fun round(a: WifiTestNode, b: WifiTestNode, reverse: Boolean = false): WifiPreferenceRound {
+    internal suspend fun round(a: WifiTestNode, b: WifiTestNode, reverse: Boolean = false): WifiPreferenceRound =
+        exchange(a, b, if (reverse) ba else ab, if (reverse) ab else ba)
+
+    internal suspend fun exchange(
+        a: WifiTestNode, b: WifiTestNode, outgoing: WifiPairChannel, incoming: WifiPairChannel,
+    ): WifiPreferenceRound {
         val source = a.full()
         val target = b.full()
         val (left, right) = wifiLoopback(
-            { WifiEpochNegotiation(a.store, if (reverse) ba else ab).exchangeRecoverableWorkspaces(it, tmp.root, source) },
-            { WifiEpochNegotiation(b.store, if (reverse) ab else ba).acceptRecoverableWorkspaces(it, tmp.root, target) },
+            { WifiEpochNegotiation(a.store, outgoing).exchangeRecoverableWorkspaces(it, tmp.root, source) },
+            { WifiEpochNegotiation(b.store, incoming).acceptRecoverableWorkspaces(it, tmp.root, target) },
         )
         if (left.isFailure && right.isFailure) left.exceptionOrNull()?.addSuppressed(right.exceptionOrNull()!!)
         return left.getOrThrow().also { assertEquals(it, right.getOrThrow()) }
@@ -86,4 +96,42 @@ abstract class WifiDayCheckpointFixture {
 
     internal suspend fun delivered(a: WifiTestNode, b: WifiTestNode) =
         (round(a, b) as WifiPreferenceRound.Delivered).receipt.manifest
+
+    internal suspend fun compareFullMerge(a: WifiTestNode, b: WifiTestNode) {
+        WifiTestNode.open(context, prefix + "reference", true).use { ref ->
+            val image = tmp.newFile()
+            a.full().write(image)
+            ref.full().withPreparedMerge(image, { ref.db.requireCompatibleDayText(it) }) { merge ->
+                ref.db.withTransaction { merge() }
+            }
+            assertEquals(ref.db.planningReferenceDao().getAll(), b.db.planningReferenceDao().getAll())
+            assertEquals(ref.db.planningDao().getAllCommitments().toSet(), b.db.planningDao().getAllCommitments().toSet())
+            fun byPlan(tasks: List<DayTask>) = tasks.associateBy { it.id }
+            assertEquals(byPlan(ref.db.dayTaskDao().getAllTasksSync()), byPlan(b.db.dayTaskDao().getAllTasksSync()))
+            assertEquals(ref.db.dayFocusItemDao().getAllSync().associateBy { it.id },
+                b.db.dayFocusItemDao().getAllSync().associateBy { it.id })
+            assertEquals(ref.db.canonicalRecurringSeriesDao().getAllSync().map { it.toCanonicalSeries() }.toSet(),
+                b.db.canonicalRecurringSeriesDao().getAllSync().map { it.toCanonicalSeries() }.toSet())
+            assertEquals(ref.db.dayPlanDao().getAllPlansSync().associateBy { it.id },
+                b.db.dayPlanDao().getAllPlansSync().associateBy { it.id })
+            assertEquals(ref.db.dayPlanningScopeExtensionDao().getAll().toSet(),
+                b.db.dayPlanningScopeExtensionDao().getAll().toSet())
+        }
+    }
+
+    internal suspend fun WifiTestNode.tomorrow(
+        materializer: CanonicalRecurrenceMaterializationAdapter, now: Long = 6000L,
+    ): String {
+        val next = PersonalPlanningDay(day.date.plusDays(1), day.zone)
+        CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(),
+            mockk(relaxed = true)).createOrUpdate(next.start, null, 5000L, next.zone)
+        materializer.materializeForPlan(next.scopeId, now)
+        return next.scopeId
+    }
+
+    internal suspend fun WifiTestNode.orientation() {
+        db.orientationDao().upsertManagedSubjects(listOf(
+            ManagedSubjectEntity("o", "ORIENTATION", "Meaning", null, 1, 1, null, false, 1)))
+        db.orientationDao().upsertOrientations(listOf(OrientationEntity("o", "INTENT", null, "UNSET")))
+    }
 }

@@ -1,12 +1,8 @@
 package com.romankozak.forwardappmobile.core.sync
 
-import androidx.room.withTransaction
-import com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectEntity
-import com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationEntity
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusType
-import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.TaskExecutionStrictness
 import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayPlanningAdapter
 import com.romankozak.forwardappmobile.data.planning.day.PersonalPlanningDay
@@ -76,27 +72,6 @@ class WifiRecurrenceCheckpointRoomTest : WifiDayCheckpointFixture() {
         }
     }
 
-    private suspend fun compareFullMerge(a: WifiTestNode, b: WifiTestNode) {
-        WifiTestNode.open(context, prefix + "reference", true).use { ref ->
-            val image = tmp.newFile()
-            a.full().write(image)
-            ref.full().withPreparedMerge(image, { ref.db.requireCompatibleDayText(it) }) { merge ->
-                ref.db.withTransaction { merge() }
-            }
-            assertEquals(ref.db.planningReferenceDao().getAll(), b.db.planningReferenceDao().getAll())
-            fun byPlan(tasks: List<DayTask>) = tasks.associateBy { it.id }
-            assertEquals(byPlan(ref.db.dayTaskDao().getAllTasksSync()), byPlan(b.db.dayTaskDao().getAllTasksSync()))
-            assertEquals(ref.db.dayFocusItemDao().getAllSync().associateBy { it.id },
-                b.db.dayFocusItemDao().getAllSync().associateBy { it.id })
-            assertEquals(ref.db.canonicalRecurringSeriesDao().getAllSync().map { it.toCanonicalSeries() }.toSet(),
-                b.db.canonicalRecurringSeriesDao().getAllSync().map { it.toCanonicalSeries() }.toSet())
-            assertEquals(ref.db.dayPlanDao().getAllPlansSync().associateBy { it.id },
-                b.db.dayPlanDao().getAllPlansSync().associateBy { it.id })
-            assertEquals(ref.db.dayPlanningScopeExtensionDao().getAll().toSet(),
-                b.db.dayPlanningScopeExtensionDao().getAll().toSet())
-        }
-    }
-
     @Test fun equalVersionTemplateConflictRollsBackAndPreservesTheReceipt() = runBlocking {
         peers { a, b ->
             a.seed(0)
@@ -122,22 +97,6 @@ class WifiRecurrenceCheckpointRoomTest : WifiDayCheckpointFixture() {
 
     private val daily = RecurrenceRule(RecurrenceFrequency.DAILY, 1, null)
     private val alternate = RecurrenceRule(RecurrenceFrequency.DAILY, 2, null)
-
-    private suspend fun WifiTestNode.tomorrow(
-        materializer: CanonicalRecurrenceMaterializationAdapter, now: Long = 6000L,
-    ): String {
-        val next = PersonalPlanningDay(day.date.plusDays(1), day.zone)
-        CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(),
-            mockk(relaxed = true)).createOrUpdate(next.start, null, 5000L, next.zone)
-        materializer.materializeForPlan(next.scopeId, now)
-        return next.scopeId
-    }
-
-    private suspend fun WifiTestNode.orientation() {
-        db.orientationDao().upsertManagedSubjects(listOf(
-            ManagedSubjectEntity("o", "ORIENTATION", "Meaning", null, 1, 1, null, false, 1)))
-        db.orientationDao().upsertOrientations(listOf(OrientationEntity("o", "INTENT", null, "UNSET")))
-    }
 
     @Test fun independentlyMaterializedSourcedPrioritiesConvergeInBothDirections() = runBlocking {
         peers { a, b ->

@@ -122,24 +122,9 @@ class CanonicalPlanningSyncStore(
 
             incomingCommitments.forEach { incoming ->
                 val local = localCommitments[incoming.id]
-                val incomingClock = incoming.updatedAt
-                val localClock = local?.updatedAt
-                val winner =
-                    when {
-                        local == null -> incoming
-                        carryWinners.containsKey(incoming.id) -> carryWinners.getValue(incoming.id).takeUnless { it == local }
-                        incoming.version > local.version -> incoming
-                        incoming.version < local.version -> null
-                        incoming.sameTransportSemanticState(local) -> null
-                        incomingClock != null && localClock != null &&
-                            incoming.copy(updatedAt = localClock).sameTransportSemanticState(local) &&
-                            (database.isInitialKeyedRecurrenceParticipation(incoming) || database.isInitialPersonalDayThemeCarry(incoming)) ->
-                            incoming.takeIf { incomingClock > localClock }
-                        else ->
-                            throw PlanningMergeConflictException(
-                                "Equal-version Planning commitment divergence for ${incoming.id.value}",
-                            )
-                    }
+                val carry = carryWinners[incoming.id]
+                val winner = if (carry != null) carry.takeUnless { it == local }
+                    else database.commitmentWinner(local, incoming)
 
                 winner?.copy(syncedAt = null)?.let {
                     prospectiveCommitments[it.id] = it
@@ -297,7 +282,7 @@ private fun PlanningScopeSnapshot.toPlanningScopeTransportStrict(): PlanningScop
         throw IllegalArgumentException("Malformed Planning scope snapshot id=$id", failure)
     }
 
-private fun PlanningCommitmentSnapshot.toPlanningCommitmentTransportStrict(
+internal fun PlanningCommitmentSnapshot.toPlanningCommitmentTransportStrict(
     roleRegistry: PlanningRoleRegistry,
 ): PlanningCommitment =
     try {
@@ -368,6 +353,29 @@ private fun requireStableScopeIdentity(
 ) {
     require(local.kind == incoming.kind && local.createdAt == incoming.createdAt) {
         "Planning scope durable identity cannot change for ${local.id.value}"
+    }
+}
+
+/** Shared revision arbitration after any theme carry reconciliation. */
+internal suspend fun AppDatabase.commitmentWinner(
+    local: PlanningCommitment?,
+    incoming: PlanningCommitment,
+): PlanningCommitment? {
+    if (local == null) return incoming
+    requireStableCommitmentIdentity(local, incoming)
+    val incomingClock = incoming.updatedAt
+    val localClock = local.updatedAt
+    return when {
+        incoming.version > local.version -> incoming
+        incoming.version < local.version -> null
+        incoming.sameTransportSemanticState(local) -> null
+        incomingClock != null && localClock != null &&
+            incoming.copy(updatedAt = localClock).sameTransportSemanticState(local) &&
+            (isInitialKeyedRecurrenceParticipation(incoming) || isInitialPersonalDayThemeCarry(incoming)) ->
+            incoming.takeIf { incomingClock > localClock }
+        else -> throw PlanningMergeConflictException(
+            "Equal-version Planning commitment divergence for ${incoming.id.value}",
+        )
     }
 }
 
