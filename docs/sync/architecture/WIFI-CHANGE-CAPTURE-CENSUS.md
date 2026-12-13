@@ -230,3 +230,12 @@ Template projections retain previous version, origin revision, task fields,
 priority budget and prior Realizes data. Any unsupported intervening edit
 forces full recovery for the range. No new domain authority is introduced.
 [Admission and limits](WIFI-INCREMENTAL-DELIVERY.md#standalone-recurrence-delivery-coverage-11)
+
+### Recurrence lifecycle and priority provenance
+
+Coverage 12 records previous end dates and deletion flags for series,
+occurrences, retired one-off priorities and typed priority SOURCE rows.
+Other reference changes remain full-image barriers. A schedule split
+retains individual old and new identities. The journal stores transport
+evidence only. Recurrence V2 and Planning V3 retain their existing authority.
+[Admission and limits](WIFI-INCREMENTAL-DELIVERY.md#priority-sources-and-recurrence-lifecycle-coverage-12)

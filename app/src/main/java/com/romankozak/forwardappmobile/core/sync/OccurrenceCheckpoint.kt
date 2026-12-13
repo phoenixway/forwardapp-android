@@ -18,7 +18,8 @@ import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringSe
 
 // Independent keyed materializations can have different wall clocks on their first revision.
 private fun DayTaskSnapshot.proof() = dayFingerprint(if (version == 1L) copy(updatedAt = createdAt) else this)
-private fun DayFocusItemSnapshot.proof() = dayFingerprint(if (version == 1L) copy(updatedAt = createdAt) else this)
+private fun DayFocusItemSnapshot.proof() =
+    dayFingerprint(if (recurrence != null && version == 1L) copy(updatedAt = createdAt) else this)
 
 private suspend fun AppDatabase.originProof(
     id: String, plan: String, deleted: Boolean, origin: RecurrenceOriginSnapshot?, kind: RecurringSeriesKind,
@@ -48,7 +49,9 @@ private suspend fun AppDatabase.taskProof(task: DayTaskSnapshot): String {
         task.goalId == null && task.activityRecordId == null && task.entityId == null &&
         task.linkedProjectIds.isNullOrEmpty() && task.linkedAttachmentIds.isNullOrEmpty() &&
         task.recurringTaskId == null && task.nextOccurrenceTime == null) { "Task has external dependencies" }
-    if (!task.isDeleted) checkPriorityLinks(task.dayPlanId, DayTaskLinks(requireNotNull(task.realizedDayFocusItemIds), task.realizesOverride), true)
+    if (!task.isDeleted) {
+        checkPriorityLinks(task.dayPlanId, DayTaskLinks(requireNotNull(task.realizedDayFocusItemIds), task.realizesOverride), true)
+    }
     return originProof(task.id, task.dayPlanId, task.isDeleted, task.recurrence, RecurringSeriesKind.TASK)
 }
 

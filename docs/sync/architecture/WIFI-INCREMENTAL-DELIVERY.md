@@ -805,7 +805,7 @@ values never travel in this proof. Replaying an identical result is inert.
 
 ### Standalone recurrence delivery (coverage 11)
 
-The authenticated Room prototype requires mode 4, capability 4096 and a
+Coverage 11 used mode 4, capability 4096 and a
 fresh baseline. Previous clients must finish pending transfers before
 upgrading. The Day journal now includes prior values of the fields a
 template can change. It remains local SEMANTIC_NOT_HIERARCHY state.
@@ -852,3 +852,35 @@ indexed full merge. Reverse baseline returns to idle. The conflict case
 retains the last receipt and both independent template edits. These are
 Room and loopback tests with the activation and unrelated service doubles
 described above. Physical phone performance remains unmeasured.
+
+### Priority sources and recurrence lifecycle (coverage 12)
+
+The opt-in Room path uses mode 4, capability 8192 and a fresh directional
+baseline. Drain old transfers before upgrading. Only the local journal and
+its triggers are replaced. The generation, deletion fence and domain tables
+stay intact. Phone routing is unchanged.
+
+* A schedule change closes the existing series and creates a successor with
+  its own rule and ID. The old end can only move earlier. Closing on the
+  first occurrence allows the day immediately before the start as an empty
+  range. Deleted occurrences still have to match their original rule, Day
+  and deterministic ID. Live ones must fit the current inclusive range.
+  Authored replacements can have a wall-clock creation timestamp. Updates
+  must preserve it.
+* Priority conversion includes retirement of the original one-off item,
+  the new series and occurrence, and the typed Planning references.
+  Only canonical DAY_FOCUS → ORIENTATION SOURCE records are eligible.
+  The receiver checks the target against the series and validates each
+  owner with the same Planning reference merge rules as full recovery.
+  Per-owner reads are limited to 64 references and 128 KiB of text.
+  Missing or ambiguous source history requires full recovery. An explicit
+  source tombstone suppresses rematerialization.
+* The receiver checks affected series after the entire delta. Full recovery
+  checks the resulting database before publishing its receipt. A live
+  occurrence stranded by a shorter schedule or retired master blocks
+  promotion, including when only the receiving peer created that Day.
+  Equal-version lifecycle conflicts also block full admission. No occurrence
+  is silently removed to resolve a conflict.
+* Task Planning sources and participation, related links, detached one-offs
+  created during a split and unsupported changes still use full exchange.
+  The existing image, event and plan limits apply.

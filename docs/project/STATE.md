@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Recurring priority provenance and series lifecycle
+
+Coverage 12 carries Orientation-backed priority conversion, source history,
+schedule splits and series retirement in the authenticated Room prototype.
+A receiver-only live occurrence beyond a closed series blocks the receipt.
+Production phone sync remains on full snapshots.
+[Scope and conflict checks](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#priority-sources-and-recurrence-lifecycle-coverage-12)
+
 ## 2026-12-13 - Standalone recurrence delivery
 
 Coverage 11 adds initial personal days, standalone recurring task and

@@ -123,21 +123,53 @@ class WifiRecurrenceCheckpointRoomTest : WifiDayCheckpointFixture() {
     private val daily = RecurrenceRule(RecurrenceFrequency.DAILY, 1, null)
     private val alternate = RecurrenceRule(RecurrenceFrequency.DAILY, 2, null)
 
-    private suspend fun WifiTestNode.tomorrow(materializer: CanonicalRecurrenceMaterializationAdapter): String {
+    private suspend fun WifiTestNode.tomorrow(
+        materializer: CanonicalRecurrenceMaterializationAdapter, now: Long = 6000L,
+    ): String {
         val next = PersonalPlanningDay(day.date.plusDays(1), day.zone)
         CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(),
             mockk(relaxed = true)).createOrUpdate(next.start, null, 5000L, next.zone)
-        materializer.materializeForPlan(next.scopeId, 6000L)
+        materializer.materializeForPlan(next.scopeId, now)
         return next.scopeId
+    }
+
+    private suspend fun WifiTestNode.orientation() {
+        db.orientationDao().upsertManagedSubjects(listOf(
+            ManagedSubjectEntity("o", "ORIENTATION", "Meaning", null, 1, 1, null, false, 1)))
+        db.orientationDao().upsertOrientations(listOf(OrientationEntity("o", "INTENT", null, "UNSET")))
+    }
+
+    @Test fun independentlyMaterializedSourcedPrioritiesConvergeInBothDirections() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            a.orientation()
+            val series = RecurringFocusSeries("priority", 1000, 1000, null, false, 1, daily,
+                day.date.toString(), null, RecurringFocusTemplate("Focus", null, emptyList(), 10, sourceOrientationId = "o"))
+            a.db.canonicalRecurringSeriesDao().insert(series.toAndroidEntity())
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertTrue((round(b, a, reverse = true) as WifiPreferenceRound.Delivered).receipt.manifest.isFullRoomImage)
+            val next = a.tomorrow(CanonicalRecurrenceMaterializationAdapter(
+                a.db, Dispatchers.Unconfined, recurrencePlanningSources(a.db)), 7000L)
+            b.tomorrow(CanonicalRecurrenceMaterializationAdapter(
+                b.db, Dispatchers.Unconfined, recurrencePlanningSources(b.db)), 8000L)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            val reply = round(b, a, reverse = true) as WifiPreferenceRound.Delivered
+            assertFalse(reply.receipt.manifest.isFullRoomImage)
+            val expected = b.db.planningReferenceDao().getAll().single()
+            assertEquals(8000L, expected.updatedAt)
+            assertEquals(expected, a.db.planningReferenceDao().getAll().single())
+            assertEquals(expected.ownerId, a.db.dayFocusItemDao().getItemsForDayPlanSync(next).single().id)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(WifiPreferenceRound.Idle, round(b, a, reverse = true))
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
     }
 
     @Test fun orientationPriorityConversionMaterializationSplitAndRemovalMatchFullMerge() = runBlocking {
         peers { a, b ->
             a.seed(0)
             val db = a.db
-            db.orientationDao().upsertManagedSubjects(listOf(
-                ManagedSubjectEntity("o", "ORIENTATION", "Meaning", null, 1, 1, null, false, 1)))
-            db.orientationDao().upsertOrientations(listOf(OrientationEntity("o", "INTENT", null, "UNSET")))
+            a.orientation()
             val bridge = FocusRecurrenceSourceBridge(db, CanonicalPlanningReferenceRepository(db))
             bridge.materialize("p", "o", 2000L)
             assertTrue(delivered(a, b).isFullRoomImage)
@@ -195,7 +227,11 @@ class WifiRecurrenceCheckpointRoomTest : WifiDayCheckpointFixture() {
         }
     }
 
-    @Test fun receiverOnlyFutureOccurrenceBlocksRetirementAndRollsBackReceipt() = runBlocking {
+    @Test fun receiverOnlyFutureOccurrenceBlocksRetirementAndRollsBackReceipt() = retirementConflict(false)
+
+    @Test fun fullRecoveryCannotBypassReceiverOnlyOccurrenceConflict() = retirementConflict(true)
+
+    private fun retirementConflict(forceFull: Boolean) = runBlocking {
         peers { a, b ->
             a.seed(0)
             val sources = recurrencePlanningSources(a.db)
@@ -207,11 +243,16 @@ class WifiRecurrenceCheckpointRoomTest : WifiDayCheckpointFixture() {
             val future = b.tomorrow(CanonicalRecurrenceMaterializationAdapter(
                 b.db, Dispatchers.Unconfined, recurrencePlanningSources(b.db)))
             author.stopSeriesFromOccurrence(task)
+            if (forceFull) {
+                val focus = requireNotNull(a.db.dayFocusItemDao().getByIdForCanonicalRecurrenceSync("p"))
+                a.db.dayFocusItemDao().update(focus.copy(order = 12, version = 2, updatedAt = 8000))
+            }
             val failure = runCatching { round(a, b) }.exceptionOrNull()
             assertNotNull(failure)
             assertTrue((listOfNotNull(failure) + failure!!.suppressed).any {
                 it.message == "Live occurrence outside retired series"
             })
+            assertEquals(forceFull, requireNotNull(a.store.sender(baseline.direction).pending).isFullRoomImage)
             assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
             assertEquals(task, b.db.dayTaskDao().getTaskById(task.id))
             assertFalse(b.db.dayTaskDao().getTasksForDayIncludingDeletedSync(future).single().isDeleted)

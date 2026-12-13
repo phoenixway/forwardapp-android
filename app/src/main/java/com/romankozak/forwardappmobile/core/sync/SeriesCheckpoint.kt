@@ -78,13 +78,18 @@ internal suspend fun AppDatabase.applySeriesChange(
     val previous = row.required<Set<*>>("previous")
     val current = local?.toSnapshot()
     if (current != null && dayFingerprint(current) == dayFingerprint(next)) return
-    requireWorkspaceCoverage(current?.let(::dayFingerprint) in previous && (current == null ||
-        (!current.isDeleted && next.version > current.version &&
-            current.checkpointSeries().priorityOrientation() == master.priorityOrientation() &&
-            (current.endDayKey == null || next.endDayKey?.let { it <= requireNotNull(current.endDayKey) } == true) &&
-            next.copy(template = current.template, updatedAt = current.updatedAt,
-            endDayKey = current.endDayKey, isDeleted = current.isDeleted,
-            version = current.version) == current))) { "Series identity or predecessor differs" }
+    requireWorkspaceCoverage(current?.let(::dayFingerprint) in previous) { "Series predecessor differs" }
+    if (current != null) {
+        val oldEnd = current.endDayKey
+        val newEnd = next.endDayKey
+        val original = next.copy(template = current.template, updatedAt = current.updatedAt,
+            endDayKey = oldEnd, isDeleted = current.isDeleted, version = current.version)
+        requireWorkspaceCoverage(!current.isDeleted && next.version > current.version && original == current &&
+            (oldEnd == null || (newEnd != null && newEnd <= oldEnd)) &&
+            current.checkpointSeries().priorityOrientation() == master.priorityOrientation()) {
+            "Series identity or lifecycle differs"
+        }
+    }
     val winner = planCanonicalRecurringSeriesMerge(listOf(next), listOfNotNull(local), restoreExact = false).singleOrNull()
     requireWorkspaceCoverage(winner?.toSnapshot() == next) { "Series intent requires full merge" }
     dao.insert(requireNotNull(winner))
