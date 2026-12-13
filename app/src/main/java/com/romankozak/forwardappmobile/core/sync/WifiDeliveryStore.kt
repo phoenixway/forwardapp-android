@@ -364,6 +364,7 @@ internal class WifiDeliveryStore(
                             if (manifest.isFullRoomImage) rejected.clear(manifest.direction.bindingId)
                         }
                         promote()
+                        if (manifest.isFullRoomImage) db.requireClosedSeries()
                         saveManifest(manifest, Role.RECEIVE)
                         requireNotNull(admission.next.lastReceipt)
                     }

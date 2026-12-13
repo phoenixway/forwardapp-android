@@ -14,35 +14,47 @@ class CanonicalPlanningReferenceSyncStore(private val db: AppDatabase) {
         if (rows == null) return
         db.withTransaction {
             validateRecords(rows)
-            val prospective = dao.getAll().associateBy { it.id }.toMutableMap()
-            val winners = mutableListOf<PlanningReferenceEntity>()
-            rows.forEach { incoming ->
-                val previous = prospective[incoming.id]
-                if (previous != null) {
-                    require(identity(previous) == identity(incoming)) { "Planning reference identity changed" }
+            mergeValidated(rows, dao.getAll())
+        }
+    }
+
+    // All reference invariants are per owner, except global primary-key identity.
+    // Check that key separately before reducing the prospective state to one owner.
+    internal suspend fun mergeForOwner(row: PlanningReferenceEntity) = db.withTransaction {
+        validateRecords(listOf(row))
+        dao.get(row.id)?.let { require(identity(it) == identity(row)) { "Planning reference identity changed" } }
+        mergeValidated(listOf(row), dao.getForOwner(row.ownerKind, row.ownerId))
+    }
+
+    private suspend fun mergeValidated(rows: List<PlanningReferenceEntity>, local: List<PlanningReferenceEntity>) {
+        val prospective = local.associateBy { it.id }.toMutableMap()
+        val winners = mutableListOf<PlanningReferenceEntity>()
+        rows.forEach { incoming ->
+            val previous = prospective[incoming.id]
+            if (previous != null) {
+                require(identity(previous) == identity(incoming)) { "Planning reference identity changed" }
+            }
+            when {
+                previous == null || incoming.version > previous.version -> {
+                    val winner = incoming.copy(syncedAt = null)
+                    prospective[incoming.id] = winner
+                    winners += winner
                 }
-                when {
-                    previous == null || incoming.version > previous.version -> {
+                incoming.version < previous.version -> Unit
+                incoming.copy(syncedAt = null) == previous.copy(syncedAt = null) -> Unit
+                incoming.copy(updatedAt = previous.updatedAt, syncedAt = null) == previous.copy(syncedAt = null) &&
+                    db.isInitialKeyedRecurrenceSource(incoming) -> {
+                    if (incoming.updatedAt > previous.updatedAt) {
                         val winner = incoming.copy(syncedAt = null)
                         prospective[incoming.id] = winner
                         winners += winner
                     }
-                    incoming.version < previous.version -> Unit
-                    incoming.copy(syncedAt = null) == previous.copy(syncedAt = null) -> Unit
-                    incoming.copy(updatedAt = previous.updatedAt, syncedAt = null) == previous.copy(syncedAt = null) &&
-                        db.isInitialKeyedRecurrenceSource(incoming) -> {
-                        if (incoming.updatedAt > previous.updatedAt) {
-                            val winner = incoming.copy(syncedAt = null)
-                            prospective[incoming.id] = winner
-                            winners += winner
-                        }
-                    }
-                    else -> error("Equal-version Planning reference divergence: ${incoming.id}")
                 }
+                else -> error("Equal-version Planning reference divergence: ${incoming.id}")
             }
-            validateState(prospective.values.toList())
-            winners.forEach { dao.upsert(it) }
         }
+        validateState(prospective.values.toList())
+        winners.forEach { dao.upsert(it) }
     }
 
     suspend fun restore(rows: List<PlanningReferenceEntity>?) {

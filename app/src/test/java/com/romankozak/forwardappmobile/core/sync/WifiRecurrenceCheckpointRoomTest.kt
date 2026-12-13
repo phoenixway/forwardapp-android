@@ -1,6 +1,9 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import androidx.room.withTransaction
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectEntity
+import com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationEntity
+import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusType
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayTask
@@ -80,6 +83,7 @@ class WifiRecurrenceCheckpointRoomTest : WifiDayCheckpointFixture() {
             ref.full().withPreparedMerge(image, { ref.db.requireCompatibleDayText(it) }) { merge ->
                 ref.db.withTransaction { merge() }
             }
+            assertEquals(ref.db.planningReferenceDao().getAll(), b.db.planningReferenceDao().getAll())
             fun byPlan(tasks: List<DayTask>) = tasks.associateBy { it.id }
             assertEquals(byPlan(ref.db.dayTaskDao().getAllTasksSync()), byPlan(b.db.dayTaskDao().getAllTasksSync()))
             assertEquals(ref.db.dayFocusItemDao().getAllSync().associateBy { it.id },
@@ -113,6 +117,105 @@ class WifiRecurrenceCheckpointRoomTest : WifiDayCheckpointFixture() {
             assertEquals(initial, b.store.receiver(initial.direction).lastReceipt?.manifest)
             assertEquals(edit("right", 3000), b.db.canonicalRecurringSeriesDao().getById(master.id))
             assertTrue(requireNotNull(a.store.sender(initial.direction).pending).isFullRoomImage)
+        }
+    }
+
+    private val daily = RecurrenceRule(RecurrenceFrequency.DAILY, 1, null)
+    private val alternate = RecurrenceRule(RecurrenceFrequency.DAILY, 2, null)
+
+    private suspend fun WifiTestNode.tomorrow(materializer: CanonicalRecurrenceMaterializationAdapter): String {
+        val next = PersonalPlanningDay(day.date.plusDays(1), day.zone)
+        CanonicalDayPlanningAdapter(db, db.dayPlanDao(), db.planningDao(), db.dayPlanningScopeExtensionDao(),
+            mockk(relaxed = true)).createOrUpdate(next.start, null, 5000L, next.zone)
+        materializer.materializeForPlan(next.scopeId, 6000L)
+        return next.scopeId
+    }
+
+    @Test fun orientationPriorityConversionMaterializationSplitAndRemovalMatchFullMerge() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            val db = a.db
+            db.orientationDao().upsertManagedSubjects(listOf(
+                ManagedSubjectEntity("o", "ORIENTATION", "Meaning", null, 1, 1, null, false, 1)))
+            db.orientationDao().upsertOrientations(listOf(OrientationEntity("o", "INTENT", null, "UNSET")))
+            val bridge = FocusRecurrenceSourceBridge(db, CanonicalPlanningReferenceRepository(db))
+            bridge.materialize("p", "o", 2000L)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val materializer = CanonicalRecurrenceMaterializationAdapter(db, Dispatchers.Unconfined, recurrencePlanningSources(db))
+            val author = CanonicalFocusRecurrenceAuthoringAdapter(db, materializer)
+            val original = requireNotNull(db.dayFocusItemDao().getByIdForCanonicalRecurrenceSync("p"))
+            val converted = author.convertOneOffToSeries(original, "Daily", null, emptyList(),
+                DayFocusType.RESPONSIBILITY, 20, daily, "o")
+            assertFalse("converted priority", delivered(a, b).isFullRoomImage)
+            val target = FocusRecurrenceSourceBridge(b.db, CanonicalPlanningReferenceRepository(b.db))
+            assertNull(target.sourceOrientationId("p"))
+            assertEquals("o", target.sourceOrientationId(converted.id))
+            val tomorrow = a.tomorrow(materializer)
+            val second = db.dayFocusItemDao().getItemsForDayPlanSync(tomorrow).single()
+            assertFalse("new sourced priority", delivered(a, b).isFullRoomImage)
+            assertEquals("o", target.sourceOrientationId(second.id))
+            val replacement = author.splitSeriesFromOccurrence(second, "Alternate", null, emptyList(), 15, alternate)
+            assertFalse("priority split", delivered(a, b).isFullRoomImage)
+            assertNull(target.sourceOrientationId(second.id))
+            assertEquals("o", target.sourceOrientationId(replacement.id))
+            bridge.retire(replacement.id, System.currentTimeMillis())
+            assertFalse("explicit removal", delivered(a, b).isFullRoomImage)
+            assertNull(target.sourceOrientationId(replacement.id))
+            materializer.materializeForPlan(tomorrow, System.currentTimeMillis())
+            assertNull(bridge.sourceOrientationId(replacement.id))
+            db.dayFocusItemDao().softDeleteCanonicalRecurrenceSeries(
+                requireNotNull(replacement.recurrenceSeriesId), System.currentTimeMillis())
+            assertFalse("retired master", delivered(a, b).isFullRoomImage)
+            assertTrue(requireNotNull(b.db.dayFocusItemDao().getByIdForCanonicalRecurrenceSync(replacement.id)).isDeleted)
+            compareFullMerge(a, b)
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun firstDayTaskSplitAndStopCarryTombstonesAndEmptyDateRanges() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            val sources = recurrencePlanningSources(a.db)
+            val materializer = CanonicalRecurrenceMaterializationAdapter(a.db, Dispatchers.Unconfined, sources)
+            val author = CanonicalTaskRecurrenceAuthoringAdapter(a.db, materializer, sources)
+            val task = author.createSeriesForPlan(day.scopeId, "Daily", null, null, null, null,
+                emptyList(), emptyList(), TaskPriority.MEDIUM, null, 0, TaskExecutionStrictness.NORMAL, daily)
+            val tomorrow = a.tomorrow(materializer)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val replacement = author.splitSeriesFromOccurrence(task, "Alternate", null, null, null, null,
+                emptyList(), emptyList(), TaskPriority.MEDIUM, null, 0, TaskExecutionStrictness.NORMAL, alternate)
+            assertFalse("first day split", delivered(a, b).isFullRoomImage)
+            assertTrue(requireNotNull(b.db.dayTaskDao().getTaskById(task.id)).isDeleted)
+            assertTrue(b.db.dayTaskDao().getTasksForDayIncludingDeletedSync(tomorrow).single().isDeleted)
+            assertEquals(replacement, b.db.dayTaskDao().getTaskById(replacement.id))
+            author.stopSeriesFromOccurrence(replacement)
+            assertFalse("stop", delivered(a, b).isFullRoomImage)
+            assertTrue(requireNotNull(b.db.dayTaskDao().getTaskById(replacement.id)).isDeleted)
+            compareFullMerge(a, b)
+        }
+    }
+
+    @Test fun receiverOnlyFutureOccurrenceBlocksRetirementAndRollsBackReceipt() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            val sources = recurrencePlanningSources(a.db)
+            val author = CanonicalTaskRecurrenceAuthoringAdapter(a.db,
+                CanonicalRecurrenceMaterializationAdapter(a.db, Dispatchers.Unconfined, sources), sources)
+            val task = author.createSeriesForPlan(day.scopeId, "Daily", null, null, null, null,
+                emptyList(), emptyList(), TaskPriority.MEDIUM, null, 0, TaskExecutionStrictness.NORMAL, daily)
+            val baseline = delivered(a, b)
+            val future = b.tomorrow(CanonicalRecurrenceMaterializationAdapter(
+                b.db, Dispatchers.Unconfined, recurrencePlanningSources(b.db)))
+            author.stopSeriesFromOccurrence(task)
+            val failure = runCatching { round(a, b) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertTrue((listOfNotNull(failure) + failure!!.suppressed).any {
+                it.message == "Live occurrence outside retired series"
+            })
+            assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
+            assertEquals(task, b.db.dayTaskDao().getTaskById(task.id))
+            assertFalse(b.db.dayTaskDao().getTasksForDayIncludingDeletedSync(future).single().isDeleted)
+            assertNull(b.db.canonicalRecurringSeriesDao().getById(requireNotNull(task.recurrenceSeriesId))?.endDayKey)
         }
     }
 }

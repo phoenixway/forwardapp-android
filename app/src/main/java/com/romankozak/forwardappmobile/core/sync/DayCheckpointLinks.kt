@@ -87,6 +87,7 @@ internal fun SupportSQLiteDatabase.requireBoundedRealization(plan: String) {
 internal class DayEditAdmission(private val db: AppDatabase) {
     private val seen = mutableSetOf<Pair<String, String>>()
     private val plans = mutableSetOf<String>()
+    private val priorities = mutableSetOf<String>()
 
     suspend fun accept(row: Map<String, Any?>) {
         val family = row.required<String>("family")
@@ -95,11 +96,15 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         when {
             family == "day_plans" -> db.applyInitialDay(row, id)
             family == SERIES -> db.applySeriesChange(row, id, plans)
+            family == FOCUS_SOURCE -> priorities.add(db.applyFocusSource(row, id))
             family == ASSIGNMENTS -> {
                 db.applyAssignments(row, id)
                 plans.add(id)
             }
-            "image" in row -> plans.add(db.applyOccurrence(row, family, id))
+            "image" in row -> {
+                plans.add(db.applyOccurrence(row, family, id))
+                if (family == "day_focus_items") priorities.add(id)
+            }
             else -> db.applyDayTextChange(row)?.let { plans.add(it) }
         }
         requireWorkspaceCoverage(plans.size <= 64) { "Large multi-day closure" }
@@ -109,6 +114,9 @@ internal class DayEditAdmission(private val db: AppDatabase) {
     // means the packet lacked closure. Roll it all back before requesting full merge.
     suspend fun finish() {
         val sql = db.openHelper.writableDatabase
+        val series = seen.filter { it.first == SERIES }.map { it.second }
+        if (series.isNotEmpty()) db.requireClosedSeries(series)
+        for (id in priorities) db.requirePrioritySource(id)
         val journal = WorkspaceOwnerJournal(sql)
         for (plan in plans) {
             sql.requireBoundedRealization(plan)

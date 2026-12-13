@@ -9,7 +9,9 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_manag
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayTaskSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.RecurrenceOriginSnapshot
 import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceSnapshotMapper
-import com.romankozak.forwardappmobile.data.recurrence.hasKeyedRecurrenceCreation
+import com.romankozak.forwardappmobile.data.recurrence.verifiedRecurrenceDay
+import com.romankozak.forwardappmobile.shared.core.domain.recurrence.recurrenceOccurrenceId
+import com.romankozak.forwardappmobile.shared.core.domain.recurrence.recurrenceRuleMatchesDay
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.domain.recurrence.recurringSeriesMatchesDay
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringSeriesKind
@@ -19,15 +21,20 @@ private fun DayTaskSnapshot.proof() = dayFingerprint(if (version == 1L) copy(upd
 private fun DayFocusItemSnapshot.proof() = dayFingerprint(if (version == 1L) copy(updatedAt = createdAt) else this)
 
 private suspend fun AppDatabase.originProof(
-    id: String, plan: String, created: Long, origin: RecurrenceOriginSnapshot?, kind: RecurringSeriesKind,
+    id: String, plan: String, deleted: Boolean, origin: RecurrenceOriginSnapshot?, kind: RecurringSeriesKind,
 ): String {
     val key = requireNotNull(origin)
     val series = canonicalRecurringSeriesDao().getById(key.seriesId)?.copy(syncedAt = null)?.toSnapshot()
         ?: throw WorkspaceFullRequired("Missing recurrence master")
-    requireWorkspaceCoverage(!series.isDeleted && series.kind == kind.name &&
+    // Authored conversions and split replacements use their actual creation time.
+    // The canonical tuple and verified Day still have to agree on both peers.
+    val master = series.checkpointSeries()
+    val scheduled = if (deleted) recurrenceRuleMatchesDay(master.rule, master.startDayKey, key.occurrenceDayKey)
+        else !series.isDeleted && recurringSeriesMatchesDay(master, key.occurrenceDayKey)
+    requireWorkspaceCoverage(scheduled && series.kind == kind.name &&
         key.sourceSeriesVersion in 1..series.version && dayPlanDao().getPlanById(plan)?.isDeleted == false &&
-        hasKeyedRecurrenceCreation(kind, id, plan, key.seriesId, key.occurrenceDayKey, created) &&
-        recurringSeriesMatchesDay(series.standaloneSeries(), key.occurrenceDayKey)) { "Unverified occurrence owner" }
+        id == recurrenceOccurrenceId(kind, key.seriesId, key.occurrenceDayKey) &&
+        verifiedRecurrenceDay(plan)?.date?.toString() == key.occurrenceDayKey) { "Unverified occurrence owner" }
     val ids = listOf(key.seriesId)
     val dates = listOf(key.occurrenceDayKey)
     val existing = if (kind == RecurringSeriesKind.TASK) dayTaskDao().findRecurrenceMergeIdentities(ids, dates)
@@ -37,27 +44,31 @@ private suspend fun AppDatabase.originProof(
 }
 
 private suspend fun AppDatabase.taskProof(task: DayTaskSnapshot): String {
-    requireWorkspaceCoverage(!task.isDeleted && task.version > 0 && task.projectId == null &&
+    requireWorkspaceCoverage(task.version > 0 && task.projectId == null &&
         task.goalId == null && task.activityRecordId == null && task.entityId == null &&
         task.linkedProjectIds.isNullOrEmpty() && task.linkedAttachmentIds.isNullOrEmpty() &&
         task.recurringTaskId == null && task.nextOccurrenceTime == null) { "Task has external dependencies" }
-    checkPriorityLinks(task.dayPlanId, DayTaskLinks(requireNotNull(task.realizedDayFocusItemIds), task.realizesOverride), true)
-    return originProof(task.id, task.dayPlanId, task.createdAt, task.recurrence, RecurringSeriesKind.TASK)
+    if (!task.isDeleted) checkPriorityLinks(task.dayPlanId, DayTaskLinks(requireNotNull(task.realizedDayFocusItemIds), task.realizesOverride), true)
+    return originProof(task.id, task.dayPlanId, task.isDeleted, task.recurrence, RecurringSeriesKind.TASK)
 }
 
-private suspend fun AppDatabase.priorityProof(item: DayFocusItemSnapshot): String {
-    requireWorkspaceCoverage(!item.isDeleted && item.version > 0 && item.syncedAt == null &&
+private suspend fun AppDatabase.priorityProof(item: DayFocusItemSnapshot): String? {
+    requireWorkspaceCoverage(item.version > 0 && item.syncedAt == null &&
         item.relatedLinks.isEmpty() && item.recurringKey == null && !item.isEveryday && item.type != RecurringSeriesKind.TASK.name) { "Priority needs full merge" }
-    return originProof(item.id, item.dayPlanId, item.createdAt, item.recurrence, RecurringSeriesKind.valueOf(item.type))
+    if (item.recurrence == null) {
+        requireWorkspaceCoverage(item.isDeleted && verifiedRecurrenceDay(item.dayPlanId) != null) { "Not a retired priority" }
+        return null
+    }
+    return originProof(item.id, item.dayPlanId, item.isDeleted, item.recurrence, RecurringSeriesKind.valueOf(item.type))
 }
 
 private fun Cursor.priorTask(next: DayTaskSnapshot): String? {
     if (isNull(2)) return null
     val links = DayTaskLinks.prior(getString(4), getString(5))
-    return next.copy(title = getString(0), notes = getString(1), version = getLong(2),
+    return next.copy(isDeleted = getInt(15) != 0, title = getString(0), notes = getString(1), version = getLong(2),
         updatedAt = if (isNull(3)) next.createdAt else getLong(3),
         realizedDayFocusItemIds = links.ids, realizesOverride = links.overrides,
-        recurrence = requireNotNull(next.recurrence).copy(sourceSeriesVersion = getLong(6)),
+        recurrence = next.recurrence?.copy(sourceSeriesVersion = getLong(6)),
         description = getString(7), taskType = getString(8), priority = getString(9),
         estimatedDurationMinutes = if (isNull(10)) null else getLong(10), executionStrictness = getString(11),
         points = getInt(12)).proof()
@@ -65,9 +76,9 @@ private fun Cursor.priorTask(next: DayTaskSnapshot): String? {
 
 private fun Cursor.priorFocus(next: DayFocusItemSnapshot): String? {
     if (isNull(2)) return null
-    return next.copy(title = getString(0), notes = getString(1), version = getLong(2),
+    return next.copy(isDeleted = getInt(15) != 0, title = getString(0), notes = getString(1), version = getLong(2),
         updatedAt = if (isNull(3)) next.createdAt else getLong(3),
-        recurrence = requireNotNull(next.recurrence).copy(sourceSeriesVersion = getLong(6)),
+        recurrence = next.recurrence?.copy(sourceSeriesVersion = getLong(6)),
         budgetPercent = if (isNull(13)) null else getInt(13)).proof()
 }
 
@@ -83,6 +94,7 @@ internal suspend fun AppDatabase.writeOccurrence(family: String, id: String, aft
         val focus = requireNotNull(dayFocusItemDao().getByIdForCanonicalRecurrenceSync(id))
             .copy(syncedAt = null).toCanonicalDaySnapshot()
         val series = priorityProof(focus)
+        requirePrioritySource(id)
         writeDayPredecessors(json, after, family, id) { it.priorFocus(focus) }
         json.writeRecurrenceImage(focus, series)
     }
@@ -90,7 +102,7 @@ internal suspend fun AppDatabase.writeOccurrence(family: String, id: String, aft
 
 internal suspend fun AppDatabase.applyOccurrence(row: Map<String, Any?>, family: String, id: String): String {
     val previous = row.required<Set<*>>("previous")
-    val series = row.required<String>("series")
+    val series = row["series"]
     if (family == "day_tasks") {
         val next = row.recurrenceImage(DayTaskSnapshot::class.java)
         require(next.id == id)
@@ -100,7 +112,7 @@ internal suspend fun AppDatabase.applyOccurrence(row: Map<String, Any?>, family:
         val current = local?.toCanonicalDaySnapshot()
         if (current?.proof() == next.proof()) return next.dayPlanId
         requireWorkspaceCoverage(current?.proof() in previous && (current == null ||
-            (current.version < next.version && current.dayPlanId == next.dayPlanId &&
+            (current.createdAt == next.createdAt && current.version < next.version && current.dayPlanId == next.dayPlanId &&
                 current.recurrence?.seriesId == next.recurrence?.seriesId && !current.isDeleted))) {
             "Occurrence predecessor differs"
         }
@@ -118,9 +130,10 @@ internal suspend fun AppDatabase.applyOccurrence(row: Map<String, Any?>, family:
     val dao = dayFocusItemDao()
     val current = dao.getByIdForCanonicalRecurrenceSync(id)?.copy(syncedAt = null)?.toCanonicalDaySnapshot()
     if (current?.proof() == next.proof()) return next.dayPlanId
+    requireWorkspaceCoverage(next.recurrence != null || current != null) { "Missing one-off priority predecessor" }
     requireWorkspaceCoverage(current?.proof() in previous && (current == null ||
-        (current.version < next.version && current.dayPlanId == next.dayPlanId &&
-            current.recurrence?.seriesId == next.recurrence?.seriesId && !current.isDeleted))) {
+        (current.createdAt == next.createdAt && current.version < next.version && current.dayPlanId == next.dayPlanId &&
+            current.type == next.type && current.recurrence?.seriesId == next.recurrence?.seriesId && !current.isDeleted))) {
         "Priority occurrence predecessor differs"
     }
     val entity = CanonicalRecurrenceSnapshotMapper.dayFocusItemEntity(next, next.toEntity())

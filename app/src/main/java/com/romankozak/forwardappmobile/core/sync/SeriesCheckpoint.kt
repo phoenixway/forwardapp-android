@@ -9,6 +9,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_manag
 import com.romankozak.forwardappmobile.data.recurrence.planCanonicalRecurringSeriesMerge
 import com.romankozak.forwardappmobile.data.recurrence.toCanonicalSeries
 import com.romankozak.forwardappmobile.database.AppDatabase
+import com.romankozak.forwardappmobile.shared.core.domain.recurrence.previousLocalDayKey
 import com.romankozak.forwardappmobile.shared.core.domain.recurrence.requireLocalDayKey
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.*
 
@@ -32,19 +33,19 @@ internal fun <T> Map<String, Any?>.recurrenceImage(type: Class<T>): T {
     return decoded
 }
 
-internal fun CanonicalRecurringSeriesSnapshot.standaloneSeries(): RecurringSeries {
-    require(!isDeleted && syncedAt == null && id.isNotBlank() && version > 0 && rule.interval > 0)
+internal fun CanonicalRecurringSeriesSnapshot.checkpointSeries(): RecurringSeries {
+    require(syncedAt == null && id.isNotBlank() && version > 0 && rule.interval > 0)
     requireLocalDayKey(startDayKey)
-    endDayKey?.let { require(requireLocalDayKey(it) >= startDayKey) }
+    endDayKey?.let { require(requireLocalDayKey(it) >= startDayKey || it == previousLocalDayKey(startDayKey)) }
     val series = toEntity().toCanonicalSeries()
-    fun RecurringFocusTemplate.standalone() = sourceOrientationId == null && relatedLinks.isEmpty()
+    fun RecurringFocusTemplate.supported() = relatedLinks.isEmpty() && sourceOrientationId?.isBlank() != true
     val simple = when (series) {
         is RecurringTaskSeries -> with(series.template) {
             planningSource == null && goalId == null && projectId == null &&
                 linkedProjectIds.isEmpty() && linkedAttachmentIds.isEmpty()
         }
-        is RecurringFocusSeries -> series.template.standalone()
-        is RecurringResponsibilitySeries -> series.template.standalone()
+        is RecurringFocusSeries -> series.template.supported()
+        is RecurringResponsibilitySeries -> series.template.supported()
     }
     requireWorkspaceCoverage(simple) { "Recurrence has external dependencies" }
     return series
@@ -54,10 +55,11 @@ internal suspend fun AppDatabase.writeSeriesChange(id: String, after: Long, json
     val entity = canonicalRecurringSeriesDao().getById(id)?.copy(syncedAt = null)
         ?: throw WorkspaceFullRequired("Missing recurrence series")
     val image = entity.toSnapshot()
-    image.standaloneSeries()
+    requireAvailableSource(image.checkpointSeries())
     json.beginObject().name("family").value(SERIES).name("id").value(id)
     writeDayPredecessors(json, after, SERIES, id) { old ->
         if (old.isNull(2)) null else dayFingerprint(entity.copy(
+            endDayKey = old.getString(14), isDeleted = old.getInt(15) != 0,
             templateJson = old.getString(4), version = old.getLong(2), updatedAt = old.getLong(3),
         ).toSnapshot())
     }
@@ -69,14 +71,19 @@ internal suspend fun AppDatabase.applySeriesChange(
 ) {
     val next = row.recurrenceImage(CanonicalRecurringSeriesSnapshot::class.java)
     require(next.id == id && row["series"] == null)
-    next.standaloneSeries()
+    val master = next.checkpointSeries()
+    requireAvailableSource(master)
     val dao = canonicalRecurringSeriesDao()
     val local = dao.getById(id)?.copy(syncedAt = null)
     val previous = row.required<Set<*>>("previous")
     val current = local?.toSnapshot()
     if (current != null && dayFingerprint(current) == dayFingerprint(next)) return
     requireWorkspaceCoverage(current?.let(::dayFingerprint) in previous && (current == null ||
-        (next.version > current.version && next.copy(template = current.template, updatedAt = current.updatedAt,
+        (!current.isDeleted && next.version > current.version &&
+            current.checkpointSeries().priorityOrientation() == master.priorityOrientation() &&
+            (current.endDayKey == null || next.endDayKey?.let { it <= requireNotNull(current.endDayKey) } == true) &&
+            next.copy(template = current.template, updatedAt = current.updatedAt,
+            endDayKey = current.endDayKey, isDeleted = current.isDeleted,
             version = current.version) == current))) { "Series identity or predecessor differs" }
     val winner = planCanonicalRecurringSeriesMerge(listOf(next), listOfNotNull(local), restoreExact = false).singleOrNull()
     requireWorkspaceCoverage(winner?.toSnapshot() == next) { "Series intent requires full merge" }
