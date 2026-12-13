@@ -351,3 +351,13 @@ edit. Raw writes cannot acquire delivery rights from matching values.
 Planning V3 owns participation, status and order. Daily status and order
 are TRANSITIONAL_PROJECTION. The daily row owns the budget.
 [Pair validation and recovery](WIFI-INCREMENTAL-DELIVERY.md#dated-day-theme-materialization-coverage-23)
+
+### Day theme pause and resume
+
+Coverage 24 extends the optional Day journal with `priorThemeActive`
+and replaces `day_theme_order` with `day_theme_participation`. Prior
+order and status identify the earlier Planning revision. The journal
+and Planning V3 participation are SEMANTIC_NOT_HIERARCHY. The daily
+`isActive` and order fields remain TRANSITIONAL_PROJECTION. Capturing
+both histories lets the sender detect unpaired intermediate transitions.
+[Status validation and recovery](WIFI-INCREMENTAL-DELIVERY.md#day-theme-pause-and-resume-coverage-24)

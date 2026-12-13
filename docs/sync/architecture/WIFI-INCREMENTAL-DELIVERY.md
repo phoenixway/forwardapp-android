@@ -1387,7 +1387,7 @@ Physical phone acceptance remains deferred.
 
 ### Dated Day theme materialization (coverage 23)
 
-The opt-in Room protocol uses mode 4 with capability 16777216.
+Coverage 23 used mode 4 with capability 16777216.
 Finish frozen transfers before upgrading. Each direction starts with
 a fresh full image. Installing the local Day journal replaces its
 triggers and preserves the shared sequence. Production phone routing,
@@ -1421,3 +1421,42 @@ A→B→C relay, independent preparation, later budget and order edits,
 tombstones, rollback and retry, raw inserts, legacy and superseded
 decisions. Validation used file-backed Room, loopback transport and
 comparisons against full merge. Physical phone acceptance remains deferred.
+
+### Day theme pause and resume (coverage 24)
+
+The opt-in Room protocol uses mode 4 with capability 33554432. Finish
+pending transfers before upgrading. Start each direction with a fresh
+full image. Installation replaces the local Day journal and triggers,
+preserving the shared sequence. Production phone routing, the domain
+schema and the backup format are unchanged.
+
+* Planning owns DAY.THEME participation. Pausing or resuming changes
+  the commitment status and its daily `isActive` projection. Both
+  revisions advance. An order change in the same edit shares those
+  revisions. A later budget-only edit advances just the daily row.
+* Capture retains the prior daily activity flag and the prior Planning
+  status. The sender compares both sequences of order and status pairs
+  after collapsing adjacent repeats. A pause followed by a resume still
+  requires matching participation history even if the final status is
+  unchanged. An unpaired history requires full recovery.
+* When Planning changed, the `day_themes` record includes
+  `commitmentStatus`, `commitmentOrder`, the member revision, clock
+  and `planningPrevious`. Admission allows only ACTIVE and PAUSED,
+  verifies the projection against the combined digest and checks each
+  changed owner's predecessor before advancing it. An already applied
+  result is idempotent. Invalid or conflicting changes roll back with
+  the receipt. Divergent tied Planning revisions also block full merge.
+* A daily pause leaves assignments and dated carry policy intact.
+  A newly carried theme starts active even when the original source
+  has since been paused. If the new occurrence itself was paused before
+  sending, the transfer delivers its active creation first and the
+  daily edit second. Tombstones and unsupported lifecycle writes still
+  require full recovery.
+
+[Filtered app-prod run 49173885218](https://github.com/phoenixway/forwardapp-android/actions/runs/49173885218)
+passed 202 tests on `549acb322` without skips. Six new cases cover
+reverse resume, two transitions between rounds, dated preparation with
+A→B→C relay, malformed status and predecessor rollback with retry,
+unpaired history and concurrent pause versus reorder. Validation used
+file-backed Room, loopback connections and full merge comparisons.
+Physical phone acceptance remains deferred.

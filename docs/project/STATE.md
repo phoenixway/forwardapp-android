@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-14 - Day theme pause and resume deltas
+
+Coverage 24 delivers ACTIVE/PAUSED changes with the corresponding daily
+projection in the authenticated Room prototype. The sender checks both
+histories even when pause and resume occur between rounds. Dated carry
+rules and assignments remain independent. Phone sync still uses full
+snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#day-theme-pause-and-resume-coverage-24)
+
 ## 2026-12-14 - Dated Day theme materialization deltas
 
 Coverage 23 delivers Day themes created by dated carry decisions and

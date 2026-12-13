@@ -67,10 +67,13 @@ with their Planning projection.
 Coverage 22 adds dated carry switch edits on existing theme definitions.
 Coverage 23 adds dated Day theme materialization with exact source,
 DAY.THEME participation and relay after independent preparation.
-Next, cover pause and resume for existing Day themes. Verify the
-Planning ACTIVE/PAUSED transitions, daily isActive projection and
-revision changes against full merge, including interaction with carry
-decisions. Keep unproven creation and deletion behind full recovery.
+Coverage 24 adds paired pause and resume for Day themes, including
+intermediate revisions and edits following dated preparation.
+Next, cover removal of an existing Day theme. Check the daily tombstone,
+DROPPED participation, assignment cleanup and affected Planning relations
+against full merge. Verify that subsequent preparation cannot resurrect
+the occurrence. Keep incomplete removal and unproven creation behind
+full recovery.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining
