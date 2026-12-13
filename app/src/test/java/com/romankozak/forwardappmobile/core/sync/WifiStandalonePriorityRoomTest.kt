@@ -88,7 +88,7 @@ class WifiStandalonePriorityRoomTest : WifiDayCheckpointFixture() {
         }
     }
 
-    @Test fun omittedSourceThemeOrCreationRollsBackLinkedTaskAndAllowsRetry() = runBlocking {
+    @Test fun omittedSourceThemeTaskOrCreationRollsBackAndAllowsRetry() = runBlocking {
         peers { a, b ->
             a.seed(1)
             a.orientation()
@@ -102,7 +102,7 @@ class WifiStandalonePriorityRoomTest : WifiDayCheckpointFixture() {
                 as WifiPreferencePreparation.Ready
             assertFalse(frozen.manifest.isFullRoomImage)
             a.store.withFrozenBody(frozen.manifest, tmp.root) { valid ->
-                for (family in listOf(DAY_REFERENCES, ASSIGNMENTS, "day_focus_items")) {
+                for (family in listOf(DAY_REFERENCES, ASSIGNMENTS, "day_tasks", "day_focus_items")) {
                     val body = JsonParser.parseString(valid.readText()).asJsonObject
                     val edits = body.getAsJsonArray("dayEdits")
                     val row = edits.first { it.asJsonObject.get("family").asString == family }
@@ -165,6 +165,32 @@ class WifiStandalonePriorityRoomTest : WifiDayCheckpointFixture() {
             assertNull(bridge.sourceOrientationId(source.id))
             assertEquals("o", bridge.sourceOrientationId(occurrence.id))
             compareFullMerge(a, b)
+        }
+    }
+
+    @Test fun mixedReorderRollsBackAsAUnitThenTravelsWithTheOccurrence() = runBlocking {
+        peers { a, b ->
+            a.seed(0)
+            val materializer = CanonicalRecurrenceMaterializationAdapter(a.db, Dispatchers.Unconfined, recurrencePlanningSources(a.db))
+            val recurring = CanonicalFocusRecurrenceAuthoringAdapter(a.db, materializer)
+                .createDailySeriesForPlan(day.scopeId, "Daily", null, emptyList(), DayFocusType.FOCUS, 10)
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val repo = DayFocusesRepository(a.db)
+            val old = a.item(recurring.id)
+            val order = listOf(old, a.item("p"))
+            a.sql.execSQL("""CREATE TRIGGER reject_order BEFORE UPDATE ON day_focus_items
+                WHEN OLD.id='p' BEGIN SELECT RAISE(ABORT, 'test sort failure'); END""")
+            try {
+                assertTrue(runCatching { repo.reorderItems(order) }.isFailure)
+                assertEquals(old, a.item(recurring.id))
+                assertEquals(WifiPreferenceRound.Idle, round(a, b))
+            } finally {
+                a.sql.execSQL("DROP TRIGGER reject_order")
+            }
+            repo.reorderItems(order)
+            assertFalse(delivered(a, b).isFullRoomImage)
+            assertEquals(a.item(recurring.id), b.item(recurring.id))
+            assertEquals(1L, b.item("p").order)
         }
     }
 

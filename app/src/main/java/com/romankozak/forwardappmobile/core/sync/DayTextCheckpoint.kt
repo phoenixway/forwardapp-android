@@ -109,6 +109,13 @@ internal suspend fun AppDatabase.writeDayTextChanges(
     ).use { it.moveToFirst() }) { "Day or Planning change requires a full Room image" }
     checkEditedDayTotals(after)
     val detachments = sql.detachedReplacements(after)
+    val priorityChanges by lazy(LazyThreadSafetyMode.NONE) {
+        val tasks = sql.query("""SELECT DISTINCT rowId FROM day_checkpoint_changes
+            WHERE sequence>? AND family='day_tasks'""", args).use { rows ->
+            buildList { while (rows.moveToNext()) add(rows.getString(0)) }
+        }
+        sql.priorityTaskChanges(tasks)
+    }
     json.serializeNulls = true
     json.name("dayEdits").beginArray()
     writeInitialDays(after, json, nextRow)
@@ -146,7 +153,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
             }
             if (rows.getInt(5) != 0) {
                 writeOccurrence(family, id, after, json, rows.getString(6), detachments[id], rows.getString(7),
-                    authored = rows.getInt(8) == 1, inserted = rows.isNull(2), completion = rows.getInt(5) == 2)
+                    authored = rows.getInt(8) == 1, inserted = rows.isNull(2), completion = rows.getInt(5) == 2) { priorityChanges[id].orEmpty() }
                 continue
             }
             val time = if (rows.isNull(3)) null else rows.getLong(3)

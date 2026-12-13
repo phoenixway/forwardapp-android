@@ -68,8 +68,11 @@ internal suspend fun AppDatabase.taskProof(task: DayTaskSnapshot): String? {
 
 private suspend fun AppDatabase.priorityProof(item: DayFocusItemSnapshot): String? {
     requireWorkspaceCoverage(item.version > 0 && item.syncedAt == null &&
-        item.relatedLinks.isEmpty() && item.recurringKey == null && !item.isEveryday && item.type in setOf("FOCUS", "RESPONSIBILITY")) { "Priority needs full merge" }
+        item.relatedLinks.isEmpty() && item.recurringKey == null && !item.isEveryday && item.type in setOf("FOCUS", "RESPONSIBILITY")) {
+        "Priority needs full merge"
+    }
     if (item.recurrence == null) {
+        requireWorkspaceCoverage(item.budgetPercent?.let { it in 0..100 } != false) { "Invalid priority budget" }
         requireWorkspaceCoverage(verifiedRecurrenceDay(item.dayPlanId) != null &&
             dayPlanDao().getPlanById(item.dayPlanId)?.isDeleted == false) { "Missing standalone priority Day" }
         return null
@@ -105,6 +108,7 @@ private fun Cursor.priorFocus(next: DayFocusItemSnapshot): String? {
 internal suspend fun AppDatabase.writeOccurrence(
     family: String, id: String, after: Long, json: JsonWriter, detachedFrom: String?, detachedTo: String?,
     carrySource: String?, authored: Boolean, inserted: Boolean, completion: Boolean,
+    linkedTasks: () -> List<String>,
 ) {
     json.beginObject().name("family").value(family).name("id").value(id)
     if (family == "day_tasks") {
@@ -139,7 +143,7 @@ internal suspend fun AppDatabase.writeOccurrence(
         requireDayReferences(DayReferenceOwner("DAY_FOCUS", id))
         if (focus.recurrence == null && inserted) {
             requireWorkspaceCoverage(authored) { "Unmarked priority insert" }
-            json.name("creation").value(priorityCreationResult(focus))
+            json.name("creation").value(priorityCreationResult(focus, linkedTasks()))
         }
         writeDayPredecessors(json, after, family, id) { it.priorFocus(focus) }
         json.writeCheckpointImage(focus, series)

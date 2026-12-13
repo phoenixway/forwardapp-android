@@ -129,7 +129,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         for (owner in owners) db.requireDayReferences(owner)
         detachments.finish(db)
         inserts.finish(db)
-        priorities.finish(db)
+        priorities.finish(db, seen)
         progress.finish()
         val journal = WorkspaceOwnerJournal(sql)
         for (plan in plans) {
