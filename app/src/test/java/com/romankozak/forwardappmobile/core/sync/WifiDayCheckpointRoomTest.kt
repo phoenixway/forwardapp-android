@@ -276,7 +276,7 @@ class WifiDayCheckpointRoomTest : WifiDayCheckpointFixture() {
                 RecurrenceRule(RecurrenceFrequency.DAILY, 1, null))
             val editor = RecurringTaskRealizesEditor(a.db)
             editor.set(task.id, TaskRealizesKind.THEMES, setOf(themeId), selected = true, forward = false)
-            editor.set(task.id, TaskRealizesKind.PRIORITIES, setOf("p"), selected = true, forward = false)
+            DayTaskRealizationRepository(a.db).toggle(task.id, "p")
             assertTrue(delivered(a, b).isFullRoomImage)
             val detached = author.detachCurrentOccurrence(requireNotNull(a.db.dayTaskDao().getTaskById(task.id)))
             assertFalse(delivered(a, b).isFullRoomImage)
