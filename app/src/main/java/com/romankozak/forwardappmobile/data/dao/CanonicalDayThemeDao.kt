@@ -45,6 +45,9 @@ interface CanonicalDayThemeDao {
     @Query("SELECT * FROM theme_definitions")
     fun observeAllThemeDefinitions(): Flow<List<ThemeDefinitionEntity>>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM theme_definitions WHERE id = :id AND isDeleted=0 AND archived=0)")
+    suspend fun hasLiveThemeDefinition(id: String): Boolean
+
     @Query("SELECT * FROM theme_definitions WHERE id = :id LIMIT 1")
     suspend fun getThemeDefinitionById(id: String): ThemeDefinitionEntity?
 

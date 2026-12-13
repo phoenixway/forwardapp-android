@@ -121,13 +121,14 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
             }
         }
     }
-    // Full recovery must not silently choose a budget or order by wall clock.
+    // Only budget belongs to this row. The projected order may lag.
+    // Planning checks its own commitment revisions during full merge.
     for (batch in snapshot.dayThemes.orEmpty().asSequence().chunked(64)) {
         val incoming = batch.associateBy { it.id }
         for (local in canonicalDayThemeDao().themesForCheckpoint(incoming.keys.toList())) {
             val next = incoming.getValue(local.id)
             if (local.version == next.version && !local.isDeleted && !next.isDeleted) {
-                require(local.budgetPercent == next.budgetPercent && local.order == next.order) {
+                require(local.budgetPercent == next.budgetPercent) {
                     "Conflicting Day theme properties"
                 }
             }

@@ -1,6 +1,9 @@
 package com.romankozak.forwardappmobile.core.sync
 
+import androidx.room.withTransaction
 import com.google.gson.JsonParser
+import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
+import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.data.daythemes.CanonicalDayThemeBootstrapper
 import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationBootstrapper
 import com.romankozak.forwardappmobile.data.orientation.ThemeOrientationBridge
@@ -140,7 +143,7 @@ class WifiDayThemePropertiesRoomTest : WifiDayCheckpointFixture() {
             a.store.withFrozenBody(frozen.manifest, tmp.root) { valid ->
                 val body = JsonParser.parseString(valid.readText()).asJsonObject
                 val row = body.getAsJsonArray("dayEdits").single().asJsonObject
-                for (field in listOf("planningPrevious", "version", "updatedAt")) assertNotNull(row.remove(field))
+                for (field in listOf("planningPrevious", "version", "updatedAt", "commitmentOrder")) assertNotNull(row.remove(field))
                 val invalid = tmp.newFile().apply { writeText(body.toString()) }
                 val manifest = frozen.manifest.copy(sha256 = sha256Hex(invalid.readBytes()))
                 val failure = runCatching {
@@ -175,6 +178,37 @@ class WifiDayThemePropertiesRoomTest : WifiDayCheckpointFixture() {
             } finally {
                 cleanup()
             }
+        }
+    }
+
+    @Test fun fullBudgetCheckDoesNotMistakeStaleProjectionForAnOrderConflict() = runBlocking {
+        peers { a, b ->
+            a.setup()
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val committed = a.item().toCanonicalSnapshot()
+            b.db.canonicalDayThemeDao().projectPlanningFields(themeId, 9, true)
+            b.db.withTransaction {
+                b.db.requireCompatibleDayText(SnapshotBundle(dayThemes = listOf(committed)))
+            }
+            assertEquals(9L, b.item().order)
+            assertEquals(committed.order, b.member().commitmentOrder)
+        }
+    }
+
+    @Test fun sameRevisionOrderConflictBlocksFullRecoveryInPlanning() = runBlocking {
+        peers { a, b ->
+            a.setup()
+            assertTrue(delivered(a, b).isFullRoomImage)
+            a.change { it.copy(order = 1) }
+            b.change { it.copy(order = 2) }
+            // No reverse baseline exists, so this attempts a full merge.
+            val failure = runCatching { round(b, a, true) }.exceptionOrNull()
+            assertNotNull(failure)
+            assertTrue((listOfNotNull(failure) + failure!!.suppressed).any {
+                it.message.orEmpty().contains("Equal-version Planning commitment divergence")
+            })
+            assertEquals(1L, a.member().commitmentOrder)
+            assertEquals(1L, a.item().order)
         }
     }
 

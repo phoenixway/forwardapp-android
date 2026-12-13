@@ -50,9 +50,7 @@ private suspend fun AppDatabase.themeState(id: String): ThemeState {
     requireWorkspaceCoverage(!item.isDeleted && item.budgetPercent in 0..100 &&
         id == canonicalDayThemeId(plan, item.themeId) && verifiedRecurrenceDay(plan) != null &&
         dayPlanDao().getPlanById(plan)?.isDeleted == false) { "Invalid Day theme owner" }
-    openHelper.writableDatabase.requireBoundedRealization(plan)
-    val definition = dao.getThemeDefinitionById(item.themeId)
-    requireWorkspaceCoverage(definition != null && !definition.isDeleted && !definition.archived) {
+    requireWorkspaceCoverage(dao.hasLiveThemeDefinition(item.themeId)) {
         "Unavailable theme definition"
     }
     val subject = try {
@@ -94,6 +92,7 @@ internal suspend fun AppDatabase.writeDayTheme(
             order = old.getLong(16), budgetPercent = old.getInt(25)))
     }
     if (moved) {
+        json.name("commitmentOrder").value(member.order)
         json.name("version").value(member.version).name("updatedAt").value(requireNotNull(member.updatedAt))
         writeDayPredecessors(json, after, DAY_THEME_ORDER, member.id.value, "planningPrevious") { old ->
             state.memberDigest(member.copy(version = old.getLong(2), updatedAt = if (old.isNull(3)) null else old.getLong(3),
@@ -105,13 +104,13 @@ internal suspend fun AppDatabase.writeDayTheme(
 
 internal suspend fun AppDatabase.applyDayTheme(row: Map<String, Any?>, id: String): String {
     val moved = "planningPrevious" in row
-    val image = if (moved) row - "planningPrevious" - "version" - "updatedAt" else row
+    val image = if (moved) row - "planningPrevious" - "version" - "updatedAt" - "commitmentOrder" else row
     val next = image.checkpointImage(DayThemeSnapshot::class.java, "result")
     val current = themeState(id)
     val (item, member) = current
     require(next.budgetPercent in 0..100 && item.copy(budgetPercent = next.budgetPercent, order = next.order,
         version = next.version, updatedAt = next.updatedAt) == next) { "Invalid Day theme edit" }
-    val projected = if (moved) member.copy(order = next.order, version = row.required("version"),
+    val projected = if (moved) member.copy(order = row.required("commitmentOrder"), version = row.required("version"),
         updatedAt = row.required<Long>("updatedAt")) else member
     val result = row.required<String>("result")
     require(projected.order == next.order && ThemeState(next, projected).result() == result) {
