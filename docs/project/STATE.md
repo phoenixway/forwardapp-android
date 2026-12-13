@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-13 - Day theme property deltas
+
+Coverage 21 delivers daily budget and order edits on existing themes
+in the authenticated Room prototype. The receiver verifies the Day
+theme and its DAY.THEME commitment together. A daily edit preserves
+the dated carry rule and the origin of carried participation. Production
+phone sync still uses full snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#day-theme-budget-and-order-coverage-21)
+
 ## 2026-12-13 - Standalone Day priority deltas
 
 Coverage 20 delivers quick and Orientation-based creation of one-off

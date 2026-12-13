@@ -62,10 +62,13 @@ Coverage 19 adds standalone task property edits, priority reordering
 and checks against stored Day totals.
 Coverage 20 adds standalone Day priorities, Orientation sources,
 budget, type, order and same-day links.
-Next, cover Day theme budget and order edits on existing themes.
-Check the Planning projection and carry-forward settings against
-full merge. Keep uncovered definition and lifecycle changes behind
-full recovery.
+Coverage 21 adds daily theme budgets and order changes together
+with their Planning projection.
+Next, cover dated carry-forward switch edits on existing theme
+definitions. Preserve earlier decisions and already materialized
+Days. Compare concurrent toggles, relay and next-Day preparation
+against full merge. Keep uncovered lifecycle and semantic changes
+behind full recovery.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining

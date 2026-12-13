@@ -1232,7 +1232,7 @@ connections. Physical phone acceptance remains deferred.
 
 ### Standalone Day priorities (coverage 20)
 
-The opt-in Room protocol uses mode 4 with capability 2097152. Finish
+Coverage 20 used mode 4 with capability 2097152. Finish
 pending transfers before upgrading and establish a fresh full baseline
 per direction. Capture replaces the local Day journal and its triggers
 to retain the previous priority type and order. Domain schema, backup
@@ -1284,3 +1284,55 @@ fixtures and check materialization by plan. Only test sources changed.
 passed exactly those four cases on `91652144c`. The two XML reports
 cover 245 distinct passing cases without skips. A→B→C used file-backed
 Room and loopback connections. Physical acceptance remains deferred.
+
+### Day theme budget and order (coverage 21)
+
+The opt-in Room protocol uses mode 4 with capability 4194304. Finish
+pending transfers before upgrading and establish a fresh full baseline
+in each direction. Capture replaces the local journal and triggers.
+The domain schema, backup format and production phone routing are unchanged.
+
+#### Ownership and capture
+
+The existing Day theme owns its daily budget. The canonical DAY.THEME
+commitment owns order and status. The Day theme stores a compatibility
+projection of those Planning fields. Each budget or order save advances
+the daily revision. A move also advances the Planning revision. The
+two edit clocks can differ after a later budget change.
+
+Capture retains the previous daily budget and order and records Planning
+order changes separately under `day_theme_order`. The sender groups the
+two histories by the canonical Day theme commitment ID. An unmatched
+Planning edit or inconsistent projection requires full recovery. Inserts,
+deletion, activation changes and definition edits including a carry
+toggle remain outside coverage. The protocol neither edits reusable
+Orientation content nor recalculates the carry rule.
+
+#### Receipt and recovery
+
+* One `day_themes` record carries the canonical daily image, prior
+  daily digests and a digest of the final pair. When Planning changed,
+  the record also carries `commitmentOrder`, the member version and
+  update time and the `planningPrevious` digests. The receiver reconstructs
+  only the changed fields of the existing member. Budget-only edits
+  preserve that member and its clock.
+* Both sides verify the keyed Day, deterministic theme and participation
+  IDs, live definition, cut-over THEME Orientation, role, status, order
+  and direct or carried provenance. For the initial keyed carry only,
+  predecessor comparison ignores the first materialization clock while
+  retaining the exact origin. A daily change leaves the dated carry
+  defaults in the definition intact.
+* A missing order change, conflicting predecessor or invalid pair aborts
+  the receipt transaction. The existing Planning winner check guards
+  member writes. Full Room recovery checks tied live budgets in batches
+  of 64 IDs and leaves order conflicts to canonical Planning. A stale
+  compatibility order alone cannot veto the daily budget.
+
+[Filtered app-prod run 49150567704](https://github.com/phoenixway/forwardapp-android/actions/runs/49150567704)
+passed 180 tests on `2c6edcfc3` without skips. Eight focused cases cover
+reverse budget edits, assignment changes, two-theme reorder and A→B→C
+relay, dated carry defaults and carried origin, missing proof and valid
+retry, independent budget and order conflicts, stale projection and full
+fallback. The reference merge compares both Day themes and commitments.
+Validation used file-backed Room and loopback connections. Physical phone
+acceptance remains deferred.

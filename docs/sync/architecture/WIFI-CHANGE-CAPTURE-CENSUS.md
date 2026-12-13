@@ -318,3 +318,14 @@ Ownership stays with the Day item, typed Planning references, Day theme
 assignment documents and Day tasks respectively. All of this transport
 evidence is SEMANTIC_NOT_HIERARCHY.
 [Admission and bounds](WIFI-INCREMENTAL-DELIVERY.md#standalone-day-priorities-coverage-20)
+
+### Existing Day theme edits
+
+Coverage 21 captures budget and order changes on live `day_themes`
+rows and order revisions of existing DAY.THEME commitments. The local
+`priorThemeBudget` and `day_theme_order` evidence is SEMANTIC_NOT_HIERARCHY.
+Planning V3 owns the order. The daily order column is a
+TRANSITIONAL_PROJECTION. The daily budget stays with the Day theme.
+Definition changes, carry rules and lifecycle writes still require
+full recovery.
+[Pair validation and recovery](WIFI-INCREMENTAL-DELIVERY.md#day-theme-budget-and-order-coverage-21)
