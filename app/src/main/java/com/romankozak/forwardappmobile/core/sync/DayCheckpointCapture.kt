@@ -20,12 +20,14 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
             generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "themeSubjectId" }
         }
-        if (upgraded) return
+        if (upgraded) return installThemeIdentityBarriers()
         // Older journals lack canonical theme text evidence. Coverage 27 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
         }
+        execSQL("DROP TRIGGER IF EXISTS capture_theme_lifecycle")
+        execSQL("DROP TRIGGER IF EXISTS capture_theme_mapping")
         execSQL("DROP TRIGGER IF EXISTS capture_theme_text")
         execSQL("DROP TRIGGER IF EXISTS capture_theme_projection")
         execSQL("DROP TRIGGER prune_day_checkpoint")

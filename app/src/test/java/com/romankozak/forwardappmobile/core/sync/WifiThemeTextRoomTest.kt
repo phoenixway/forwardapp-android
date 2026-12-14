@@ -158,6 +158,21 @@ class WifiThemeTextRoomTest : WifiDayThemeFixture() {
         }
     }
 
+    @Test fun orientationLifecycleChangeCannotBeAcknowledgedAsTextOrIdle() = runBlocking {
+        peers { a, b ->
+            a.setup()
+            val baseline = delivered(a, b)
+            val dao = a.db.orientationDao()
+            val orientation = requireNotNull(dao.getOrientation(a.subject().id))
+            val lifecycle = if (orientation.lifecycle == "PAUSED") "ACTIVE" else "PAUSED"
+            dao.upsertOrientations(listOf(orientation.copy(lifecycle = lifecycle, lifecycleOrigin = "EXPLICIT")))
+            val direction = baseline.direction
+            val frozen = a.store.prepareRecoverable(direction, tmp.root, b.store.receiver(direction), a.full())
+                as WifiPreferencePreparation.Ready
+            assertTrue(frozen.manifest.isFullRoomImage)
+        }
+    }
+
     @Test fun projectedTextAloneCannotBecomeTheCanonicalTitle() = runBlocking {
         peers { a, b ->
             a.setup()

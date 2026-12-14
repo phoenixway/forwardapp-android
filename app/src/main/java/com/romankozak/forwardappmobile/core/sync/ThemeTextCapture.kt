@@ -5,16 +5,40 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 internal const val THEME_TEXT = "theme_text"
 internal const val THEME_PROJECTION = "theme_projection"
 
+private const val ADVANCE = "UPDATE capture_generation SET head=head+1,floor=MAX(floor,head+1-256);"
+
+internal fun SupportSQLiteDatabase.installThemeIdentityBarriers() {
+    // A text receipt cannot attest semantic lifecycle or identity changes.
+    val barrier = "$ADVANCE INSERT INTO day_checkpoint_changes(sequence) SELECT head FROM capture_generation;"
+    execSQL("""CREATE TRIGGER IF NOT EXISTS capture_theme_lifecycle AFTER UPDATE ON orientations
+        WHEN EXISTS(SELECT 1 FROM capture_generation)
+          AND (NEW.kind<>OLD.kind OR NEW.lifecycle IS NOT OLD.lifecycle OR
+               NEW.lifecycleOrigin<>OLD.lifecycleOrigin OR NEW.subjectId<>OLD.subjectId)
+          AND EXISTS(SELECT 1 FROM legacy_subject_mappings WHERE subjectId=OLD.subjectId AND sourceType='THEME_DEFINITION')
+        BEGIN $barrier END""")
+    execSQL("""CREATE TRIGGER IF NOT EXISTS capture_theme_mapping AFTER UPDATE ON legacy_subject_mappings
+        WHEN EXISTS(SELECT 1 FROM capture_generation) AND
+          (OLD.sourceType='THEME_DEFINITION' OR NEW.sourceType='THEME_DEFINITION')
+          AND (NEW.id<>OLD.id OR NEW.sourceId<>OLD.sourceId OR NEW.subjectId<>OLD.subjectId OR
+               NEW.sourceType<>OLD.sourceType OR NEW.state<>OLD.state OR NEW.isDeleted<>OLD.isDeleted OR
+               NEW.migrationVersion<>OLD.migrationVersion OR NEW.version<>OLD.version OR
+               NEW.createdAt<>OLD.createdAt OR NEW.updatedAt<>OLD.updatedAt)
+        BEGIN $barrier END""")
+}
+
 // The editor can write the projected text before or after the canonical subject.
 // Mark it separately and validate the final pair at the transaction boundary.
 internal fun SupportSQLiteDatabase.installThemeTextCapture() {
-    val advance = "UPDATE capture_generation SET head=head+1,floor=MAX(floor,head+1-256);"
+    installThemeIdentityBarriers()
     execSQL("""CREATE TRIGGER capture_theme_projection AFTER UPDATE ON theme_definitions
         WHEN EXISTS(SELECT 1 FROM capture_generation) AND
              (NEW.title IS NOT OLD.title OR NEW.description IS NOT OLD.description) BEGIN
-            $advance
+            $ADVANCE
             INSERT INTO day_checkpoint_changes(sequence,family,rowId)
-                SELECT head,'$THEME_PROJECTION',NEW.id FROM capture_generation;
+                SELECT head,'$THEME_PROJECTION',NEW.id FROM capture_generation
+                WHERE length(CAST(NEW.id AS BLOB))<=4096;
+            INSERT INTO day_checkpoint_changes(sequence) SELECT head FROM capture_generation
+                WHERE NOT EXISTS(SELECT 1 FROM day_checkpoint_changes WHERE sequence=head);
         END""")
     fun bytes(alias: String) = "length(CAST($alias.title AS BLOB))+coalesce(length(CAST($alias.description AS BLOB)),0)"
     execSQL("""CREATE TRIGGER capture_theme_text AFTER UPDATE ON managed_subjects
@@ -24,7 +48,7 @@ internal fun SupportSQLiteDatabase.installThemeTextCapture() {
            NEW.subjectType<>OLD.subjectType OR NEW.id<>OLD.id OR NEW.createdAt<>OLD.createdAt)
           AND EXISTS(SELECT 1 FROM legacy_subject_mappings WHERE subjectId=OLD.id AND sourceType='THEME_DEFINITION')
         BEGIN
-            $advance
+            $ADVANCE
             INSERT INTO day_checkpoint_changes(sequence,family,rowId,themeSubjectId,title,notes,version,updatedAt)
                 SELECT head,'$THEME_TEXT',m.sourceId,OLD.id,OLD.title,OLD.description,OLD.version,OLD.updatedAt
                 FROM capture_generation JOIN legacy_subject_mappings m ON m.subjectId=OLD.id
