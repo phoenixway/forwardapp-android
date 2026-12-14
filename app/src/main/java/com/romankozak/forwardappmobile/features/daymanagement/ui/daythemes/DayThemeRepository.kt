@@ -9,6 +9,8 @@ import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonical
 import com.romankozak.forwardappmobile.data.dao.CanonicalDayThemeDao
 import com.romankozak.forwardappmobile.data.orientation.ThemeOrientationBridge
 import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayThemePlanningAdapter
+import com.romankozak.forwardappmobile.data.planning.day.manualThemeCaptureHead
+import com.romankozak.forwardappmobile.data.planning.day.recordManualTheme
 import com.romankozak.forwardappmobile.database.AppDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -148,6 +150,9 @@ class DayThemeRepository
                             calendarDayStartMillis = dayStart,
                         )
 
+                    val creationHead = if (plan.themeDefinitions.any { it.version == 1L }) {
+                        database.manualThemeCaptureHead()
+                    } else null
                     if (plan.themeDefinitions.isNotEmpty()) {
                         dao.upsertThemeDefinitions(
                             plan.themeDefinitions.map { it.toCanonicalEntity() },
@@ -176,6 +181,14 @@ class DayThemeRepository
                         dao.upsertDayThemes(
                             plan.dayThemes.map { it.toCanonicalEntity() },
                         )
+                    }
+                    if (creationHead != null) {
+                        for (daily in plan.dayThemes) {
+                            val definition = definitionUpsertsById[daily.themeId] ?: continue
+                            if (definition.id !in existingDefinitionsById && daily.id !in existingDayThemesById) {
+                                database.recordManualTheme(creationHead, definition, daily)
+                            }
+                        }
                     }
                     plan.assignmentDocument?.let { document ->
                         dao.upsertAssignmentDocuments(

@@ -8,6 +8,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.day_management.
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toSnapshot
 import com.romankozak.forwardappmobile.data.recurrence.reconcileRecurringTaskLinks
 import com.romankozak.forwardappmobile.data.planning.day.DATED_THEME
+import com.romankozak.forwardappmobile.data.planning.day.MANUAL_THEME
 import com.romankozak.forwardappmobile.data.repository.DAY_PROGRESS
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringSeriesKind
@@ -113,6 +114,7 @@ internal class DayEditAdmission(private val db: AppDatabase, links: WorkspaceLin
         when {
             family == "day_plans" -> db.applyInitialDay(row, id)
             family == THEME_TEXT -> themeText.accept(row, id)
+            family == MANUAL_THEME -> plans.add(db.applyManualTheme(row, id))
             family == DATED_THEME -> plans.add(themes.accept(row, id))
             family == DAY_THEMES -> {
                 val theme = db.applyDayTheme(row, id)

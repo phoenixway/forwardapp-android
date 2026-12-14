@@ -125,19 +125,17 @@ class ThemeOrientationBridge
             require(orientationDao.getAllLegacyMappings().none { it.subjectId == projectionSubjectId }) {
                 "New Theme ${definition.id} canonical subject already has a source mapping"
             }
-            orientationDao.upsertManagedSubjects(listOf(rows.subject))
-            orientationDao.upsertOrientations(listOf(rows.orientation))
-            orientationDao.upsertAssessmentRevisions(listOf(rows.revision))
-            orientationDao.upsertAssessments(listOf(rows.assessment))
-            orientationDao.upsertLegacyMappings(
-                listOf(
-                    rows.mapping.copy(
-                        state = LegacySubjectMappingState.CUT_OVER.name,
-                    ),
-                ),
-            )
+            orientationDao.insertCanonicalThemeRows(rows)
         }
     }
+
+internal suspend fun OrientationDao.insertCanonicalThemeRows(rows: CanonicalOrientationRows) {
+    upsertManagedSubjects(listOf(rows.subject))
+    upsertOrientations(listOf(rows.orientation))
+    upsertAssessmentRevisions(listOf(rows.revision))
+    upsertAssessments(listOf(rows.assessment))
+    upsertLegacyMappings(listOf(rows.mapping))
+}
 
 internal fun ThemeDefinitionEntity.toCutOverCanonicalThemeRows(
     gson: Gson,

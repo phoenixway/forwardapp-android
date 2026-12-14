@@ -6,6 +6,7 @@ import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
 import com.google.gson.stream.JsonWriter
 import com.romankozak.forwardappmobile.data.planning.day.DATED_THEME
+import com.romankozak.forwardappmobile.data.planning.day.MANUAL_THEME
 import com.romankozak.forwardappmobile.data.repository.DAY_PROGRESS
 import com.romankozak.forwardappmobile.database.AppDatabase
 
@@ -128,12 +129,16 @@ internal suspend fun AppDatabase.writeDayTextChanges(
           WHERE sequence>? AND family NOT IN ('day_plans','planning_scopes','day_planning_scope_extensions','$DAY_THEME_PARTICIPATION','$THEME_PROJECTION')
           GROUP BY family,rowId
         ) grouped ON c.sequence=grouped.firstSeq
-        ORDER BY CASE c.family WHEN '$DATED_THEME' THEN -1 WHEN 'canonical_recurring_series' THEN 0 WHEN 'day_focus_items' THEN 1
+        ORDER BY CASE c.family WHEN '$MANUAL_THEME' THEN -2 WHEN '$DATED_THEME' THEN -1 WHEN 'canonical_recurring_series' THEN 0 WHEN 'day_focus_items' THEN 1
             WHEN 'day_tasks' THEN 2 WHEN 'planning_commitment_relations' THEN 4 WHEN '$DAY_PROGRESS' THEN 5 ELSE 3 END,c.sequence""", args).use { rows ->
         while (rows.moveToNext()) {
             val family = rows.getString(0)
             val id = rows.getString(1)
             nextRow()
+            if (family == MANUAL_THEME) {
+                writeManualTheme(id, after, json)
+                continue
+            }
             if (family == DATED_THEME) {
                 writeDatedTheme(id, after, json)
                 continue

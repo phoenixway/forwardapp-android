@@ -18,10 +18,10 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     if (!hasCaptureTable("workspace_changes")) return
     if (hasCaptureTable("day_checkpoint_changes")) {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
-            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "themeSubjectId" }
+            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "manualThemeImage" }
         }
         if (upgraded) return installThemeIdentityBarriers()
-        // Older journals lack canonical theme text evidence. Coverage 27 negotiates
+        // Older journals lack theme creation evidence. Coverage 28 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
@@ -43,7 +43,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         detachedFrom TEXT, priorRelationOrder INTEGER, carrySource TEXT, authored INTEGER,
         priorCompleted INTEGER, priorCompletedAt INTEGER, progressImpact INTEGER, priorFocusType TEXT, priorThemeBudget INTEGER,
         priorCarryForward INTEGER, themeCandidate TEXT, priorThemeStatus TEXT,
-        priorThemeColor INTEGER, priorThemeIcon TEXT, themeSubjectId TEXT)""")
+        priorThemeColor INTEGER, priorThemeIcon TEXT, themeSubjectId TEXT, manualThemeImage TEXT)""")
     installThemeTextCapture()
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
@@ -73,13 +73,14 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
                 else -> ""
             }
             val entry = captureEntry(table, op, key, owned)
-            // Leave the family null until the dated preparation command proves both writes.
-            val candidate = if (table in setOf(DAY_THEMES, TASK_PARTICIPATION) && op != "DELETE") {
+            // Only a verified Day preparation or manual creation may claim these writes.
+            val candidate = if ((op == "INSERT" && table == THEME_DEFINITIONS) ||
+                (table in setOf(DAY_THEMES, TASK_PARTICIPATION) && op != "DELETE")) {
                 val eligible = if (op == "INSERT") "1" else
-                    "NEW.updatedAt>OLD.updatedAt AND NOT (${changed(fields - "updatedAt")})"
+                    "NEW.createdAt=0 AND NEW.updatedAt>OLD.updatedAt AND NOT (${changed(fields - "updatedAt")})"
                 """INSERT INTO day_checkpoint_changes(sequence,themeCandidate,rowId)
                     SELECT head,'$table',NEW.id FROM capture_generation
-                    WHERE NEW.createdAt=0 AND NEW.version=1 AND NEW.isDeleted=0 AND ($eligible)
+                    WHERE NEW.version=1 AND NEW.isDeleted=0 AND ($eligible)
                     AND length(CAST(NEW.id AS BLOB))<=4096
                     AND NOT EXISTS(SELECT 1 FROM day_checkpoint_changes WHERE sequence=head);"""
             } else ""
