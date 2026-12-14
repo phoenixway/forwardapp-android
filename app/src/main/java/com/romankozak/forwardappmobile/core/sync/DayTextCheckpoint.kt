@@ -108,6 +108,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
     requireWorkspaceCoverage(!sql.query(
         "SELECT 1 FROM day_checkpoint_changes WHERE sequence>? AND family IS NULL LIMIT 1", args,
     ).use { it.moveToFirst() }) { "Day or Planning change requires a full Room image" }
+    sql.requirePairedThemeProjections(after)
     checkEditedDayTotals(after)
     val themeParticipants = sql.changedThemeParticipants(after)
     val detachments = sql.detachedReplacements(after)
@@ -124,7 +125,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
     sql.query("""SELECT c.family,c.rowId,c.version,c.updatedAt,c.payload,grouped.projected,c.detachedFrom,c.carrySource,c.authored
         FROM day_checkpoint_changes c JOIN (
           SELECT MIN(sequence) AS firstSeq, MAX(occurrence) AS projected FROM day_checkpoint_changes
-          WHERE sequence>? AND family NOT IN ('day_plans','planning_scopes','day_planning_scope_extensions','$DAY_THEME_PARTICIPATION')
+          WHERE sequence>? AND family NOT IN ('day_plans','planning_scopes','day_planning_scope_extensions','$DAY_THEME_PARTICIPATION','$THEME_PROJECTION')
           GROUP BY family,rowId
         ) grouped ON c.sequence=grouped.firstSeq
         ORDER BY CASE c.family WHEN '$DATED_THEME' THEN -1 WHEN 'canonical_recurring_series' THEN 0 WHEN 'day_focus_items' THEN 1
@@ -135,6 +136,10 @@ internal suspend fun AppDatabase.writeDayTextChanges(
             nextRow()
             if (family == DATED_THEME) {
                 writeDatedTheme(id, after, json)
+                continue
+            }
+            if (family == THEME_TEXT) {
+                writeThemeText(id, after, json)
                 continue
             }
             if (family == THEME_DEFINITIONS) {

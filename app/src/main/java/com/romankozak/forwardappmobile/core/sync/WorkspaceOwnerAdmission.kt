@@ -24,7 +24,7 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File, includeDay:
     val links = WorkspaceLinkCheckpoint(this)
     try {
         links.begin()
-        val day = if (includeDay) DayEditAdmission(this) else null
+        val day = if (includeDay) DayEditAdmission(this, links) else null
         readWorkspaceOwnerBody(file, hierarchy::container, day, acceptOwner = { candidate, complete, blocked, proof, rows ->
             rows.validateWorkspaceDependencies(candidate)
             require(complete || proof == null)
@@ -43,7 +43,7 @@ internal suspend fun AppDatabase.applyWorkspaceOwnerBody(file: File, includeDay:
                     require(current.copy(syncedAt = null) == candidate) { "Divergent Workspace revision" }
                 }
             }
-            mergeWorkspaceSubjects(rows, links)
+            mergeWorkspaceSubjects(rows, links, day?.themeText)
             val snapshot = candidate.toWorkspaceSnapshot().copy(lifecycleResolution = proof)
             val incoming = rows.copy(workspaces = listOf(snapshot))
             if (conflict || proof != null) {

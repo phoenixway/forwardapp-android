@@ -18,14 +18,16 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     if (!hasCaptureTable("workspace_changes")) return
     if (hasCaptureTable("day_checkpoint_changes")) {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
-            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "priorThemeIcon" }
+            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "themeSubjectId" }
         }
         if (upgraded) return
-        // Older journals lack theme appearance history. Coverage 26 negotiates
+        // Older journals lack canonical theme text evidence. Coverage 27 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
         }
+        execSQL("DROP TRIGGER IF EXISTS capture_theme_text")
+        execSQL("DROP TRIGGER IF EXISTS capture_theme_projection")
         execSQL("DROP TRIGGER prune_day_checkpoint")
         execSQL("DROP TRIGGER reset_day_checkpoint")
         execSQL("DROP TABLE day_checkpoint_changes")
@@ -39,7 +41,8 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         detachedFrom TEXT, priorRelationOrder INTEGER, carrySource TEXT, authored INTEGER,
         priorCompleted INTEGER, priorCompletedAt INTEGER, progressImpact INTEGER, priorFocusType TEXT, priorThemeBudget INTEGER,
         priorCarryForward INTEGER, themeCandidate TEXT, priorThemeStatus TEXT,
-        priorThemeColor INTEGER, priorThemeIcon TEXT)""")
+        priorThemeColor INTEGER, priorThemeIcon TEXT, themeSubjectId TEXT)""")
+    installThemeTextCapture()
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM day_checkpoint_changes WHERE sequence <= NEW.floor;
@@ -60,13 +63,14 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         check(key in fields)
         fun changed(columns: List<String>) = columns.joinToString(" OR ") { "NEW.`$it` IS NOT OLD.`$it`" }
         for (op in listOf("INSERT", "UPDATE", "DELETE")) {
-            val guard = if (op == "UPDATE") " AND (${changed(fields)})" else ""
+            val owned = if (table == THEME_DEFINITIONS) fields - setOf("title", "description") else fields
+            val guard = if (op == "UPDATE") " AND (${changed(owned)})" else ""
             val removal = when (op) {
                 "DELETE" -> ",lastRemoval=head+1"
                 "UPDATE" -> ",lastRemoval=CASE WHEN OLD.$key IS NOT NEW.$key THEN head+1 ELSE lastRemoval END"
                 else -> ""
             }
-            val entry = captureEntry(table, op, key, fields)
+            val entry = captureEntry(table, op, key, owned)
             // Leave the family null until the dated preparation command proves both writes.
             val candidate = if (table in setOf(DAY_THEMES, TASK_PARTICIPATION) && op != "DELETE") {
                 val eligible = if (op == "INSERT") "1" else

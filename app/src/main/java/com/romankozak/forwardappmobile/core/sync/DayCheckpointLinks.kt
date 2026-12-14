@@ -86,7 +86,8 @@ internal fun SupportSQLiteDatabase.requireBoundedRealization(plan: String) {
     account("planning_commitments", "scopeId=?", 512)
 }
 
-internal class DayEditAdmission(private val db: AppDatabase) {
+internal class DayEditAdmission(private val db: AppDatabase, links: WorkspaceLinkCheckpoint) {
+    val themeText = ThemeTextAdmission(db, links)
     private val seen = mutableSetOf<Pair<String, String>>()
     private var remainingEdits = 256
     private val plans = mutableSetOf<String>()
@@ -111,6 +112,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         remainingEdits--
         when {
             family == "day_plans" -> db.applyInitialDay(row, id)
+            family == THEME_TEXT -> themeText.accept(row, id)
             family == DATED_THEME -> plans.add(themes.accept(row, id))
             family == DAY_THEMES -> {
                 val theme = db.applyDayTheme(row, id)
@@ -147,6 +149,7 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         inserts.finish(db)
         priorities.finish(db, seen)
         themes.finish()
+        themeText.finish()
         progress.finish()
         val journal = WorkspaceOwnerJournal(sql)
         for (plan in plans) {

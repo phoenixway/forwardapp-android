@@ -93,7 +93,9 @@ internal fun SnapshotBundle.withWorkspaceSubjects(rows: List<DependencyRow>): Sn
 }
 
 /** Subtype conversions, taxonomy changes and semantic deletion require the complete semantic graph. */
-internal suspend fun AppDatabase.mergeWorkspaceSubjects(bundle: SnapshotBundle, links: WorkspaceLinkCheckpoint) {
+internal suspend fun AppDatabase.mergeWorkspaceSubjects(
+    bundle: SnapshotBundle, links: WorkspaceLinkCheckpoint, themeText: ThemeTextAdmission?,
+) {
     val dao = orientationDao()
     val orientations = bundle.orientations.orEmpty().associateBy { it.subjectId }
     val aspects = bundle.aspects.orEmpty().associateBy { it.subjectId }
@@ -112,6 +114,7 @@ internal suspend fun AppDatabase.mergeWorkspaceSubjects(bundle: SnapshotBundle, 
             requireWorkspaceCoverage(oldAspect?.parentAspectId == null) { "Aspect ancestry requires full exchange" }
             require(oldOrientation?.kind == orientation?.kind &&
                 (oldAspect == null) == (aspect == null))
+            if (themeText?.deferWorkspaceText(old, row, oldOrientation, orientation) == true) continue
             if (old.version == row.version && old.updatedAt == row.updatedAt) {
                 require(old.copy(syncedAt = null) == row && oldOrientation == orientation && oldAspect == aspect) {
                     "Divergent semantic endpoint revision"

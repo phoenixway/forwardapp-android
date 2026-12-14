@@ -53,6 +53,7 @@ private suspend fun AppDatabase.tiedCompletions(snapshot: SnapshotBundle): Mutab
 internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBundle) {
     val sql = openHelper.writableDatabase
     check(sql.inTransaction())
+    requireCompatibleThemeText(snapshot)
     val remaining = tiedCompletions(snapshot)
     fun validate(table: String, candidates: Sequence<DayTextCandidate>) {
         for (batch in candidates.chunked(100)) {
