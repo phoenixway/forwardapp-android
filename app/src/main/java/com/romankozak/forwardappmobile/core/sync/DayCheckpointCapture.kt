@@ -11,6 +11,13 @@ private val dayCheckpointTables = listOf(
     "day_planning_scope_extensions", "tactical_planning_scope_extensions", "strategic_planning_scope_extensions",
 )
 
+// Independent assessment writes need the full image. The only delta that
+// can prove the initial assessment and its revision is manual theme creation.
+private const val ASSESSMENTS = "orientation_assessments"
+private const val REVISIONS = "orientation_assessment_revisions"
+private const val OVERRIDES = "orientation_scoring_overrides"
+private val assessmentTables = listOf(ASSESSMENTS, REVISIONS, OVERRIDES)
+
 internal const val DAY_TEXT_BYTES = 8192
 
 internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
@@ -20,7 +27,11 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
             generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "manualThemeImage" }
         }
-        if (upgraded) return installThemeIdentityBarriers()
+        if (upgraded) {
+            installThemeIdentityBarriers()
+            // Existing coverage 28 journals retain their head, floor and frozen suffix.
+            return installCheckpointTriggers(assessmentTables)
+        }
         // Older journals lack theme creation evidence. Coverage 28 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
@@ -52,11 +63,16 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     execSQL("""CREATE TRIGGER reset_day_checkpoint AFTER DELETE ON capture_generation BEGIN
         DELETE FROM day_checkpoint_changes;
     END""")
-    for (table in dayCheckpointTables) {
+    installCheckpointTriggers(dayCheckpointTables + assessmentTables)
+}
+
+private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>) {
+    for (table in tables) {
         val fields = query("PRAGMA table_info($table)").use { rows ->
             buildList { while (rows.moveToNext()) add(rows.getString(1)) }
         } - "syncedAt"
         val key = when (table) {
+            ASSESSMENTS, OVERRIDES -> "orientationId"
             "day_theme_assignment_documents" -> "dayPlanId"
             "day_planning_scope_extensions", "tactical_planning_scope_extensions",
             "strategic_planning_scope_extensions" -> "scopeId"
@@ -84,7 +100,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
                     AND length(CAST(NEW.id AS BLOB))<=4096
                     AND NOT EXISTS(SELECT 1 FROM day_checkpoint_changes WHERE sequence=head);"""
             } else ""
-            execSQL("""CREATE TRIGGER capture_day_checkpoint_${table}_$op AFTER $op ON $table
+            execSQL("""CREATE TRIGGER IF NOT EXISTS capture_day_checkpoint_${table}_$op AFTER $op ON $table
                 WHEN EXISTS(SELECT 1 FROM capture_generation)$guard BEGIN
                     UPDATE capture_generation SET head=head+1,floor=MAX(floor,head+1-256)$removal;
                     $entry
@@ -98,6 +114,15 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
 
 private fun captureEntry(table: String, op: String, key: String, fields: List<String>): String {
     if (op == "DELETE") return ""
+    if (table in assessmentTables) {
+        if (op != "INSERT" || table == OVERRIDES) return ""
+        val revision = if (table == REVISIONS) "id" else "revisionId"
+        return """INSERT INTO day_checkpoint_changes(sequence,themeCandidate,themeSubjectId,rowId)
+            SELECT head,'$table',NEW.orientationId,NEW.$revision FROM capture_generation
+            WHERE NEW.version=1 AND NEW.isDeleted=0
+            AND length(CAST(NEW.orientationId AS BLOB))<=4096
+            AND length(CAST(NEW.$revision AS BLOB))<=4096;"""
+    }
     val task = table == "day_tasks"
     val focus = table == "day_focus_items"
     val document = table == ASSIGNMENTS

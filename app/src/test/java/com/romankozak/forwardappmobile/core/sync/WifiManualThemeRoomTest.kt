@@ -156,6 +156,25 @@ class WifiManualThemeRoomTest : WifiDayThemeFixture() {
         }
     }
 
+    @Test fun unrelatedRevisionCannotTravelUnderANewThemeCreation() = runBlocking {
+        peers { a, b ->
+            a.setup()
+            assertTrue(delivered(a, b).isFullRoomImage)
+            val dao = a.db.orientationDao()
+            val subject = dao.requireLiveThemeSubjectId("theme")
+            val current = dao.getAssessmentsFor(listOf(subject)).single()
+            val original = dao.getAssessmentRevisionsByIds(listOf(current.revisionId)).single()
+            val extra = original.copy(id = "unrelated", source = "USER", effectiveFrom = original.effectiveFrom + 1L,
+                recordedAt = original.recordedAt + 1L, updatedAt = original.updatedAt + 1L)
+            dao.upsertAssessmentRevisions(listOf(extra))
+            a.create()
+            assertTrue(delivered(a, b).isFullRoomImage)
+            assertEquals(extra, b.db.orientationDao().getAssessmentRevisionsByIds(listOf(extra.id)).single())
+            assertEquals(a.semanticRows(), b.semanticRows())
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
     @Test fun completeButUnmarkedInsertsRequireFullRecovery() = runBlocking {
         peers { a, b ->
             a.setup()

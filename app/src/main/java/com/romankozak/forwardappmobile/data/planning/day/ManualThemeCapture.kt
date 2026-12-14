@@ -39,7 +39,12 @@ internal fun AppDatabase.recordManualTheme(
         WHERE sequence>? AND family IS NULL AND
         ((themeCandidate='theme_definitions' AND rowId=?) OR
          (themeCandidate='day_themes' AND rowId=?) OR
-         (themeCandidate='planning_commitments' AND rowId=?))""",
+         (themeCandidate='planning_commitments' AND rowId=?) OR
+         (themeCandidate IN ('orientation_assessments','orientation_assessment_revisions') AND EXISTS(
+            SELECT 1 FROM legacy_subject_mappings m
+            JOIN orientation_assessments a ON a.orientationId=m.subjectId
+            WHERE m.sourceType='THEME_DEFINITION' AND m.sourceId=? AND m.state='CUT_OVER' AND m.isDeleted=0
+            AND m.subjectId=day_checkpoint_changes.themeSubjectId AND a.revisionId=day_checkpoint_changes.rowId)))""",
         arrayOf<Any?>(MANUAL_THEME, definition.id, image, after, definition.id, daily.id,
-            canonicalDayThemeCommitmentId(daily.id).value))
+            canonicalDayThemeCommitmentId(daily.id).value, definition.id))
 }
