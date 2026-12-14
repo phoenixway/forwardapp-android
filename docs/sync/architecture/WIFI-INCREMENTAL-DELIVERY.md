@@ -1463,7 +1463,7 @@ Physical phone acceptance remains deferred.
 
 ### Day theme removal (coverage 25)
 
-The opt-in Room protocol uses mode 4 with capability 67108864. Finish
+Coverage 25 used mode 4 with capability 67108864. Finish
 pending transfers before upgrading. Each direction starts with a fresh
 full image. Installation replaces the local Day journal and triggers
 while preserving the shared sequence. Production phone routing, the
@@ -1500,3 +1500,32 @@ retry, receiver-only assignments, and tied or divergent daily and
 Planning winners. Validation used file-backed Room, loopback transport
 and comparisons against full merge. Physical phone acceptance remains
 deferred.
+
+### Day theme appearance (coverage 26)
+
+The opt-in Room protocol uses mode 4 with capability 134217728. Finish
+pending transfers before upgrading and start each direction with a fresh
+full image. Installation replaces the local Day journal and triggers,
+preserving the shared sequence. Production phone routing, the domain
+schema and backup format are unchanged.
+
+* One save on a live, unarchived ThemeDefinition may change its color,
+  icon and dated carry decision in a single revision. The existing
+  `theme_definitions` record carries ordered edits. Each edit includes
+  only the changed `colorArgb`, `iconKey` and/or `decision` together
+  with version, clock and result digest. A clock advance for identical
+  intent has none of these three optional fields.
+* An appearance edit needs no carry rule. A later edit preserves the
+  decision history and its original budget and order. The daily budget
+  remains a separate Day edit. Common title and description stay with
+  Orientation and are excluded from the definition digest and wire
+  edits. The record still binds to the exact live THEME Orientation.
+* Both sides replay each new revision and verify its result. An identical
+  intermediate result allows reverse delivery to resume from that point.
+  Identical revisions retain the later clock. A mismatched predecessor
+  blocks delivery. Full admission checks tied live colors and icon keys
+  in batches of 64, preventing a timestamp from settling a conflict.
+* Icon keys and carry rules are bounded to 8 KiB each during capture.
+  The 64-edit, 32 KiB image and 256-entry Day packet limits still apply.
+  Oversized histories, mixed common-text writes and unsupported definition
+  creation or lifecycle changes require a full image.

@@ -372,3 +372,13 @@ TRANSITIONAL_PROJECTION. The journal, Day occurrence, assignments
 and Planning composition are SEMANTIC_NOT_HIERARCHY. Each dependent
 owner supplies its own revision. No new backup field is needed.
 [Removal and recovery checks](WIFI-INCREMENTAL-DELIVERY.md#day-theme-removal-coverage-25)
+
+### Day theme appearance
+
+Coverage 26 adds `priorThemeColor` and `priorThemeIcon` to the optional
+Day journal alongside the previous carry decision history. These fields
+are SEMANTIC_NOT_HIERARCHY evidence. ThemeDefinition owns color, icon
+and dated carry policy. The title and description columns remain
+TRANSITIONAL_PROJECTION of the linked Orientation. Appearance edits
+alone leave the daily row and Planning participation intact.
+[Replay and conflict checks](WIFI-INCREMENTAL-DELIVERY.md#day-theme-appearance-coverage-26)

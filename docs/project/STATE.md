@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-14 - Day theme appearance deltas
+
+Coverage 26 delivers color and icon changes on existing Theme definitions
+in the authenticated Room prototype, including saves with dated carry
+switches and daily budget edits. Tied appearance conflicts block both
+incremental and full admission. Production phones still use full snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#day-theme-appearance-coverage-26)
+
 ## 2026-12-14 - Day theme removal deltas
 
 Coverage 25 delivers paired Day theme and DAY.THEME tombstones in
