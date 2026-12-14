@@ -1545,7 +1545,7 @@ Physical phone acceptance remains deferred.
 
 ### Day theme title and description (coverage 27)
 
-The opt-in Room protocol uses mode 4 with capability 268435456. Drain
+Coverage 27 used mode 4 with capability 268435456. Drain
 frozen transfers before upgrading and start each direction from a fresh
 full image. The optional Day journal gains subject evidence. Installation
 preserves the shared sequence. The domain schema, backup format and
@@ -1584,3 +1584,55 @@ covered 130. Tests used file-backed Room and loopback connections for
 reverse edits, relay, mixed saves, missing Workspace evidence, tied
 conflicts, direct projection refresh and lifecycle recovery. Physical
 phone acceptance remains deferred.
+
+### Manual Day theme creation (coverage 28)
+
+#### Room negotiation
+
+Starting with coverage 28, the opt-in Room exchange uses FAWN header
+format 2. The four big-endian 32-bit words are magic `0x4641574e`,
+format 2, mode 4 combined with the fixed Room capability 268435456,
+and the exact Room coverage number. Both sides compare that number
+before reading epoch state. A future coverage bump changes the number
+without consuming another capability bit. Format 1 Room peers reject
+the new header and vice versa. Preference and Workspace-only exchanges
+retain their original three-word format 1 headers.
+
+Drain frozen transfers before upgrading. Each direction starts from a
+fresh full image. Installation replaces the optional Day journal and its
+triggers while preserving the shared sequence. Production phone routing,
+the domain schema and the backup format are unchanged.
+
+#### Creation and replay
+
+* A `manual_theme` record carries the initial definition and Day image,
+  a null predecessor and a proof binding the editor input to the derived
+  subject identity, mapping version, assessment revision and DAY.THEME
+  participation. The definition's initial text is the input to the
+  canonical creation command. Later changes use the subject text path.
+* Both sides require a verified calendar Day, a live draft or active
+  scope, matching creation clocks, version-one records, the deterministic
+  daily ID and the initial dated decision including the original budget
+  and order. The existing editor constructors reproduce the managed
+  subject, THEME Orientation, assessment and revision, CUT_OVER mapping
+  and manual participation. All eight rows are checked in the receipt
+  transaction. The receiver records the same evidence for relay.
+* A new Day precedes its manual theme. Dated occurrences, later edits,
+  assignments and retirements follow the creation. A matching complete
+  initial state is idempotent. Incomplete capture, incompatible identities,
+  changed assessment history, scoring overrides, conversion or unsupported
+  lifecycle changes require full recovery. A malformed proof rolls back
+  the entire packet, including other new themes and the receipt.
+* The initial image fits the existing 32 KiB limit. Combined title and
+  description and the icon key each have an 8 KiB limit. The shared
+  journal retains at most 256 changes. Creation coverage does not
+  establish idle for subsequent assessment changes or the entire app.
+
+Filtered app-prod runs on `88a2d3f94` passed 231 distinct tests without
+skips. [Creation and headers](https://github.com/phoenixway/forwardapp-android/actions/runs/49266356222)
+covered nine cases, [theme regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49267553066)
+covered 92 and [other sync regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49267552643)
+covered 130. Validation included file-backed Room, A→B→C loopback
+delivery, full merge comparisons, combined edits, same-round retirement,
+unmarked inserts, collisions, packet rollback and header compatibility.
+Physical phone acceptance remains deferred.

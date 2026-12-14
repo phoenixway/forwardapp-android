@@ -393,3 +393,16 @@ mapping evidence and journal entries are SEMANTIC_NOT_HIERARCHY.
 Definition title and description remain TRANSITIONAL_PROJECTION.
 No Workspace binding, hierarchy or legacy ownership changes.
 [Receipt and Workspace checks](WIFI-INCREMENTAL-DELIVERY.md#day-theme-title-and-description-coverage-27)
+
+### Manual Day theme creation
+
+Coverage 28 marks the three newly inserted definition, daily and
+participation journal entries only within the editor transaction or
+verified replay. The marker binds the exact IDs and stores the initial
+command once in `manualThemeImage`. Unmarked inserts remain full-image
+barriers. The semantic subject, THEME Orientation, assessment and its
+revision, CUT_OVER mapping, definition, Day occurrence, participation
+and journal evidence are SEMANTIC_NOT_HIERARCHY. The definition's
+common text and the Day status and order stay TRANSITIONAL_PROJECTION.
+No Workspace or hierarchy authority changes.
+[Creation and negotiation](WIFI-INCREMENTAL-DELIVERY.md#manual-day-theme-creation-coverage-28)

@@ -1,5 +1,13 @@
 # ForwardApp Project State
 
+## 2026-12-14 - Manual Day theme creation and Room version negotiation
+
+Coverage 28 delivers manual theme creation and its initial semantic,
+assessment and Planning records in the authenticated Room prototype.
+Room peers now negotiate the exact coverage number separately from
+the capability mask. Production phone sync still uses full snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#manual-day-theme-creation-coverage-28)
+
 ## 2026-12-14 - Canonical Day theme text deltas
 
 Coverage 27 delivers title and description edits on existing mapped

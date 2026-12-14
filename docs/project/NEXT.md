@@ -75,11 +75,13 @@ Coverage 26 adds color and icon edits to existing Theme definitions,
 including edits with dated carry decisions and daily budget changes.
 Coverage 27 adds canonical Theme subject text, projection refresh and
 Workspace evidence checks for existing themes.
-Next, inspect manual creation of a Day theme and its complete canonical
-dependencies. Verify the definition, subject, THEME Orientation, initial
-assessment and revision, CUT_OVER mapping, daily row and participation
-against the editor and full merge. Keep incomplete creation, identity
-collisions and unsupported lifecycle changes behind full recovery.
+Coverage 28 adds manual theme creation with all eight initial records
+and separates the Room coverage number from the capability mask.
+Next, verify capture of assessment-only edits after a baseline. Cover
+current assessments, revisions and scoring overrides. Ensure unsupported
+writes cause full recovery instead of false idle, while verified initial
+theme creation remains incremental. Check relay, rollback and full
+merge before allowing incremental assessment edits.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining
