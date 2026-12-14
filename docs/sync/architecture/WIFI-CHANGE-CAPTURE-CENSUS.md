@@ -382,3 +382,14 @@ and dated carry policy. The title and description columns remain
 TRANSITIONAL_PROJECTION of the linked Orientation. Appearance edits
 alone leave the daily row and Planning participation intact.
 [Replay and conflict checks](WIFI-INCREMENTAL-DELIVERY.md#day-theme-appearance-coverage-26)
+
+### Day theme title and description
+
+Coverage 27 records predecessor text from `managed_subjects` for a
+mapped THEME Orientation. A separate `theme_projection` marker checks
+writes to the definition copy regardless of their order in the editor
+transaction. Only the subject supplies text to the delta. Subject,
+mapping evidence and journal entries are SEMANTIC_NOT_HIERARCHY.
+Definition title and description remain TRANSITIONAL_PROJECTION.
+No Workspace binding, hierarchy or legacy ownership changes.
+[Receipt and Workspace checks](WIFI-INCREMENTAL-DELIVERY.md#day-theme-title-and-description-coverage-27)

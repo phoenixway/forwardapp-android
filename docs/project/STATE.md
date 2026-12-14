@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-14 - Canonical Day theme text deltas
+
+Coverage 27 delivers title and description edits on existing mapped
+Theme Orientations in the authenticated Room prototype. Workspace
+dependencies and standalone edits share canonical subject evidence.
+Projection refresh preserves the appearance and carry revision.
+Production phone sync still uses full snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#day-theme-title-and-description-coverage-27)
+
 ## 2026-12-14 - Day theme appearance deltas
 
 Coverage 26 delivers color and icon changes on existing Theme definitions

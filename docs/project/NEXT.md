@@ -73,11 +73,13 @@ Coverage 25 adds Day theme removal, paired participation retirement
 and checks for surviving assignments and composition links.
 Coverage 26 adds color and icon edits to existing Theme definitions,
 including edits with dated carry decisions and daily budget changes.
-Next, cover title and description edits on existing Theme Orientations.
-Check both standalone and Workspace-linked subjects, projection refresh,
-mixed appearance saves, relay and conflict handling against full merge.
-Keep the canonical subject as the sole text owner and unproven creation
-or lifecycle changes behind full recovery.
+Coverage 27 adds canonical Theme subject text, projection refresh and
+Workspace evidence checks for existing themes.
+Next, inspect manual creation of a Day theme and its complete canonical
+dependencies. Verify the definition, subject, THEME Orientation, initial
+assessment and revision, CUT_OVER mapping, daily row and participation
+against the editor and full merge. Keep incomplete creation, identity
+collisions and unsupported lifecycle changes behind full recovery.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining

@@ -1503,7 +1503,7 @@ deferred.
 
 ### Day theme appearance (coverage 26)
 
-The opt-in Room protocol uses mode 4 with capability 134217728. Finish
+Coverage 26 used mode 4 with capability 134217728. Finish
 pending transfers before upgrading and start each direction with a fresh
 full image. Installation replaces the local Day journal and triggers,
 preserving the shared sequence. Production phone routing, the domain
@@ -1542,3 +1542,45 @@ Neither failure repeated in the split runs. Validation covered reverse
 edits, A→B→C relay, tied revisions, tampering, rollback, retry and
 oversized history with file-backed Room and loopback connections.
 Physical phone acceptance remains deferred.
+
+### Day theme title and description (coverage 27)
+
+The opt-in Room protocol uses mode 4 with capability 268435456. Drain
+frozen transfers before upgrading and start each direction from a fresh
+full image. The optional Day journal gains subject evidence. Installation
+preserves the shared sequence. The domain schema, backup format and
+production phone routing are unchanged.
+
+* The canonical managed subject owns both text fields. A `theme_text`
+  record identifies the definition, the deterministic subject ID, title,
+  nullable description, revision and update time. Its proof binds text,
+  identity, type, creation time and revision. The sender includes earlier
+  digests from the suffix so reverse delivery can start from an
+  intermediate revision. Equal revisions with identical text retain the
+  later clock. Different text requires a higher revision and a matching
+  predecessor. Tied text conflicts also block full admission.
+* Both sides check the live CUT_OVER mapping, THEME Orientation, live
+  definition and absence of subject conversion. The combined title and
+  description limit is 8 KiB. A definition projection write needs a
+  matching subject change and matching final text on the sender. An
+  isolated projection, incompatible identity, changed mapping or
+  Orientation lifecycle update requires a full image.
+* An edit made directly to the canonical subject is sufficient. The
+  receiver projects its text into the definition. A null description
+  projects as an empty string. This leaves the definition revision,
+  carry rule, daily budget and Planning participation unchanged. An
+  appearance edit in the same save follows its own revision history.
+* Workspace branches precede Day edits. The receiver defers newer
+  mapped Theme subjects and uses the existing transaction-local
+  semantic endpoint digest to check both representations. Missing
+  evidence or disagreement prevents a receipt. Full recovery checks
+  tied subject text in batches of 64 before promotion.
+
+Filtered app-prod runs on `8f337a6e5` passed 222 distinct tests with no
+skips. [Theme text](https://github.com/phoenixway/forwardapp-android/actions/runs/49261699335)
+covered seven cases, [theme regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49263115778)
+covered 85 and [other sync regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49263115641)
+covered 130. Tests used file-backed Room and loopback connections for
+reverse edits, relay, mixed saves, missing Workspace evidence, tied
+conflicts, direct projection refresh and lifecycle recovery. Physical
+phone acceptance remains deferred.
