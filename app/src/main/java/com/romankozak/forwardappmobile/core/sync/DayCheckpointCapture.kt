@@ -11,12 +11,16 @@ private val dayCheckpointTables = listOf(
     "day_planning_scope_extensions", "tactical_planning_scope_extensions", "strategic_planning_scope_extensions",
 )
 
-// Independent assessment writes need the full image. The only delta that
-// can prove the initial assessment and its revision is manual theme creation.
+// These semantic tables share the bounded journal. Only the initial assessment
+// pair of a verified theme creation can be represented by a Day delta.
 private const val ASSESSMENTS = "orientation_assessments"
 private const val REVISIONS = "orientation_assessment_revisions"
 private const val OVERRIDES = "orientation_scoring_overrides"
-private val assessmentTables = listOf(ASSESSMENTS, REVISIONS, OVERRIDES)
+private val semanticCheckpointTables = listOf(
+    ASSESSMENTS, REVISIONS, OVERRIDES,
+    "orientation_relations", "aspect_orientation_refs", "saved_orientation_views",
+    "managed_subject_tag_refs", "managed_subject_conversions",
+)
 
 internal const val DAY_TEXT_BYTES = 8192
 
@@ -29,8 +33,8 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         }
         if (upgraded) {
             installThemeIdentityBarriers()
-            // Existing coverage 28 journals retain their head, floor and frozen suffix.
-            return installCheckpointTriggers(assessmentTables)
+            // Install missing semantic triggers without replacing the existing journal.
+            return installCheckpointTriggers(semanticCheckpointTables)
         }
         // Older journals lack theme creation evidence. Coverage 28 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
@@ -63,7 +67,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     execSQL("""CREATE TRIGGER reset_day_checkpoint AFTER DELETE ON capture_generation BEGIN
         DELETE FROM day_checkpoint_changes;
     END""")
-    installCheckpointTriggers(dayCheckpointTables + assessmentTables)
+    installCheckpointTriggers(dayCheckpointTables + semanticCheckpointTables)
 }
 
 private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>) {
@@ -114,9 +118,13 @@ private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>
 
 private fun captureEntry(table: String, op: String, key: String, fields: List<String>): String {
     if (op == "DELETE") return ""
-    if (table in assessmentTables) {
-        if (op != "INSERT" || table == OVERRIDES) return ""
-        val revision = if (table == REVISIONS) "id" else "revisionId"
+    if (table in semanticCheckpointTables) {
+        if (op != "INSERT") return ""
+        val revision = when (table) {
+            ASSESSMENTS -> "revisionId"
+            REVISIONS -> "id"
+            else -> return "" // No delta family. The trigger records only the sequence.
+        }
         return """INSERT INTO day_checkpoint_changes(sequence,themeCandidate,themeSubjectId,rowId)
             SELECT head,'$table',NEW.orientationId,NEW.$revision FROM capture_generation
             WHERE NEW.version=1 AND NEW.isDeleted=0

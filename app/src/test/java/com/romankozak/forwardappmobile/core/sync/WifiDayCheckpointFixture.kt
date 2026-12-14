@@ -107,13 +107,17 @@ abstract class WifiDayCheckpointFixture {
     internal suspend fun delivered(a: WifiTestNode, b: WifiTestNode) =
         (round(a, b) as WifiPreferenceRound.Delivered).receipt.manifest
 
+    internal suspend fun WifiTestNode.mergeFullFrom(source: WifiTestNode) {
+        val image = tmp.newFile()
+        source.full().write(image)
+        full().withPreparedMerge(image, { db.requireCompatibleDayText(it) }) { merge ->
+            db.withTransaction { merge() }
+        }
+    }
+
     internal suspend fun compareFullMerge(a: WifiTestNode, b: WifiTestNode) {
         WifiTestNode.open(context, prefix + "reference", true).use { ref ->
-            val image = tmp.newFile()
-            a.full().write(image)
-            ref.full().withPreparedMerge(image, { ref.db.requireCompatibleDayText(it) }) { merge ->
-                ref.db.withTransaction { merge() }
-            }
+            ref.mergeFullFrom(a)
             assertEquals(ref.db.planningReferenceDao().getAll(), b.db.planningReferenceDao().getAll())
             assertEquals(ref.db.planningDao().getAllCommitments().toSet(), b.db.planningDao().getAllCommitments().toSet())
             assertEquals(ref.db.planningCommitmentRelationDao().getAll(), b.db.planningCommitmentRelationDao().getAll())
