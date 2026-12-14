@@ -172,7 +172,7 @@ class WifiAssessmentRecoveryRoomTest : WifiDayThemeFixture() {
             a.db.orientationDao().upsertScoringOverrides(listOf(override))
             val next = assertFullAfter(a, b, baseline)
             assertEquals(baseline.throughInclusive + 1L, next.throughInclusive)
-            assertEquals(override, b.override())
+            assertEquals(override, b.scoringOverride())
         }
     }
 
