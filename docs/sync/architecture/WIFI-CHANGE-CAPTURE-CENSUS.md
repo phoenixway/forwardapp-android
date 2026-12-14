@@ -1,6 +1,6 @@
 # Android Wi-Fi change capture census
 
-**Static source census of coverage 28, Room schema 211.** Production Android
+**Static source census of coverage 29, Room schema 211.** Production Android
 manual exchange and foreground auto-sync still use full snapshots. Coverage
 below refers to the explicitly installed, authenticated Room checkpoint
 prototype. The legacy dirty and timestamp routes have their own selectors
@@ -30,7 +30,7 @@ removal or key change can block both formats. Omission in a mergeable full
 image cannot retire the receiver's copy.
 
 [WorkspacePreferenceCaptureStore][owner-capture] installs Room triggers for
-owners and preferences on production databases. The rest of the coverage 28
+owners and preferences on production databases. The rest of the coverage 29
 triggers are installed by [WifiDeliveryStore.install][delivery]. These
 observe effective inserts, updates and deletes according to their table
 predicates, regardless of whether the writer is a command or Room merge.
@@ -48,11 +48,11 @@ some entities. Domain parity should compare the effective replicated values.
 | `workspaceCapabilityInstances`, `workspaceInboxRecords`, `workspaceTagRefs`, `workspaceBindings`, `workspaceDirectionEntries` | **Delta** for admitted Workspace-owned dependencies, including versioned tombstones. Direction delivery includes the typed target and inbound evidence when required. The trigger fields and owner keys come from [WorkspaceDependencyRows][dependency-rows]. **Full** for non-standalone owners, incomplete dependency closure and limits. | [WorkspaceDependencyCapture][dependency-capture] fences physical deletion and changes to dependency identity or owner. A repair to a separate local tag index creates no event in these tables. Any effective canonical tag/ref write goes through the table predicates. |
 | `canonicalExecutionLogs`, `workspaceConnections`, `workspaceBacklogEntries`, `workspaceProblems`, `workspaceProblemWorkspaceRefs`, `workspaceProblemAttachmentRefs` | **Untracked** even when individual rows have versions and dirty selectors. `WorkspaceOwnerJournal` checks for external branch dependencies only after a covered write selects an owner. | The canonical stores export independent rows and related tombstones. `CanonicalWorkspaceRepository.tombstone` retires owned content across these families, but an edit or retirement to one child can occur independently. Include Problem ref removals, connection unlink, backlog membership removal and execution log retirement. |
 | `hierarchyPlacements`, `hierarchyPlacementLinkedAppearances` | **Delta** for admitted GENERAL Workspace occurrences and linked markers with valid parents. [WorkspaceDependencyCapture][dependency-capture] watches Workspace-target placements, and [WorkspaceHierarchyCapture][h1-capture] resolves linked markers through a Workspace placement. **Full** for a captured unsupported Workspace target/branch or external anchor. | **Untracked** non-Workspace placements and their independent linked markers. Versioned H1 tombstones and linked-marker retirement need replay. Physical removal of a captured key is fenced. The linked-marker trigger requires a resolvable owner, so a cascade needs parent-removal and ordering evidence. |
-| `hierarchyPlacementGroupScopes`, `groupScopeCoverage` | **Untracked**. Coverage 28 has no observation of the group scope table or [GroupScopeCoverageStore][scope-coverage] applicability records (`groupScopeCoverage.records`). A covered placement event alone cannot prove that independent historical scope or applicability edits were sent. | Scope rows have tombstones. Applicability can outlive the placement tombstone. Historical adoption, legacy applicability backfill, merge and exact Restore write separate records. |
+| `hierarchyPlacementGroupScopes`, `groupScopeCoverage` | **Untracked**. Coverage 29 has no observation of the group scope table or [GroupScopeCoverageStore][scope-coverage] applicability records (`groupScopeCoverage.records`). A covered placement event alone cannot prove that independent historical scope or applicability edits were sent. | Scope rows have tombstones. Applicability can outlive the placement tombstone. Historical adoption, legacy applicability backfill, merge and exact Restore write separate records. |
 | `bigPicturePresentation.containers`, `bigPicturePresentation.memberships` | **Delta** for bounded container rows and memberships on admitted Workspace placements. Container insert/update/delete is keyed by container ID. Membership trigger scope and cascade constraints match linked markers. **Full** for captured external anchors and unsupported branches. | Non-Workspace membership changes are **untracked**. Membership/containers have their own revisions and tombstones. Physical removal of an observed key requires deletion evidence. The two collections come from [BigPicturePresentationRepository.snapshot][presentation]. |
 | `managedSubjects`, `orientations`, `aspects` | **Delta** for supported endpoint images selected through Workspace bindings/direction entries, mapped Theme title/description, and the exact initial subject/Orientation in marked manual Day Theme creation. [WorkspaceSubjectCheckpoint][endpoint] compares common subject fields and subtype fields for referenced endpoints. **Full** for captured endpoint conversions/ancestry or unsupported semantic lifecycle and mapped Theme UPDATEs that lack the permitted text/lifecycle evidence. | Unrelated standalone subject and subtype writes are **untracked**, as are isolated non-Workspace physical deletes. Subject/subtype changes admitted through a bounded closure do not cover their semantic relation, assessment or conversion histories. The Theme-specific triggers are UPDATE-only and do not fence general semantic identity disappearance. |
 | `legacySubjectMappings` | **Delta** for the exact initial CUT_OVER Theme mapping reconstructed from the command image. **Full** for UPDATEs to the Theme mapping identity, state, lifecycle or revision detected by [ThemeTextCapture][theme-text]. | Other mapping writes and independent Theme mapping INSERT/DELETE are **untracked**. Adoption, migration state changes, retirement and replacement are independent of a mapped subject's text. |
-| `orientationAssessments`, `orientationAssessmentRevisions`, `orientationScoringOverrides` | Initial current assessment and its initial revision are part of the marked Theme creation **Delta**. [ManualThemeCheckpoint][manual-theme] reconstructs both and checks for extra history, scoring overrides and conversion facts at freeze. | **Untracked** for assessment-only writes in coverage 28. [OrientationDao][orientation-dao] exports all three tables and accepts independent upserts and ACKs. Include authorship/provenance, axis and score values, revision JSON, versioned retirement, physical/cascade removal, and writes by bootstrap, bridges, activation and indexed merge. An assessment-only edit after a confirmed baseline has no Theme creation marker to examine. |
+| `orientationAssessments`, `orientationAssessmentRevisions`, `orientationScoringOverrides` | **Full** for independent inserts and effective UPDATEs, including axis values, provenance, revision JSON, scoring parameters and versioned retirement. [DayCheckpointCapture][day-capture] observes the [OrientationDao][orientation-dao] tables regardless of writer. **Delta** only for the exact initial assessment and revision verified by [ManualThemeCheckpoint][manual-theme]. | Physical and cascade deletion or primary key change requires deletion evidence. ACK-only updates are ignored. [Assessment change detection](WIFI-INCREMENTAL-DELIVERY.md#assessment-change-detection-coverage-29) |
 | `orientationRelations`, `aspectOrientationRefs`, `savedOrientationViews`, `managedSubjectTagRefs`, `managedSubjectConversions` | **Untracked**. A converted endpoint can cause **Full** when another observed write selects it. The conversion fact itself has no trigger. | Include ordered semantic relations, membership/primary changes, tag removals, view lifecycle and conversion-history cleanup. `ManagedSubjectConversionDao.deleteUnsupportedUnsyncedQuestDirectionFact` is one physical removal path. [SubjectConversionSnapshotAdapter][conversion] derives the wire-generation marker and base version from the exported facts. |
 
 H1 placements and container location are Canonical V2 current after cutover.
@@ -81,7 +81,7 @@ coincidentally match new values do not get command-scoped markers.
 | `themeDefinitions` | Existing dated carry switch edits, appearance edits, and title/description via the canonical subject and a paired definition projection. Marked manual creation includes initial assessment/Planning closure. | Unsupported raw inserts, lifecycle/archive or unpaired text/carry changes require **Full**. Physical removal is fenced. Definition title/description are projections of the Orientation. |
 | `dayThemes`, `dayThemeAssignmentDocuments` | Supported dated materialization, manual Day Theme creation, daily budget/order, pause/resume and paired occurrence/commitment retirement. Same-plan assignment revisions send the complete versioned aggregate, including explicit empty assignments. | Unproven origin, incompatible members, unpaired retirement and other unsupported changes require **Full**. Physical row/document removal is fenced. A daily status/order field is a Planning projection. A membership clear uses the aggregate's versioned result. |
 | `planningScopes`, `planningCommitments`, `dayPlanningScopeExtensions` | Initial personal DAY scope and Day extension. Eligible DAY.TASK and DAY.THEME participation moves with their exact command evidence, including supported tombstones and paired projections. | Other scopes, roles, retirements and extension/property revisions are detected and require **Full**. Physical removal and rekeying are fenced. |
-| `planningReferences`, `planningCommitmentRelations` | Supported typed Day SOURCE/RELATED insertions and revisions including retirements; admitted COMPONENT_OF insertion, ordering, re-add and incident retirement. | Other roles and unsupported tuple/lifecycle changes require **Full**. A physical DELETE is fenced; incident tombstones need their own revision evidence. |
+| `planningReferences`, `planningCommitmentRelations` | Supported typed Day SOURCE/RELATED insertions and revisions including retirements. Admitted COMPONENT_OF insertion, ordering, re-add and incident retirement. | Other roles and unsupported tuple/lifecycle changes require **Full**. A physical DELETE is fenced. Incident tombstones need their own revision evidence. |
 | `tacticalPlanningScopeExtensions`, `strategicPlanningScopeExtensions` | **Full** for changes. The generic Day/Planning triggers observe these tables and leave an unsupported entry. | Physical removal or rekeying is fenced. The corresponding specialized Tactical or Strategic carrier writes are a separate untracked case below. |
 
 The modern full image declares composition Planning format and carries the
@@ -93,7 +93,7 @@ coverage sections through [manual Theme creation][theme-proof].
 
 ## Remaining Room exports
 
-Every family here can change outside coverage 28. The listed write paths
+Every family here can change outside coverage 29. The listed write paths
 show where add/update/removal evidence would have to come from. They do not
 establish physical-deletion parity with full merge. Use the full export's DAO
 calls as the source of each collection's current persistence and snapshot
@@ -153,14 +153,11 @@ projection.
 
 ## Remaining proof before idle
 
-Coverage 28's shared head can stay unchanged after a replicated edit. Use
-assessment-only current, history and scoring changes as the first detection
-regression for coverage 29. Keep the initial Theme command on its verified
-delta route. Test an unsupported edit alone and mixed with a supported
-edit, transactional rollback, lost-reply retry and return to idle. Then run
-the same shadow comparison for the remaining families against full export
-and merge, checking deletion evidence separately. A receiver's merge of an
-image missing a previously synced row does not by itself prove deletion.
+The static inventory covers all 98 SnapshotBundle fields. An untracked
+write can still leave the shared head unchanged. Compare each remaining
+family with full export and merge after independent edits, mixed batches,
+import, cascades, rollback and retry. Verify deletion separately. Merging
+an image missing a previously synced row cannot prove deletion.
 
 [file-export]: ../../../sync/src/syncOn/java/com/romankozak/forwardappmobile/sync/SyncFileService.kt
 [export]: ../../../app/src/main/java/com/romankozak/forwardappmobile/core/sync/FullBackupLocalDataSourceImpl.kt

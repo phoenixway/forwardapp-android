@@ -3,18 +3,19 @@
 ## Hybrid Android Wi-Fi sync
 
 Follow the [hybrid rollout](ROADMAP.md#2026-12-14---hybrid-android-wi-fi-sync).
-Start by mapping every replicated field and deletion in the
-[Android export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
-to a verified delta, a detected change requiring full recovery, or an
-untracked write. Treat gaps as blockers for whole-app idle. Include the
-separate Day runtime state in DataStore.
+The [Android export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+maps the 98 SnapshotBundle fields. Coverage 29 detects independent assessment
+edits. Next, apply the same detection and recovery checks to the remaining
+Room gaps, starting with semantic relations, tag references, saved views and
+conversion records. Test each in isolation after a baseline and compare
+the receiver with a full merge. Include mixed writes, imports, rollback,
+retry, return to deltas and explicit deletion evidence. Check the remaining
+families in shadow mode before relying on the shared sequence for idle.
 
-Use assessment-only edits as the first regression case. After a baseline,
-change a current assessment, a revision or a scoring override independently.
-Prove each forces a safe full transfer until delta support exists. Also
-test a mixed batch, rollback, retry and return to idle. Preserve incremental
-delivery for verified initial theme creation. Apply the same detection
-checks to the remaining gaps before adding more delta encoders.
+Day runtime is a separate blocker. The Room image omits the DataStore
+value even on full recovery. Define how to detect, freeze, retry and
+acknowledge that value across a failure after Room commit. Keep ordinary
+phone sync on full exchange and physical acceptance deferred.
 
 ## Bounded Wi-Fi import
 
@@ -93,10 +94,12 @@ Coverage 27 adds canonical Theme subject text, projection refresh and
 Workspace evidence checks for existing themes.
 Coverage 28 adds manual theme creation with all eight initial records
 and separates the Room coverage number from the capability mask.
+Coverage 29 requires a full Room image for independent assessment edits
+while preserving the manual theme creation delta.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining
-operational content still need wider delta coverage. Phone delivery also needs confirmed
+operational content still need complete change detection and safe fallback. Phone delivery also needs confirmed
 certificate provisioning and listener integration. Device heap and LAN
 latency measurements remain pending.
 [Incremental delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)

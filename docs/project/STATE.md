@@ -1,5 +1,15 @@
 # ForwardApp Project State
 
+## 2026-12-15 - Assessment changes in hybrid Wi-Fi sync
+
+Coverage 29 of the opt-in Room prototype sends a full image for independent
+assessment, revision or scoring override changes. Verified manual theme
+creation remains incremental. Physical removals block acknowledgement
+without deletion evidence. The [export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+identifies outstanding Room and Day DataStore gaps. Production Android
+sync still sends full snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#assessment-change-detection-coverage-29)
+
 ## 2026-12-14 - Manual Day theme creation and Room version negotiation
 
 Coverage 28 delivers manual theme creation and its initial semantic,

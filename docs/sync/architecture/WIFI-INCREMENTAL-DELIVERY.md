@@ -1636,3 +1636,39 @@ covered 130. Validation included file-backed Room, A→B→C loopback
 delivery, full merge comparisons, combined edits, same-round retirement,
 unmarked inserts, collisions, packet rollback and header compatibility.
 Physical phone acceptance remains deferred.
+
+### Assessment change detection (coverage 29)
+
+The opt-in Room exchange keeps header format 2, mode 4 and the fixed
+Room capability. Drain pending transfers before upgrading. Both peers
+must negotiate 29 and establish a fresh full baseline per direction.
+Installation adds the assessment triggers to an existing coverage 28
+journal without discarding the shared sequence, retained rows or frozen
+transfers. Domain schema, backup format and production routing stay unchanged.
+
+* Inserts and changes to any persisted field except `syncedAt` on
+  `orientation_assessments`, `orientation_assessment_revisions` and
+  `orientation_scoring_overrides` advance the shared sequence in the
+  caller's transaction. A marker without a delta family requires one
+  full Room image for the entire pending batch. The marker holds no
+  assessment JSON. A physical delete or primary key change raises the
+  existing deletion barrier. These records are SEMANTIC_NOT_HIERARCHY.
+* Only the editor or verified relay can claim initial live version-one
+  assessment and revision inserts for a new theme. The claim requires
+  the exact CUT_OVER subject and current revision after the command's
+  starting sequence. Freeze requires five distinct markers including the
+  three original creation markers, and verifies all eight domain rows.
+  Independent edits, extra history and scoring overrides remain full cases.
+* A failed receipt rolls back the receiver's domain writes and capture.
+  The sender retries the same frozen image. A later supported change can
+  then travel as a delta. An unchanged assessment suffix alone cannot
+  establish [whole-app idle](WIFI-CHANGE-CAPTURE-CENSUS.md#remaining-proof-before-idle).
+
+On `bddf72241`, filtered app-prod CI passed 241 distinct tests without
+skips. [Assessment, creation and negotiation](https://github.com/phoenixway/forwardapp-android/actions/runs/49405266101)
+covered 19 cases, including isolated changes, receipt rollback, retry,
+trigger reinstallation, ACK-only updates, deletion barriers and A→B→C
+theme relay. [Theme regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49406945827)
+covered 92 cases. [Other sync regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49406945734/attempts/2)
+covered 130 on retry after Maven returned HTTP 429 during Robolectric
+setup. Physical acceptance remains deferred.
