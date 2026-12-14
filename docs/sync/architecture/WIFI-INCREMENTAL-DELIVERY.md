@@ -1672,3 +1672,37 @@ theme relay. [Theme regressions](https://github.com/phoenixway/forwardapp-androi
 covered 92 cases. [Other sync regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49406945734/attempts/2)
 covered 130 on retry after Maven returned HTTP 429 during Robolectric
 setup. Physical acceptance remains deferred.
+
+### Semantic relations, tags, views and conversion history (coverage 30)
+
+The authenticated Room prototype now detects changes to
+`orientation_relations`, `aspect_orientation_refs`, `saved_orientation_views`,
+`managed_subject_tag_refs` and `managed_subject_conversions`. These records
+are SEMANTIC_NOT_HIERARCHY. Ownership, identity, merge rules, domain schema
+and production Android routing are unchanged.
+
+* Both peers must negotiate 30. Drain pending transfers before upgrading
+  and establish a fresh full baseline per direction. Installation adds
+  any missing semantic triggers to an existing coverage 29 journal.
+* Each insert or effective update except a `syncedAt`-only write creates a
+  sequence marker in the existing bounded journal, including writes from
+  accepted peer merges. No filter JSON, conversion history or tag text
+  is copied into the journal. A marker requires one full Room image for
+  the pending batch. The next batch can use deltas after confirmation.
+* Versioned retirements travel through full merge. Physical deletion and
+  primary key changes block acknowledgement without deletion evidence.
+  Conversion history must still pass the canonical validation of the
+  resulting subject and subtype.
+* Both export and admission require explicit semantic collections,
+  including scoring overrides and subject tags. An empty collection is
+  valid. An omitted collection cannot advance the cursor. This check is
+  specific to negotiated Room images. Ordinary legacy imports keep their
+  existing compatibility rules.
+
+Filtered app-prod CI on `72670788c` passed 102 distinct tests with no
+skips. [Recovery and negotiation](https://github.com/phoenixway/forwardapp-android/actions/runs/49412797809)
+covered 36 cases, including full-merge comparisons, A→B→C tag relay,
+incomplete images, failed receipt rollback, frozen retry and return to
+deltas. [Related regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49412847223)
+covered 66 cases across Day, Workspace, delivery restart, semantic deletion,
+tags and conversion history. Physical acceptance is still deferred.

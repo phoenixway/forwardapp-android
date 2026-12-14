@@ -1,5 +1,16 @@
 # ForwardApp Project State
 
+## 2026-12-15 - Semantic changes in hybrid Wi-Fi sync
+
+Coverage 30 of the opt-in Room prototype detects isolated changes to
+Orientation relations, Aspect membership, saved views, semantic tags and
+conversion history. These require a full image. Both peers check that the
+semantic collections are present before confirming a full transfer.
+Standalone subjects, other [uncaptured changes](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+and Day runtime in DataStore still block whole-app idle. Production phones
+continue to exchange full snapshots.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#semantic-relations-tags-views-and-conversion-history-coverage-30)
+
 ## 2026-12-15 - Assessment changes in hybrid Wi-Fi sync
 
 Coverage 29 of the opt-in Room prototype sends a full image for independent

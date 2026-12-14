@@ -4,13 +4,17 @@
 
 Follow the [hybrid rollout](ROADMAP.md#2026-12-14---hybrid-android-wi-fi-sync).
 The [Android export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
-maps the 98 SnapshotBundle fields. Coverage 29 detects independent assessment
-edits. Next, apply the same detection and recovery checks to the remaining
-Room gaps, starting with semantic relations, tag references, saved views and
-conversion records. Test each in isolation after a baseline and compare
-the receiver with a full merge. Include mixed writes, imports, rollback,
-retry, return to deltas and explicit deletion evidence. Check the remaining
-families in shadow mode before relying on the shared sequence for idle.
+maps the 98 SnapshotBundle fields. Next, cover independent writes to
+ManagedSubjects, Orientations, Aspects and legacy mappings outside the
+existing Workspace and Theme paths. Verify standalone creation, edits,
+lifecycle, conversion, mapping changes and physical removal. Check both
+write orders when a binding or Theme mapping is created in the same
+transaction. Preserve the proven Workspace and manual Theme deltas.
+
+For each gap compare the receiver with full merge after a baseline.
+Include mixed writes, imports, rollback, retry, return to deltas and
+explicit deletion evidence. Check the remaining families in shadow mode
+before relying on the shared sequence for idle.
 
 Day runtime is a separate blocker. The Room image omits the DataStore
 value even on full recovery. Define how to detect, freeze, retry and
@@ -96,6 +100,9 @@ Coverage 28 adds manual theme creation with all eight initial records
 and separates the Room coverage number from the capability mask.
 Coverage 29 requires a full Room image for independent assessment edits
 while preserving the manual theme creation delta.
+Coverage 30 extends full recovery to semantic relations, Aspect memberships,
+saved views, semantic tags and conversion history. Incomplete semantic
+collections block full receipts.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining
