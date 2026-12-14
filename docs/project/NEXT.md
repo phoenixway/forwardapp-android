@@ -4,12 +4,12 @@
 
 Follow the [hybrid rollout](ROADMAP.md#2026-12-14---hybrid-android-wi-fi-sync).
 The [Android export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
-maps the 98 SnapshotBundle fields. Next, cover independent writes to
-ManagedSubjects, Orientations, Aspects and legacy mappings outside the
-existing Workspace and Theme paths. Verify standalone creation, edits,
-lifecycle, conversion, mapping changes and physical removal. Check both
-write orders when a binding or Theme mapping is created in the same
-transaction. Preserve the proven Workspace and manual Theme deltas.
+maps the 98 SnapshotBundle fields. Next, cover independent changes to
+Workspace execution logs, connections, backlog entries, problems and
+their references. Verify how a lifecycle resolution written without an
+owner revision affects the exported Workspace. Preserve the supported
+Workspace deltas and explicit conflict decisions. Check child-only edits
+after a confirmed baseline even when the owner stays unchanged.
 
 For each gap compare the receiver with full merge after a baseline.
 Include mixed writes, imports, rollback, retry, return to deltas and
@@ -103,6 +103,8 @@ while preserving the manual theme creation delta.
 Coverage 30 extends full recovery to semantic relations, Aspect memberships,
 saved views, semantic tags and conversion history. Incomplete semantic
 collections block full receipts.
+Coverage 31 detects standalone semantic identity and mapping changes,
+checks tied revisions and preserves verified Aspect conversion on relay.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining

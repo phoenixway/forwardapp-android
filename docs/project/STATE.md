@@ -1,5 +1,16 @@
 # ForwardApp Project State
 
+## 2026-12-15 - Standalone semantic identity capture
+
+Coverage 31 detects independent ManagedSubject, Orientation, Aspect
+and legacy mapping writes in the opt-in Room prototype. Supported
+Workspace and Theme changes retain their deltas. Divergent tied subject
+or mapping revisions block confirmation. A verified Aspect conversion
+can propagate through another peer. Production Android still uses full
+snapshots. [Remaining gaps](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+include operational Workspace content and Day runtime in DataStore.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#standalone-semantic-identities-coverage-31)
+
 ## 2026-12-15 - Semantic changes in hybrid Wi-Fi sync
 
 Coverage 30 of the opt-in Room prototype detects isolated changes to

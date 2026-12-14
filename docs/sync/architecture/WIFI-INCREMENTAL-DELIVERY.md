@@ -1706,3 +1706,47 @@ incomplete images, failed receipt rollback, frozen retry and return to
 deltas. [Related regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49412847223)
 covered 66 cases across Day, Workspace, delivery restart, semantic deletion,
 tags and conversion history. Physical acceptance is still deferred.
+
+### Standalone semantic identities (coverage 31)
+
+The authenticated Room prototype requires coverage 31 on both peers.
+Drain pending transfers before upgrading and establish a fresh full
+baseline per direction. Existing checkpoint journals retain their
+sequence and frozen bodies. The domain schema, production phone routing
+and hierarchy authority are unchanged. Managed subjects, subtypes, legacy
+mappings and the transaction marker are SEMANTIC_NOT_HIERARCHY.
+
+* Existing Workspace and mapped Theme triggers still capture their
+  supported edits. The additional triggers cover independent writes to
+  `managed_subjects`, `orientations`, `aspects` and `legacy_subject_mappings`.
+  They ignore `syncedAt`-only updates. Unclaimed edits require a full Room
+  image for the pending batch. Physical removal and primary key changes
+  block acknowledgement without deletion evidence.
+* A subject written before its binding retains a bounded key. At freeze,
+  a changed Workspace dependency in the same suffix must select a
+  standalone owner whose binding or direction references that exact
+  subject. Existing branch checks still apply. Binding-first writes use
+  endpoint capture. A mixed unbound edit still requires full recovery.
+* Manual Theme creation now requires eight distinct insert markers.
+  The command or verified relay associates the subject, Orientation and
+  CUT_OVER mapping with the other five markers in that transaction.
+  Unmarked writes in either order remain full cases.
+* Canonical Aspect conversion and import retire an Aspect subtype as
+  part of a verified identity-preserving replacement. A transaction-local
+  marker scopes the exception to that one subject and DELETE statement.
+  The journal still requires a full image. Failure rolls back the replacement,
+  conversion evidence and journal together. Unrelated deletions remain fenced.
+* Full admission compares common subject and subtype data, and mapping
+  data, on identical version and update time. Full merge would otherwise
+  skip a subtype-only edit at a tied parent revision. Divergence leaves
+  the frozen sender transfer and the previous receipt intact. Resolution
+  of these conflicts remains a prerequisite for phone rollout.
+
+Filtered app-prod CI on `4848b4a36` passed 279 distinct tests with no
+skips. [Identity and Theme cases](https://github.com/phoenixway/forwardapp-android/actions/runs/49419415341)
+covered 31 cases including both binding and mapping orders, unversioned
+subtype conflicts, deletion barriers, A→B→C conversion, late rollback and
+frozen retry. [Workspace and semantic regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49420921322)
+covered 97 cases. [Day, Planning and recurrence regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49420918678)
+covered 151 cases. Loopback validation used file-backed Room databases.
+Physical acceptance remains deferred.
