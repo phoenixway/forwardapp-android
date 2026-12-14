@@ -33,7 +33,6 @@ import com.romankozak.forwardappmobile.core.data.models.sync.requireValidCanonic
 import com.romankozak.forwardappmobile.core.data.models.sync.requireValidCanonicalOrientationPayload
 import com.romankozak.forwardappmobile.core.data.models.sync.requireValidCanonicalPlanningPayload
 import com.romankozak.forwardappmobile.core.data.models.sync.hasCanonicalOrientationPayload
-import com.romankozak.forwardappmobile.core.data.models.sync.withoutEmbeddedWorkspaceTopology
 import com.romankozak.forwardappmobile.core.data.models.sync.withoutEmbeddedMainBeaconTopology
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
@@ -47,7 +46,7 @@ import com.romankozak.forwardappmobile.data.daythemes.planCanonicalDayThemeMerge
 import com.romankozak.forwardappmobile.data.daythemes.planLegacyDayThemeMerge
 import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationBootstrapper
 import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayPlanningAuthorityActivator
-import com.romankozak.forwardappmobile.data.orientation.storeCanonicalPayload
+import com.romankozak.forwardappmobile.data.orientation.mergeCanonicalOrientationPayload
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningSyncStore
 import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayPlanningScopeExtensionSyncStore
 import com.romankozak.forwardappmobile.data.planning.tactical.CanonicalTacticalPlanningAuthorityActivator
@@ -528,20 +527,8 @@ class MergeLocalDataSourceImpl
                 mainBeaconDao.insertGroupMembers(bundle.mainBeaconGroupMembers.map { it.toEntity() })
                 mainBeaconDao.insertAttachmentCrossRefs(bundle.mainBeaconAttachmentCrossRefs.map { it.toEntity() })
                 mainBeaconDao.insertLevelStatuses(bundle.mainBeaconLevelStatuses.map { it.toEntity() })
-                val canonicalOrientationBundle =
-                    bundle.copy(
-                        workspaces =
-                            bundle.workspaces?.map {
-                                it.withoutEmbeddedWorkspaceTopology()
-                            },
-                    )
                 measureSnapshotMergeOperation(SnapshotMergeOperation.ORIENTATION_PAYLOAD) {
-                    db.orientationDao().storeCanonicalPayload(
-                        canonicalOrientationBundle,
-                        merge = true,
-                        workspaceDao = db.workspaceDao(),
-                        validateEmbeddedWorkspaceTopology = false,
-                    )
+                    db.mergeCanonicalOrientationPayload(bundle)
                 }
                 measureSnapshotMergeOperation(SnapshotMergeOperation.SUBJECT_CONVERSIONS) {
                     com.romankozak.forwardappmobile.data.orientation.CanonicalSubjectConversionStore(db)

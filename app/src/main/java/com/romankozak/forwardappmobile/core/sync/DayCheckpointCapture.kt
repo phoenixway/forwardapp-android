@@ -33,6 +33,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         }
         if (upgraded) {
             installThemeIdentityBarriers()
+            installSemanticIdentityCapture()
             // Install missing semantic triggers without replacing the existing journal.
             return installCheckpointTriggers(semanticCheckpointTables)
         }
@@ -60,6 +61,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         priorCarryForward INTEGER, themeCandidate TEXT, priorThemeStatus TEXT,
         priorThemeColor INTEGER, priorThemeIcon TEXT, themeSubjectId TEXT, manualThemeImage TEXT)""")
     installThemeTextCapture()
+    installSemanticIdentityCapture()
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM day_checkpoint_changes WHERE sequence <= NEW.floor;

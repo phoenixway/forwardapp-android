@@ -95,7 +95,7 @@ internal suspend fun AppDatabase.writeManualTheme(id: String, after: Long, json:
     val image = openHelper.writableDatabase.query("""SELECT max(manualThemeImage),count(*),count(DISTINCT themeCandidate)
         FROM day_checkpoint_changes WHERE sequence>? AND family=? AND rowId=?""",
         arrayOf<Any?>(after, MANUAL_THEME, id)).use { rows ->
-        requireWorkspaceCoverage(rows.moveToFirst() && !rows.isNull(0) && rows.getInt(1) == 5 && rows.getInt(2) == 5) {
+        requireWorkspaceCoverage(rows.moveToFirst() && !rows.isNull(0) && rows.getInt(1) == 8 && rows.getInt(2) == 8) {
             "Incomplete Day theme creation evidence"
         }
         gson.fromJson(rows.getString(0), ManualThemeImage::class.java)

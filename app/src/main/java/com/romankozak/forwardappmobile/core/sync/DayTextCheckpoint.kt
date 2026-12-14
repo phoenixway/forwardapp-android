@@ -106,9 +106,7 @@ internal suspend fun AppDatabase.writeDayTextChanges(
     val sql = openHelper.writableDatabase
     check(sql.inTransaction())
     val args = arrayOf<Any?>(after)
-    requireWorkspaceCoverage(!sql.query(
-        "SELECT 1 FROM day_checkpoint_changes WHERE sequence>? AND family IS NULL LIMIT 1", args,
-    ).use { it.moveToFirst() }) { "Day or Planning change requires a full Room image" }
+    sql.requireCoveredCheckpointChanges(after)
     sql.requirePairedThemeProjections(after)
     checkEditedDayTotals(after)
     val themeParticipants = sql.changedThemeParticipants(after)

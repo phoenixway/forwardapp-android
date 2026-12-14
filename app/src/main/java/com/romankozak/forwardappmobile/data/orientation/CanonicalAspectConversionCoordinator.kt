@@ -92,7 +92,7 @@ class CanonicalAspectConversionCoordinator @Inject constructor(
         dao.getAllAspectOrientationRefs().filter { !it.isDeleted && it.aspectId == source.id }.forEach { links.unlinkOrientation(it.id, at) }
         tags.retireForSubject(ManagedSubjectRef(ManagedSubjectType.ASPECT, source.id), at)
         oldReferences.forEach { references.remove(it.id, it.version, at) }
-        dao.retireAspectSubtypeForConversion(source.id)
+        db.retireConvertedAspect(source.id)
         val assessment = initialOrientationAssessment(kind)
         val targetVersion = Math.addExact(source.version, 1)
         orientations.saveOrientation(

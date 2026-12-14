@@ -20,6 +20,7 @@ internal suspend fun OrientationDao.storeCanonicalPayload(
     merge: Boolean,
     workspaceDao: WorkspaceDao,
     validateEmbeddedWorkspaceTopology: Boolean,
+    retireConvertedAspect: suspend (String) -> Unit = { retireAspectSubtypeForConversion(it) },
 ) {
     requireValidCanonicalOrientationPayload(bundle)
     if (!bundle.hasCanonicalOrientationPayload()) return
@@ -65,7 +66,7 @@ internal suspend fun OrientationDao.storeCanonicalPayload(
         localSubjects[target.id]?.takeIf { it.subjectType != target.subjectType }?.let { old ->
             val fact = requireNotNull(incomingConversions[target.id]) { "Subject type change requires conversion evidence" }
             require(old.subjectType == fact.fromType && target.subjectType == fact.toType && old.version <= fact.fromSubjectVersion) { "Conflicting conversion branch" }
-            retireAspectSubtypeForConversion(target.id)
+            retireConvertedAspect(target.id)
         }
     }
     if (subjectsToWrite.isNotEmpty()) upsertManagedSubjects(subjectsToWrite)

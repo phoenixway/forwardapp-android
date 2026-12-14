@@ -16,14 +16,6 @@ internal fun SupportSQLiteDatabase.installThemeIdentityBarriers() {
                NEW.lifecycleOrigin<>OLD.lifecycleOrigin OR NEW.subjectId<>OLD.subjectId)
           AND EXISTS(SELECT 1 FROM legacy_subject_mappings WHERE subjectId=OLD.subjectId AND sourceType='THEME_DEFINITION')
         BEGIN $barrier END""")
-    execSQL("""CREATE TRIGGER IF NOT EXISTS capture_theme_mapping AFTER UPDATE ON legacy_subject_mappings
-        WHEN EXISTS(SELECT 1 FROM capture_generation) AND
-          (OLD.sourceType='THEME_DEFINITION' OR NEW.sourceType='THEME_DEFINITION')
-          AND (NEW.id<>OLD.id OR NEW.sourceId<>OLD.sourceId OR NEW.subjectId<>OLD.subjectId OR
-               NEW.sourceType<>OLD.sourceType OR NEW.state<>OLD.state OR NEW.isDeleted<>OLD.isDeleted OR
-               NEW.migrationVersion<>OLD.migrationVersion OR NEW.version<>OLD.version OR
-               NEW.createdAt<>OLD.createdAt OR NEW.updatedAt<>OLD.updatedAt)
-        BEGIN $barrier END""")
 }
 
 // The editor can write the projected text before or after the canonical subject.

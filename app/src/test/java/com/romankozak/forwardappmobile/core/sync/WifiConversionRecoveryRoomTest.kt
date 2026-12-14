@@ -2,7 +2,13 @@ package com.romankozak.forwardappmobile.core.sync
 
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.ManagedSubjectConversionEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.managedSubjectConversionId
+import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementLifecycleCoordinator
+import com.romankozak.forwardappmobile.data.orientation.CanonicalAspectConversionCoordinator
+import com.romankozak.forwardappmobile.data.orientation.CanonicalAspectLinksRepository
+import com.romankozak.forwardappmobile.data.orientation.CanonicalAspectRepository
 import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationRepository
+import com.romankozak.forwardappmobile.data.orientation.CanonicalSemanticTagRepository
+import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
 import com.romankozak.forwardappmobile.data.orientation.CanonicalSubjectConversionStore
 import com.romankozak.forwardappmobile.shared.core.models.orientation.OrientationKind
 import kotlinx.coroutines.runBlocking
@@ -80,6 +86,60 @@ class WifiConversionRecoveryRoomTest : WifiDayThemeFixture() {
                 assertFalse(delta.isFullRoomImage)
                 assertEquals(recovery.throughInclusive, delta.fromExclusive)
                 assertEquals("After recovery", b.db.dayTaskDao().getTaskById("t0")?.notes)
+            }
+        }
+    }
+
+    @Test fun aspectConversionAndRelayReplaceTheSubtypeWithoutLosingDeletionEvidence() = runBlocking {
+        peers { a, b ->
+            WifiTestNode.open(context, prefix + "C", true).use { c ->
+                val cId = wifiTestIdentity(tmp.root, "c")
+                val bc = bId.confirm(cId.certificate)
+                val cb = cId.confirm(bId.certificate)
+                suspend fun relay() = exchange(b, c, bc, cb)
+                val dao = a.db.orientationDao()
+                val aspects = CanonicalAspectRepository(a.db, dao, HierarchyPlacementLifecycleCoordinator(a.db))
+                val service = CanonicalAspectConversionCoordinator(
+                    a.db, CanonicalOrientationRepository(a.db, dao), aspects,
+                    CanonicalAspectLinksRepository(a.db, dao, a.db.contextDao()),
+                    CanonicalSemanticTagRepository(a.db), CanonicalPlanningReferenceRepository(a.db),
+                )
+                val id = aspects.create("Area", now = 1000L)
+                val plan = service.preview(id)
+                val baseline = delivered(a, b)
+                assertTrue((relay() as WifiPreferenceRound.Delivered).receipt.manifest.isFullRoomImage)
+                val original = requireNotNull(dao.getAspect(id))
+                assertEquals(original, c.db.orientationDao().getAspect(id))
+
+                a.sql.execSQL("""CREATE TRIGGER abort_conversion BEFORE INSERT ON managed_subject_conversions
+                    BEGIN SELECT RAISE(ABORT,'test conversion rollback'); END""")
+                val failure = runCatching { service.convert(plan, OrientationKind.PROJECT, 2000L) }.exceptionOrNull()
+                assertTrue(requireNotNull(failure).stackTraceToString().contains("test conversion rollback"))
+                assertEquals(original, dao.getAspect(id))
+                assertEquals(WifiPreferenceRound.Idle, round(a, b))
+                a.sql.execSQL("DROP TRIGGER abort_conversion")
+                service.convert(plan, OrientationKind.PROJECT, 2000L)
+                b.sql.execSQL("""CREATE TRIGGER abort_conversion_receipt BEFORE UPDATE ON wifi_delivery
+                    WHEN NEW.role='RECEIVE' BEGIN SELECT RAISE(ABORT,'test conversion receipt'); END""")
+                val rejected = runCatching { round(a, b) }.exceptionOrNull()
+                assertTrue(requireNotNull(rejected).stackTraceToString().contains("test conversion receipt"))
+                val frozen = requireNotNull(a.store.sender(baseline.direction).pending)
+                assertTrue(frozen.isFullRoomImage)
+                assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
+                assertEquals(original, b.db.orientationDao().getAspect(id))
+                assertEquals(WifiPreferenceRound.Idle, relay())
+                b.sql.execSQL("DROP TRIGGER abort_conversion_receipt")
+                assertEquals(frozen, delivered(a, b))
+                assertTrue((relay() as WifiPreferenceRound.Delivered).receipt.manifest.isFullRoomImage)
+                for (peer in listOf(b, c)) {
+                    val target = peer.db.orientationDao()
+                    assertNull(target.getAspect(id))
+                    assertEquals("PROJECT", target.getOrientation(id)?.kind)
+                    assertEquals(dao.getManagedSubject(id), target.getManagedSubject(id))
+                    assertEquals(a.db.managedSubjectConversionDao().getAll(), peer.db.managedSubjectConversionDao().getAll())
+                    assertFalse(peer.sql.query("SELECT 1 FROM capture_aspect_conversion").use { it.moveToFirst() })
+                }
+                assertEquals(WifiPreferenceRound.Idle, relay())
             }
         }
     }
