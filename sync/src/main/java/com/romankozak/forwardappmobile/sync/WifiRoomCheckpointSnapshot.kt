@@ -62,12 +62,19 @@ class WifiRoomCheckpointSnapshot(
             snapshot.dayThemes != null && snapshot.dayThemeAssignmentDocuments != null) {
             "Incomplete Day or Planning checkpoint snapshot"
         }
+        // Legacy imports may omit additive streams. A negotiated full receipt
+        // advances past changes to these tables, so even empty lists must be present.
+        require(snapshot.managedSubjects != null && snapshot.orientations != null && snapshot.aspects != null &&
+            snapshot.orientationAssessments != null && snapshot.orientationAssessmentRevisions != null &&
+            snapshot.orientationScoringOverrides != null && snapshot.legacySubjectMappings != null &&
+            snapshot.orientationRelations != null && snapshot.aspectOrientationRefs != null &&
+            snapshot.savedOrientationViews != null && snapshot.managedSubjectTagRefs != null &&
+            snapshot.managedSubjectConversions != null) { "Incomplete semantic checkpoint snapshot" }
         require(snapshot.dayManagementRuntimeState == null && snapshot.workspaces != null &&
             snapshot.workspacePresentationPreferences != null && snapshot.workspaceTagRefs != null &&
             snapshot.workspaceBindings != null && snapshot.workspaceCapabilityInstances != null &&
             snapshot.workspaceInboxRecords != null && snapshot.workspaceDirectionEntries != null &&
-            snapshot.managedSubjects != null && snapshot.orientations != null && snapshot.aspects != null &&
-            snapshot.managedSubjectConversions != null && snapshot.hierarchyPlacements != null &&
+            snapshot.hierarchyPlacements != null &&
             snapshot.hierarchyPlacementLinkedAppearances != null && snapshot.hierarchyPlacementGroupScopes != null &&
             snapshot.bigPicturePresentation != null) { "Incomplete Room checkpoint snapshot" }
     }

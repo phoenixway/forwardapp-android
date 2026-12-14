@@ -67,6 +67,7 @@ class WorkspaceFullRecoveryRoomTest {
         managedSubjects = db.orientationDao().getAllManagedSubjects(), aspects = db.orientationDao().getAllAspects(),
         orientations = emptyList(), managedSubjectConversions = emptyList(), savedOrientationViews = emptyList(),
         orientationAssessments = emptyList(), orientationAssessmentRevisions = emptyList(),
+        orientationScoringOverrides = emptyList(), managedSubjectTagRefs = emptyList(),
         legacySubjectMappings = emptyList(), orientationRelations = emptyList(), aspectOrientationRefs = emptyList(),
     )
 

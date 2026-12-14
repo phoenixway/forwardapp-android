@@ -1,6 +1,7 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import androidx.room.withTransaction
+import com.google.gson.JsonParser
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.SavedOrientationViewEntity
 import com.romankozak.forwardappmobile.data.orientation.CanonicalSemanticTagRepository
 import com.romankozak.forwardappmobile.data.orientation.requireLiveThemeSubjectId
@@ -135,6 +136,28 @@ class WifiTagAndViewRecoveryRoomTest : WifiDayThemeFixture() {
             assertFalse(delivered(a, b).isFullRoomImage)
             assertEquals("second edit", b.db.dayTaskDao().getTaskById("t0")?.notes)
             assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun incompleteSemanticImageCannotReachTheReceiptTransaction() = runBlocking {
+        peers { a, b ->
+            a.setup()
+            val image = tmp.newFile()
+            a.full().write(image)
+            val original = JsonParser.parseString(image.readText()).asJsonObject
+            val receiver = b.full()
+            for (field in listOf("managedSubjectTagRefs", "orientationScoringOverrides", "orientationRelations",
+                "aspectOrientationRefs", "savedOrientationViews", "managedSubjectConversions")) {
+                val partial = original.deepCopy()
+                assertNotNull(field, partial.getAsJsonObject("snapshotBundle").remove(field))
+                image.writeText(partial.toString())
+                var reachedCommit = false
+                val result = runCatching {
+                    receiver.withPreparedMerge(image, {}) { reachedCommit = true }
+                }
+                assertTrue(field, result.isFailure)
+                assertFalse(field, reachedCommit)
+            }
         }
     }
 
