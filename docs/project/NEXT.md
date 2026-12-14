@@ -1,5 +1,21 @@
 # Next
 
+## Hybrid Android Wi-Fi sync
+
+Follow the [hybrid rollout](ROADMAP.md#2026-12-14---hybrid-android-wi-fi-sync).
+Start by mapping every replicated field and deletion in the
+[Android export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+to a verified delta, a detected change requiring full recovery, or an
+untracked write. Treat gaps as blockers for whole-app idle. Include the
+separate Day runtime state in DataStore.
+
+Use assessment-only edits as the first regression case. After a baseline,
+change a current assessment, a revision or a scoring override independently.
+Prove each forces a safe full transfer until delta support exists. Also
+test a mixed batch, rollback, retry and return to idle. Preserve incremental
+delivery for verified initial theme creation. Apply the same detection
+checks to the remaining gaps before adding more delta encoders.
+
 ## Bounded Wi-Fi import
 
 A1's two manual round trips on build 61251641 took 43.92–46.33 s.
@@ -77,11 +93,6 @@ Coverage 27 adds canonical Theme subject text, projection refresh and
 Workspace evidence checks for existing themes.
 Coverage 28 adds manual theme creation with all eight initial records
 and separates the Room coverage number from the capability mask.
-Next, verify capture of assessment-only edits after a baseline. Cover
-current assessments, revisions and scoring overrides. Ensure unsupported
-writes cause full recovery instead of false idle, while verified initial
-theme creation remains incremental. Check relay, rollback and full
-merge before allowing incremental assessment edits.
 Day text, property, series and assignment conflicts block delivery and need a resolution
 path before phone rollout. Whole-app idle remains unavailable.
 Converted subjects, GroupScope provenance, external anchors and remaining

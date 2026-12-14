@@ -59,6 +59,25 @@ both upgrades and downgrades. Leave routine work on the current setting.
 
 <!-- MODEL_EFFORT_ADVISORY_END -->
 
+## Focused subagents
+
+- Prefer a separate subagent for a self-contained task when isolation,
+  parallel work or independent review improves reliability or reduces
+  total cost. Keep small, tightly coupled steps local when delegation
+  would add more work than it saves.
+- Follow the routing and delegation contract in
+  [WEBCHAT.md](docs/governance/WEBCHAT.md#adaptive-model-and-reasoning-effort-advisor).
+  When selectable, choose the lowest-cost model likely to complete each
+  task reliably and the lowest sufficient reasoning effort for that task.
+- Start with a fresh context by default (`fork_turns="none"` when
+  supported). Give each subagent one goal, the relevant constraints and
+  decisions, exact file or symbol references, scope of edits, and checks
+  for success. Include only the history needed for that task. Point to
+  canonical sources and let the agent retrieve further evidence as needed.
+  Preserve applicable repository rules and mandatory bootstrap reading.
+- Give parallel writers distinct scopes. The parent agent reviews the
+  resulting changes and evidence, integrates them and verifies the result.
+
 ## Build Ownership
 
 - On Fedora (`ID=fedora`, without Android/Termux host evidence), agents may build, install and launch the app when live validation is materially useful for the current request. This is standing user authorization; no separate build/deployment confirmation is needed.

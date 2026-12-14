@@ -1,5 +1,43 @@
 # ForwardApp Roadmap
 
+## 2026-12-14 - Hybrid Android Wi-Fi sync
+
+Prioritize a safe hybrid release before extending delta support to every
+data type. Production phones still exchange full snapshots. Coverage 28
+is the starting point for the opt-in Room prototype.
+
+1. **Detect every change that affects peer sync.** Audit the Android
+   export against all writers, including imports, cascades, deletions
+   and Day runtime state outside Room. Track changes even where no delta
+   encoder exists. Compare capture against full exchange in shadow mode
+   until every replicated change is accounted for.
+2. **Select the transfer per peer and direction.** Establish a full
+   baseline on first contact. Send deltas when all changes and their
+   dependencies are covered. If any change requires a full image, send
+   one consistent full image for that direction, including mixed batches.
+   Resume deltas after confirmation. An unchanged round sends no domain
+   data only when every source is accounted for.
+3. **Protect data on failure.** Keep the cursor unchanged if delivery
+   cannot prove a deletion or commit the required state. Retry interrupted
+   transfers safely. Surface conflicts for user choice. Never use a full
+   retry to override a conflict or bypass failed authentication.
+4. **Integrate on Android.** Connect verified device pairing and the
+   listener to both manual and foreground automatic sync. Preserve full
+   exchange for compatible legacy peers. Keep the hybrid path opt-in
+   through physical acceptance.
+5. **Validate A1 ↔ A2 offline.** Check initial full transfer, idle,
+   a supported edit, an unsupported edit mixed with a supported one,
+   return to deltas, deletion, conflict, interruption and retry in both
+   directions. Compare final data with full merge and measure bytes,
+   latency and peak heap before enabling everyday use.
+
+After hybrid acceptance, expand delta coverage incrementally, prioritizing
+the changes that most often force full transfers on real devices.
+
+[Immediate work](NEXT.md#hybrid-android-wi-fi-sync) ·
+[Capture census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md) ·
+[Delivery contract](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md)
+
 ## 2026-10-28 - Planning Context UX V2
 
 Bounded Orientation Planning surface, exact Workspace/backlog delegation,
