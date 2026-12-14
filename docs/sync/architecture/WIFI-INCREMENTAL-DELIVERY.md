@@ -1529,3 +1529,16 @@ schema and backup format are unchanged.
   The 64-edit, 32 KiB image and 256-entry Day packet limits still apply.
   Oversized histories, mixed common-text writes and unsupported definition
   creation or lifecycle changes require a full image.
+
+Filtered app-prod reports contain 215 distinct passing tests without
+skips. [Appearance](https://github.com/phoenixway/forwardapp-android/actions/runs/49188315882)
+passed six on `d21264d98`. [Themes](https://github.com/phoenixway/forwardapp-android/actions/runs/49232632520)
+passed 79 and [other sync regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49232632253)
+passed 130 on `adfc32cb2` with unchanged application and test code.
+Use separate filtered jobs for these groups. The earlier
+[combined run](https://github.com/phoenixway/forwardapp-android/actions/runs/49189200254)
+reported a socket failure followed by JVM heap exhaustion and timed out.
+Neither failure repeated in the split runs. Validation covered reverse
+edits, A→B→C relay, tied revisions, tampering, rollback, retry and
+oversized history with file-backed Room and loopback connections.
+Physical phone acceptance remains deferred.
