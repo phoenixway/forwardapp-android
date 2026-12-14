@@ -44,7 +44,7 @@ private suspend fun AppDatabase.datedPair(item: DayThemeSnapshot, source: String
 private suspend fun AppDatabase.checkDatedRule(initial: ThemeState) {
     val item = initial.theme
     val start = requireNotNull(verifiedRecurrenceDay(item.dayPlanId)).start
-    val rule = carryDefinition(item.themeId).carryRule?.before(start)
+    val rule = checkpointDefinition(item.themeId).carryRule?.before(start)
         ?: throw WorkspaceFullRequired("Missing dated theme rule")
     val source = canonicalDayThemeCommitmentId(canonicalDayThemeId(rule.sourceDayPlanId, item.themeId))
     requireWorkspaceCoverage(rule.enabled && rule.budgetPercent == item.budgetPercent && rule.order == item.order &&

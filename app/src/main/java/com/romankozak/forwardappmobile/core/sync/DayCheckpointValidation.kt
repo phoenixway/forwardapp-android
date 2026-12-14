@@ -121,6 +121,23 @@ internal suspend fun AppDatabase.requireCompatibleDayText(snapshot: SnapshotBund
             }
         }
     }
+    // A full retry must not decide tied appearance edits by timestamp.
+    // Common text belongs to Orientation. The merge planner checks dated rules.
+    for (batch in snapshot.themeDefinitions.orEmpty().asSequence().filterNot { it.isDeleted || it.archived }.chunked(64)) {
+        val incoming = batch.associateBy { it.id }
+        val keys = incoming.keys.joinToString { "?" }
+        sql.query("""SELECT id,version,colorArgb,iconKey FROM theme_definitions
+            WHERE isDeleted=0 AND archived=0 AND id IN ($keys)""", incoming.keys.toTypedArray()).use { rows ->
+            while (rows.moveToNext()) {
+                val next = incoming.getValue(rows.getString(0))
+                if (rows.getLong(1) == next.version) {
+                    require(rows.getLong(2) == next.colorArgb && rows.getString(3) == next.iconKey) {
+                        "Conflicting Day theme appearance"
+                    }
+                }
+            }
+        }
+    }
     // Only budget belongs to this row. The projected order may lag.
     // Planning checks its own commitment revisions during full merge.
     for (batch in snapshot.dayThemes.orEmpty().asSequence().chunked(64)) {

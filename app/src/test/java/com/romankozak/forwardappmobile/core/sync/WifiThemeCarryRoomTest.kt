@@ -96,7 +96,7 @@ class WifiThemeCarryRoomTest : WifiDayThemeFixture() {
             val failure = runCatching { round(a, b) }.exceptionOrNull()
             assertNotNull(failure)
             assertTrue((listOfNotNull(failure) + failure!!.suppressed).any {
-                it.message.orEmpty().contains("Conflicting Day theme carry rule")
+                it.message.orEmpty().contains("Conflicting Day theme definition")
             })
             assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
             val full = runCatching { round(b, a, true) }.exceptionOrNull()
@@ -193,12 +193,12 @@ class WifiThemeCarryRoomTest : WifiDayThemeFixture() {
         }
     }
 
-    @Test fun colorAndSwitchInSameSaveStillRequireFullRecovery() = runBlocking {
+    @Test fun colorAndSwitchInSameSaveUseOneDelta() = runBlocking {
         peers { a, b ->
             a.setup()
             assertTrue(delivered(a, b).isFullRoomImage)
             a.change { it.copy(colorArgb = 88L, carryForward = true) }
-            assertTrue(delivered(a, b).isFullRoomImage)
+            assertFalse(delivered(a, b).isFullRoomImage)
             assertEquals(88L, b.definition().colorArgb)
             assertEquals(a.decisions(), b.decisions())
         }

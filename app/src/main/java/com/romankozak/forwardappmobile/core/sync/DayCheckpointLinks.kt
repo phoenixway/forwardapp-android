@@ -103,9 +103,9 @@ internal class DayEditAdmission(private val db: AppDatabase) {
         val family = row.required<String>("family")
         val id = row.required<String>("id")
         require(id.isNotBlank() && id.toByteArray().size <= 4096 && remainingEdits > 0 && seen.add(family to id))
-        if (family == THEME_CARRY) {
-            // Each command in a batch consumes a slot. The switch alone never writes a Day.
-            remainingEdits -= db.applyThemeCarry(row, id, remainingEdits)
+        if (family == THEME_DEFINITIONS) {
+            // Each command in a batch consumes a slot. Definition edits alone never write a Day.
+            remainingEdits -= db.applyThemeDefinition(row, id, remainingEdits)
             return
         }
         remainingEdits--

@@ -18,10 +18,10 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     if (!hasCaptureTable("workspace_changes")) return
     if (hasCaptureTable("day_checkpoint_changes")) {
         val upgraded = query("PRAGMA table_info(day_checkpoint_changes)").use { rows ->
-            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "priorThemeStatus" }
+            generateSequence { if (rows.moveToNext()) rows.getString(1) else null }.any { it == "priorThemeIcon" }
         }
         if (upgraded) return
-        // Older journals lack paired theme retirement. Coverage 25 negotiates
+        // Older journals lack theme appearance history. Coverage 26 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
         for (table in dayCheckpointTables) for (op in listOf("INSERT", "UPDATE", "DELETE")) {
             execSQL("DROP TRIGGER capture_day_checkpoint_${table}_$op")
@@ -38,7 +38,8 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         priorOrder INTEGER, priorScheduled INTEGER, priorDue INTEGER, priorStatus TEXT, priorLevel TEXT,
         detachedFrom TEXT, priorRelationOrder INTEGER, carrySource TEXT, authored INTEGER,
         priorCompleted INTEGER, priorCompletedAt INTEGER, progressImpact INTEGER, priorFocusType TEXT, priorThemeBudget INTEGER,
-        priorCarryForward INTEGER, themeCandidate TEXT, priorThemeStatus TEXT)""")
+        priorCarryForward INTEGER, themeCandidate TEXT, priorThemeStatus TEXT,
+        priorThemeColor INTEGER, priorThemeIcon TEXT)""")
     execSQL("""CREATE TRIGGER prune_day_checkpoint AFTER UPDATE OF floor ON capture_generation
         WHEN NEW.floor > OLD.floor BEGIN
             DELETE FROM day_checkpoint_changes WHERE sequence <= NEW.floor;
@@ -98,18 +99,23 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
     fun unchanged(vararg mutable: String) = (fields - mutable.toSet()).joinToString(" AND ") {
         "OLD.`$it` IS NEW.`$it`"
     }
-    if (!insert && table == THEME_CARRY) {
+    if (!insert && table == THEME_DEFINITIONS) {
         // A full revision, or a later clock for identical independently authored intent.
-        return """INSERT INTO day_checkpoint_changes(sequence,family,rowId,version,updatedAt,payload,priorCarryForward)
-            SELECT head,'$THEME_CARRY',NEW.id,OLD.version,OLD.updatedAt,OLD.carryRuleJson,OLD.carryForward
-            FROM capture_generation WHERE OLD.isDeleted=0 AND OLD.archived=0 AND NEW.carryRuleJson IS NOT NULL
+        return """INSERT INTO day_checkpoint_changes(sequence,family,rowId,version,updatedAt,payload,
+            priorCarryForward,priorThemeColor,priorThemeIcon)
+            SELECT head,'$THEME_DEFINITIONS',NEW.id,OLD.version,OLD.updatedAt,OLD.carryRuleJson,OLD.carryForward,
+                OLD.colorArgb,OLD.iconKey
+            FROM capture_generation WHERE OLD.isDeleted=0 AND OLD.archived=0
             AND length(CAST(NEW.id AS BLOB))<=4096
             AND coalesce(length(CAST(OLD.carryRuleJson AS BLOB)),0)<=$DAY_TEXT_BYTES
-            AND length(CAST(NEW.carryRuleJson AS BLOB))<=$DAY_TEXT_BYTES
-            AND ${unchanged("carryForward", "carryRuleJson", "version", "updatedAt")}
-            AND ((NEW.version=OLD.version+1 AND NEW.carryRuleJson IS NOT OLD.carryRuleJson)
+            AND coalesce(length(CAST(NEW.carryRuleJson AS BLOB)),0)<=$DAY_TEXT_BYTES
+            AND length(CAST(OLD.iconKey AS BLOB))<=$DAY_TEXT_BYTES AND length(CAST(NEW.iconKey AS BLOB))<=$DAY_TEXT_BYTES
+            AND ${unchanged("carryForward", "carryRuleJson", "colorArgb", "iconKey", "version", "updatedAt")}
+            AND ((NEW.version=OLD.version+1 AND (NEW.carryRuleJson IS NOT OLD.carryRuleJson
+                    OR NEW.colorArgb<>OLD.colorArgb OR NEW.iconKey<>OLD.iconKey))
                 OR (NEW.version=OLD.version AND NEW.updatedAt>OLD.updatedAt
-                    AND NEW.carryForward=OLD.carryForward AND NEW.carryRuleJson=OLD.carryRuleJson));"""
+                    AND NEW.carryForward=OLD.carryForward AND NEW.carryRuleJson IS OLD.carryRuleJson
+                    AND NEW.colorArgb=OLD.colorArgb AND NEW.iconKey=OLD.iconKey));"""
     }
     if (!insert && table == DAY_THEMES) {
         return """INSERT INTO day_checkpoint_changes(sequence,family,rowId,version,updatedAt,priorOrder,priorThemeBudget,priorThemeStatus)
@@ -238,8 +244,11 @@ private fun captureEntry(table: String, op: String, key: String, fields: List<St
             AND ((NEW.isDeleted=0 AND NEW.status IN ('ACTIVE','PAUSED')) OR (NEW.isDeleted=1 AND NEW.status='DROPPED'))
             AND ${unchanged("commitmentOrder", "status", "isDeleted", "version", "updatedAt")};"""
     } else ""
-    return """INSERT INTO day_checkpoint_changes
-        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,NULL,$relationOrder,NULL,NULL,$completion,$impact,$priorFocusType,NULL,NULL,NULL,NULL FROM capture_generation
+    return """INSERT INTO day_checkpoint_changes(sequence,family,rowId,title,notes,version,updatedAt,payload,intent,
+            occurrence,originVersion,description,taskType,priority,estimate,strictness,points,budget,priorEnd,priorDeleted,
+            priorOrder,priorScheduled,priorDue,priorStatus,priorLevel,priorRelationOrder,priorCompleted,priorCompletedAt,
+            progressImpact,priorFocusType)
+        SELECT head,'$table',NEW.$key,$prior,$projection,$lifecycle,$details,$relationOrder,$completion,$impact,$priorFocusType FROM capture_generation
         WHERE length(CAST(NEW.$key AS BLOB))<=4096 AND ($eligible);
         $themeParticipation"""
 }

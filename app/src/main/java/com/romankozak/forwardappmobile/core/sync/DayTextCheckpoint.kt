@@ -137,8 +137,8 @@ internal suspend fun AppDatabase.writeDayTextChanges(
                 writeDatedTheme(id, after, json)
                 continue
             }
-            if (family == THEME_CARRY) {
-                writeThemeCarry(id, after, json)
+            if (family == THEME_DEFINITIONS) {
+                writeThemeDefinition(id, after, json)
                 continue
             }
             if (family == DAY_THEMES) {

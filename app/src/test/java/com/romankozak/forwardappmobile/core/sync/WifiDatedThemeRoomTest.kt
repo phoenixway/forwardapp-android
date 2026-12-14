@@ -152,7 +152,7 @@ class WifiDatedThemeRoomTest : WifiDayThemeFixture() {
                     val edits = body.getAsJsonArray("dayEdits")
                     fun find(family: String) = edits.first { it.asJsonObject.get("family").asString == family }
                     if (wrongOrigin) find(DATED_THEME).asJsonObject.addProperty("carrySource", "wrong")
-                    else edits.remove(find(THEME_CARRY))
+                    else edits.remove(find(THEME_DEFINITIONS))
                     val invalid = tmp.newFile().apply { writeText(body.toString()) }
                     val error = runCatching {
                         val bad = frozen.manifest.copy(sha256 = sha256Hex(invalid.readBytes()))
