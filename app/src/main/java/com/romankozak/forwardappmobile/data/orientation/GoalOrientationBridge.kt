@@ -3,7 +3,6 @@ package com.romankozak.forwardappmobile.data.orientation
 import androidx.room.withTransaction
 import com.google.gson.Gson
 import com.romankozak.forwardappmobile.core.data.models.entities.Goal
-import com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationAssessmentEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.OrientationAssessmentRevisionEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.decodeOrientationAssessmentJson
 import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementLifecycleCoordinator
@@ -11,14 +10,10 @@ import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.features.contexts.data.dao.GoalDao
 import com.romankozak.forwardappmobile.shared.core.domain.orientation.validateOrientationAssessment
 import com.romankozak.forwardappmobile.shared.core.models.orientation.AssessmentRevisionSource
-import com.romankozak.forwardappmobile.shared.core.models.orientation.AxisAssessment
 import com.romankozak.forwardappmobile.shared.core.models.orientation.LegacyOrientationSourceType
 import com.romankozak.forwardappmobile.shared.core.models.orientation.LegacySubjectMappingState
 import com.romankozak.forwardappmobile.shared.core.models.orientation.ManagedSubjectType
-import com.romankozak.forwardappmobile.shared.core.models.orientation.OrientationAssessment
-import com.romankozak.forwardappmobile.shared.core.models.orientation.OrientationEvaluationState
 import com.romankozak.forwardappmobile.shared.core.models.orientation.OrientationKind
-import com.romankozak.forwardappmobile.shared.core.models.orientation.ValueOrigin
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -216,16 +211,6 @@ class GoalOrientationBridge
                     previousGoal.description != goal.description
             val lifecycleCommandChanged =
                 previousGoal.goalStatus != goal.goalStatus
-            val assessmentCommandChanged =
-                previousGoal.valueImportance != goal.valueImportance ||
-                    previousGoal.valueImpact != goal.valueImpact ||
-                    previousGoal.effort != goal.effort ||
-                    previousGoal.cost != goal.cost ||
-                    previousGoal.risk != goal.risk ||
-                    previousGoal.weightEffort != goal.weightEffort ||
-                    previousGoal.weightCost != goal.weightCost ||
-                    previousGoal.weightRisk != goal.weightRisk ||
-                    previousGoal.scoringStatus != goal.scoringStatus
 
             val mapping =
                 orientationDao.getLegacyMapping(
@@ -321,38 +306,19 @@ class GoalOrientationBridge
                         )
                     },
                 )
-            val currentAssessment = current.toModel()
-            require(currentAssessment == revisionAssessment) {
+            // The current row stores axis values and origins. The immutable revision also
+            // carries provenance, which must survive edits after import or peer recovery.
+            require(current.matchesAssessment(revisionAssessment)) {
                 "CUT_OVER Goal ${goal.id} current assessment diverges from its immutable revision"
             }
-
-            val scoringProjection =
-                if (assessmentCommandChanged) {
-                    projectLegacyScoringToCanonical(
-                        current = currentAssessment,
-                        source =
-                            com.romankozak.forwardappmobile.shared.core.models.orientation.LegacySubjectRef(
-                                LegacyOrientationSourceType.GOAL,
-                                goal.id,
-                            ),
-                        input =
-                            LegacyScoringInput(
-                                importance = goal.valueImportance,
-                                impact = goal.valueImpact,
-                                effort = goal.effort,
-                                cost = goal.cost,
-                                risk = goal.risk,
-                                effortWeight = goal.weightEffort,
-                                costWeight = goal.weightCost,
-                                riskWeight = goal.weightRisk,
-                                scoringStatus = goal.scoringStatus,
-                            ),
-                        preserveCanonicalImportanceImpact = false,
-                    )
-                } else {
-                    null
+            val currentOverride =
+                requireNotNull(orientationDao.getScoringOverride(mapping.subjectId)) {
+                    "CUT_OVER Goal ${goal.id} is missing canonical scoring policy state"
                 }
-            val targetAssessment = scoringProjection?.assessment ?: currentAssessment
+            val scoringProjection = projectGoalScoringEdit(
+                previousGoal, goal, revisionAssessment, currentOverride.toModel(),
+            )
+            val targetAssessment = scoringProjection?.assessment ?: revisionAssessment
 
             require(
                 validateOrientationAssessment(
@@ -376,13 +342,7 @@ class GoalOrientationBridge
                             orientation.lifecycleOrigin !=
                             projection.orientation.lifecycleOrigin.name
                     )
-            val assessmentChanged =
-                assessmentCommandChanged &&
-                    currentAssessment != targetAssessment
-            val currentOverride =
-                requireNotNull(orientationDao.getScoringOverride(mapping.subjectId)) {
-                    "CUT_OVER Goal ${goal.id} is missing canonical scoring policy state"
-                }
+            val assessmentChanged = revisionAssessment != targetAssessment
             val overrideChanged =
                 scoringProjection != null && currentOverride.toModel() != scoringProjection.scoringOverride
 
@@ -466,7 +426,7 @@ class GoalOrientationBridge
                 )
                 orientationDao.upsertAssessments(
                     listOf(
-                        current.withAssessment(
+                        current.withCanonicalAssessment(
                             assessment = targetAssessment,
                             revisionId = revisionId,
                             now = now,
@@ -515,73 +475,5 @@ class GoalOrientationBridge
         }
 
     }
-
-private fun OrientationAssessmentEntity.toModel() =
-    OrientationAssessment(
-        importance = AxisAssessment(importanceValue, ValueOrigin.valueOf(importanceOrigin)),
-        impact = AxisAssessment(impactValue, ValueOrigin.valueOf(impactOrigin)),
-        breadth = AxisAssessment(breadthValue, ValueOrigin.valueOf(breadthOrigin)),
-        expectedSpan = AxisAssessment(expectedSpanValue, ValueOrigin.valueOf(expectedSpanOrigin)),
-        targetWindow = AxisAssessment(targetWindowValue, ValueOrigin.valueOf(targetWindowOrigin)),
-        attentionTier = AxisAssessment(attentionTierValue, ValueOrigin.valueOf(attentionTierOrigin)),
-        commitment = AxisAssessment(commitmentValue, ValueOrigin.valueOf(commitmentOrigin)),
-        confidence = AxisAssessment(confidenceValue, ValueOrigin.valueOf(confidenceOrigin)),
-        effort = AxisAssessment(effortValue, ValueOrigin.valueOf(effortOrigin)),
-        cost = AxisAssessment(costValue, ValueOrigin.valueOf(costOrigin)),
-        risk = AxisAssessment(riskValue, ValueOrigin.valueOf(riskOrigin)),
-        evaluationState = OrientationEvaluationState.valueOf(evaluationState),
-    )
-
-private fun OrientationAssessmentEntity.withAssessment(
-    assessment: OrientationAssessment,
-    revisionId: String,
-    now: Long,
-    gson: Gson,
-) = copy(
-    revisionId = revisionId,
-    importanceValue = assessment.importance.valueCode,
-    importanceOrigin = assessment.importance.origin.name,
-    impactValue = assessment.impact.valueCode,
-    impactOrigin = assessment.impact.origin.name,
-    breadthValue = assessment.breadth.valueCode,
-    breadthOrigin = assessment.breadth.origin.name,
-    expectedSpanValue = assessment.expectedSpan.valueCode,
-    expectedSpanOrigin = assessment.expectedSpan.origin.name,
-    targetWindowValue = assessment.targetWindow.valueCode,
-    targetWindowOrigin = assessment.targetWindow.origin.name,
-    attentionTierValue = assessment.attentionTier.valueCode,
-    attentionTierOrigin = assessment.attentionTier.origin.name,
-    commitmentValue = assessment.commitment.valueCode,
-    commitmentOrigin = assessment.commitment.origin.name,
-    confidenceValue = assessment.confidence.valueCode,
-    confidenceOrigin = assessment.confidence.origin.name,
-    effortValue = assessment.effort.valueCode,
-    effortOrigin = assessment.effort.origin.name,
-    costValue = assessment.cost.valueCode,
-    costOrigin = assessment.cost.origin.name,
-    riskValue = assessment.risk.valueCode,
-    riskOrigin = assessment.risk.origin.name,
-    evaluationState = assessment.evaluationState.name,
-    provenanceJson =
-        gson.toJson(
-            listOf(
-                assessment.importance,
-                assessment.impact,
-                assessment.breadth,
-                assessment.expectedSpan,
-                assessment.targetWindow,
-                assessment.attentionTier,
-                assessment.commitment,
-                assessment.confidence,
-                assessment.effort,
-                assessment.cost,
-                assessment.risk,
-            ).mapNotNull(AxisAssessment::provenance),
-        ),
-    updatedAt = now,
-    syncedAt = null,
-    isDeleted = false,
-    version = version + 1L,
-)
 
 private const val GOAL_WRITE_THROUGH_REASON = "Goal compatibility write-through"

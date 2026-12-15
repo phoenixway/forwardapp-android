@@ -7,6 +7,9 @@ import com.romankozak.forwardappmobile.core.data.models.entities.orientation.Wor
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceCapabilityInstanceEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.bumpSync
+import com.romankozak.forwardappmobile.core.data.models.sync.decodeOrientationAssessmentJson
+import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementLifecycleCoordinator
+import com.romankozak.forwardappmobile.data.orientation.GoalOrientationBridge
 import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationBootstrapper
 import com.romankozak.forwardappmobile.data.orientation.CanonicalScoringAuthorityActivator
 import com.romankozak.forwardappmobile.data.orientation.LegacySubjectUuid
@@ -77,6 +80,36 @@ class WifiGoalScoringRoomTest : WifiDayCheckpointFixture() {
             assertEquals(WifiPreferenceRound.Idle, round(b, a, reverse = true))
         }
     }
+
+    @Test fun receiverCanEditOneScoringAxisWithoutErasingTheOtherAxesOrTheirProvenance() = runBlocking {
+        peers { a, b ->
+            a.seedMappedGoal()
+            delivered(a, b)
+            val initial = b.assessment()
+            assertTrue(initial.importance.provenance != null)
+            val writer = GoalOrientationBridge(b.db, b.db.goalDao(), b.db.orientationDao(),
+                HierarchyPlacementLifecycleCoordinator(b.db))
+            writer.updateGoal(b.currentGoal().copy(effort = 5f).bumpSync(2000L))
+            val edited = b.assessment()
+            assertEquals("HIGH", edited.effort.valueCode)
+            assertEquals(initial.copy(effort = edited.effort), edited)
+            val revision = b.currentRevisionId()
+            writer.updateGoal(b.currentGoal().copy(relativeSize = 4).bumpSync(3000L))
+            assertEquals(revision, b.currentRevisionId())
+            assertTrue(round(b, a, reverse = true) is WifiPreferenceRound.Delivered)
+            assertEquals(edited, a.assessment())
+            assertEquals(b.currentGoal(), a.currentGoal())
+            assertEquals(4, a.currentGoal().relativeSize)
+            assertEquals(5f, a.currentGoal().effort, 0f)
+        }
+    }
+
+    private suspend fun WifiTestNode.currentRevisionId() =
+        db.orientationDao().getAllAssessments().single { it.orientationId == rows.subject.id }.revisionId
+
+    private suspend fun WifiTestNode.assessment() =
+        decodeOrientationAssessmentJson(Gson(), db.orientationDao()
+            .getAssessmentRevisionsByIds(listOf(currentRevisionId())).single().assessmentJson)
 
     @Test fun activeScoringCannotMaskAConflictInGoalOwnedFields() = runBlocking {
         peers { a, b ->
