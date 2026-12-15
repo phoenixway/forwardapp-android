@@ -429,8 +429,10 @@ class MergeLocalDataSourceImpl
             contextWorkspaceWriteThrough.mutateAndAfterWorkspaceRefresh(
                 mutation = {
                 contextDao.insertAll(contextSnapshotsForPersistence.map { it.toEntity() })
-                goalDao.insertAll(bundle.goals.map { it.toEntity() })
-                if (!checkpoint) {
+                if (checkpoint) {
+                    db.applyGoalCheckpoint(bundle)
+                } else {
+                    goalDao.insertAll(bundle.goals.map { it.toEntity() })
                     noteDocumentDao.insertAllDocuments(bundle.documents.map { it.toEntity() })
                     musicNoteDao.insertAll(bundle.musicNotes.map { it.toEntity() })
                 }

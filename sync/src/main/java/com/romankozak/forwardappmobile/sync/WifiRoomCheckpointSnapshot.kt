@@ -44,7 +44,7 @@ class WifiRoomCheckpointSnapshot(
             withPreparedWifiIndex(file, requireNotNull(file.parentFile), onMeasurement = null, prepare = { index ->
                 // Default-empty lists would otherwise turn an omitted stream into a valid receipt.
                 for (name in listOf("attachments", "linkItemEntities", "checklists", "checklistItems",
-                    "documents", "musicNotes", "scripts")) {
+                    "documents", "musicNotes", "scripts", "notes", "goals")) {
                     require(index.field(name)?.leadingToken == '[') { "Missing checkpoint array: $name" }
                 }
                 decodeIndexedAssessmentEnvelope(file, input, index, reader)

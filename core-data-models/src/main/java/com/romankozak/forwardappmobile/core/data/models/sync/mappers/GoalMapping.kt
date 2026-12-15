@@ -2,6 +2,9 @@ package com.romankozak.forwardappmobile.core.data.models.sync.mappers
 
 import com.romankozak.forwardappmobile.core.data.models.entities.Goal
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.context.GoalSnapshot
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.context.GoalScoreCoordinates
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.toEntity
+import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.toSnapshot
 
 fun Goal.toSnapshot(): GoalSnapshot = GoalSnapshot(
     id = this.id,
@@ -15,6 +18,8 @@ fun Goal.toSnapshot(): GoalSnapshot = GoalSnapshot(
     version = this.version,
     isDeleted = this.isDeleted,
     tags = this.tags ?: emptyList(),
+    relatedLinks = relatedLinks?.map { it.toSnapshot() },
+    exactScores = exactCoordinates(),
     scoringStatus = this.scoringStatus,
 
     // Явне перетворення Float -> Int для Snapshot
@@ -50,14 +55,15 @@ fun GoalSnapshot.toEntity(): Goal = Goal(
     version = this.version,
     isDeleted = this.isDeleted,
     tags = this.tags,
+    relatedLinks = relatedLinks?.map { it.toEntity() },
     scoringStatus = this.scoringStatus,
 
     // Повертаємо типи до Float, які очікує Entity
-    valueImportance = this.valueImportance.toFloat(),
-    valueImpact = this.valueImpact.toFloat(),
-    effort = this.effort.toFloat(),
-    cost = this.cost.toFloat(),
-    risk = this.risk.toFloat(),
+    valueImportance = exactScores?.valueImportance ?: this.valueImportance.toFloat(),
+    valueImpact = exactScores?.valueImpact ?: this.valueImpact.toFloat(),
+    effort = exactScores?.effort ?: this.effort.toFloat(),
+    cost = exactScores?.cost ?: this.cost.toFloat(),
+    risk = exactScores?.risk ?: this.risk.toFloat(),
 
     parentValueImportance = this.parentValueImportance,
     impactOnParentGoal = this.impactOnParentGoal,
@@ -71,4 +77,20 @@ fun GoalSnapshot.toEntity(): Goal = Goal(
     rawScore = this.rawScore.toFloat(),
     displayScore = this.displayScore.toInt(), // Конвертація Double назад в Int
     relativeSize = this.relativeSize,
-)
+).also {
+    exactScores?.let { scores ->
+        require(scores.valueImportance.matches(valueImportance) && scores.valueImpact.matches(valueImpact) &&
+            scores.effort.matches(effort) && scores.cost.matches(cost) && scores.risk.matches(risk)) {
+            "Inconsistent Goal score coordinates"
+        }
+    }
+}
+
+private fun Float.matches(legacy: Int) = isFinite() && toInt() == legacy
+
+private fun Goal.exactCoordinates(): GoalScoreCoordinates? {
+    fun Float.needsPrecision() = toInt().toFloat() != this
+    if (!valueImportance.needsPrecision() && !valueImpact.needsPrecision() &&
+        !effort.needsPrecision() && !cost.needsPrecision() && !risk.needsPrecision()) return null
+    return GoalScoreCoordinates(valueImportance, valueImpact, effort, cost, risk)
+}

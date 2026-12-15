@@ -1,8 +1,7 @@
 package com.romankozak.forwardappmobile.features.contexts.data.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
+import androidx.room.Upsert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
@@ -42,10 +41,10 @@ interface GoalDao {
     @Query("SELECT id FROM goals WHERE id IN (:ids)")
     suspend fun findExistingIdsForMerge(ids: List<String>): List<String>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertGoal(goal: Goal)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertGoals(goals: List<Goal>)
 
     @Update
@@ -184,7 +183,7 @@ interface GoalDao {
     )
     suspend fun getOrientationBootstrapRows(): List<GoalOrientationBootstrapRow>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAll(goals: List<Goal>)
 
     @Query(

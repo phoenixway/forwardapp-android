@@ -35,4 +35,15 @@ data class GoalSnapshot(
     @SerializedName("impactOnParentGoal") val impactOnParentGoal: Float?,
     @SerializedName("timeCost") val timeCost: Float?,
     @SerializedName("financialCost") val financialCost: Float?,
+    @SerializedName("relatedLinks") val relatedLinks: List<RelatedLinkSnapshot>? = null,
+    @SerializedName("exactScores") val exactScores: GoalScoreCoordinates? = null,
+)
+
+/** Older readers require the five integer fields even when they lose precision. */
+data class GoalScoreCoordinates(
+    @SerializedName("valueImportance") val valueImportance: Float,
+    @SerializedName("valueImpact") val valueImpact: Float,
+    @SerializedName("effort") val effort: Float,
+    @SerializedName("cost") val cost: Float,
+    @SerializedName("risk") val risk: Float,
 )

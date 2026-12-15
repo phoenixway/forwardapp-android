@@ -151,7 +151,7 @@ class WifiTagAndViewRecoveryRoomTest : WifiDayThemeFixture() {
                 "canonicalExecutionLogs", "workspaceConnections", "workspaceBacklogEntries",
                 "workspaceProblems", "workspaceProblemWorkspaceRefs", "workspaceProblemAttachmentRefs",
                 "attachments", "linkItemEntities", "checklists", "checklistItems",
-                "documents", "musicNotes", "scripts")) {
+                "documents", "musicNotes", "scripts", "notes", "goals")) {
                 val partial = original.deepCopy()
                 assertNotNull(field, partial.getAsJsonObject("snapshotBundle").remove(field))
                 image.writeText(partial.toString())

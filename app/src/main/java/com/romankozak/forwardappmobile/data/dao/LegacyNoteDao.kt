@@ -1,8 +1,7 @@
 package com.romankozak.forwardappmobile.data.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
+import androidx.room.Upsert
 import androidx.room.Query
 import androidx.room.Update
 import com.romankozak.forwardappmobile.core.data.models.entities.LegacyNoteEntity
@@ -10,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LegacyNoteDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insert(note: LegacyNoteEntity)
 
     @Update
@@ -49,7 +48,7 @@ interface LegacyNoteDao {
     )
     fun observePlacedNotesForWorkspace(workspaceId: String): Flow<List<LegacyNoteEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAll(notes: List<LegacyNoteEntity>)
 
     @Query("DELETE FROM notes")

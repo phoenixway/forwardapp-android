@@ -35,6 +35,9 @@ import com.romankozak.forwardappmobile.features.contexts.data.dao.ChecklistDao
 import com.romankozak.forwardappmobile.features.contexts.data.dao.NoteDocumentDao
 import com.romankozak.forwardappmobile.features.contexts.data.dao.MusicNoteDao
 import com.romankozak.forwardappmobile.data.dao.ScriptDao
+import com.romankozak.forwardappmobile.data.dao.LegacyNoteDao
+import com.romankozak.forwardappmobile.features.contexts.data.dao.GoalDao
+import com.romankozak.forwardappmobile.data.orientation.CanonicalScoringAuthorityActivator
 import com.romankozak.forwardappmobile.sync.datasource.MergeLocalDataSource
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.sync.*
@@ -68,14 +71,18 @@ abstract class WifiDayCheckpointFixture {
 
     // Actual export, Day DAOs, Planning stores and indexed merge. Unrelated feature services
     // and activation of legacy data are doubles, as in the other Room merge fixtures.
+    internal open val useCanonicalScoring = false
+
     internal fun WifiTestNode.full(reference: Boolean = false): WifiRoomCheckpointSnapshot {
-        val stores = mapOf<Class<*>, Any>(
+        val stores = mutableMapOf<Class<*>, Any>(
             AttachmentDao::class.java to db.attachmentDao(),
             LinkItemDao::class.java to db.linkItemDao(),
             ChecklistDao::class.java to db.checklistDao(),
             NoteDocumentDao::class.java to db.noteDocumentDao(),
             MusicNoteDao::class.java to db.musicNoteDao(),
             ScriptDao::class.java to db.scriptDao(),
+            GoalDao::class.java to db.goalDao(),
+            LegacyNoteDao::class.java to db.legacyNoteDao(),
             CanonicalWorkspaceProblemSyncStore::class.java to CanonicalWorkspaceProblemSyncStore(
                 db, db.workspaceProblemDao(), db.workspaceDao(), db.orientationDao(), db.attachmentDao()),
             CanonicalWorkspaceConnectionSyncStore::class.java to CanonicalWorkspaceConnectionSyncStore(
@@ -85,6 +92,10 @@ abstract class WifiDayCheckpointFixture {
             CanonicalExecutionLogSyncStore::class.java to CanonicalExecutionLogSyncStore(
                 db, db.contextManagementDao(), db.workspaceDao()),
         )
+        if (useCanonicalScoring) {
+            stores[CanonicalScoringAuthorityActivator::class.java] = CanonicalScoringAuthorityActivator(
+                db, db.orientationDao(), db.goalDao(), db.contextDao(), db.canonicalScoringAuthorityStateDao())
+        }
         val constructor = FullBackupLocalDataSourceImpl::class.java.declaredConstructors.single { !it.isSynthetic }
         val arguments = constructor.parameterTypes.map { type ->
             when (type) {

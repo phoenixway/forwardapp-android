@@ -29,7 +29,7 @@ private val fullImageTables = listOf(
     "workspace_problems", "workspace_problem_workspace_refs", "workspace_problem_attachment_refs",
     // Payloads have independent revision clocks even when no connection changes.
     "attachments", "link_items", "checklists", "checklist_items",
-    "note_documents", "music_notes", "scripts",
+    "note_documents", "music_notes", "scripts", "notes", "goals",
 )
 
 internal const val DAY_TEXT_BYTES = 8192
@@ -106,7 +106,8 @@ private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>
             val owned = when (table) {
                 THEME_DEFINITIONS -> fields - setOf("title", "description")
                 "note_documents" -> fields - "lastCursorPosition"
-                "scripts" -> fields - "contextId"
+                // A Note locator is only historical evidence. Note ownership is independent.
+                "scripts", "notes" -> fields - "contextId"
                 else -> fields
             }
             val guard = if (op == "UPDATE") " AND (${changed(owned)})" else ""
