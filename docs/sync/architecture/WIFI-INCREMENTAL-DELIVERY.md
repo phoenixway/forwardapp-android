@@ -1871,3 +1871,44 @@ passed all seven cases on `d199d8f67`, including blank draft suppression
 and identity reuse. The count replaces the six old editor cases with
 these seven. Production code was unchanged between these runs.
 Physical acceptance remains deferred.
+
+### Note and Goal recovery (coverage 35)
+
+Both peers negotiate coverage 35 and establish a new full baseline per
+direction after pending transfers drain. The two payloads and operational
+placements are SEMANTIC_NOT_HIERARCHY. Historical Note locators remain
+compatibility evidence. Room schema 211 and production routing are unchanged.
+
+* Independent inserts, effective edits and versioned retirement in `notes`
+  and `goals` require a full Room image even with unchanged placements.
+  The staged index must contain both arrays. In-place single and batch
+  writes preserve identity. Identical writes and ACK metadata stay idle.
+  Physical removal or primary key change still requires deletion evidence.
+* Canonical Note merge compares version alone. Divergent content at one
+  version blocks the receipt, including a difference in update time.
+  Historical `contextId` changes alone have no delivery obligation.
+  A receiver-only live Note placement blocks a tombstone until the
+  placement retires. Retrying the frozen image preserves later Day edits
+  for the next transfer.
+* Negotiated Goal admission reads local rows in batches of 64. Version
+  precedes update time and a tombstone cannot be resurrected by clock skew
+  at the same version. A divergent tie blocks the receipt except for the
+  scoring columns rebuilt by `GoalDao.projectCanonicalScoring` when both
+  sides have the same live CUT_OVER Goal mapping and scoring owner.
+  Existing canonical assessment, immutable revision and override admission
+  owns the final projection in the same transaction. Peer import does
+  not invoke the local Goal authoring bridge. A change to a Goal-owned
+  field such as relative size cannot use the scoring exception.
+* Android Goal export retains the five legacy integers. If truncation
+  would lose information, `exactScores` carries the Float coordinates for
+  importance, impact, effort, cost and risk. The reader checks agreement
+  with the integer fields. Optional `relatedLinks` preserves link type,
+  target, display name and vault. Earlier readers only see the old
+  projection. Earlier exports cannot establish the original precision
+  or restore omitted links.
+* The local Goal editor checks persisted assessment values and origins
+  against the immutable revision. It uses the revision as the starting
+  point to retain provenance after a peer edit. At unchanged evaluation
+  status it updates only edited axes and weights. An effort-only change
+  on an unassessed Goal cannot clear the initial importance or impact.
+  A change of evaluation status still projects the full scoring input.

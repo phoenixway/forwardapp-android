@@ -1,5 +1,17 @@
 # ForwardApp Project State
 
+## 2026-12-15 - Independent Note and Goal recovery
+
+Opt-in Wi-Fi coverage 35 detects Note and Goal changes without a BACKLOG
+placement edit. These need one full Room image for the pending batch.
+Notes retain version-only conflict checks. Goal merge distinguishes
+specialized edits from canonical scoring projections. Android snapshot
+export now carries fractional Goal scores and related links. Local edits
+preserve unchanged scoring axes and revision provenance after sync.
+Production phone sync still uses full exchange.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#note-and-goal-recovery-coverage-35)
+and [remaining gaps](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+
 ## 2026-12-15 - Document, music note and script recovery
 
 Opt-in Wi-Fi coverage 34 detects independent document, music note and

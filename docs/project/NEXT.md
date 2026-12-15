@@ -4,14 +4,13 @@
 
 Follow the [hybrid rollout](ROADMAP.md#2026-12-14---hybrid-android-wi-fi-sync).
 The [Android export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
-maps the 98 SnapshotBundle fields. Next, cover the independent Notes
-and Goals exported as `notes` and `goals`. Test both standalone rows
-and edits without a change to their Workspace backlog placement.
-Keep the canonical Note version-only conflict rule and live placement
-closure in `CanonicalLegacyNoteIngress`. Check Goal projection fidelity
-before acknowledging scoring edits. The mapper converts several Float
-scores to integers. Verify whether fractional values occur in writers
-and retained databases. Preserve semantic ownership and legacy evidence.
+maps the 98 SnapshotBundle fields. Next, cover tactical missions and
+their attachment references. Test a mission edit with no Planning change,
+a link-only insert, physical unlink, mission replacement with receiver-only
+links, mixed Day writes and identical replay. Check the composite key,
+Workspace owner validation and retirement rules before acknowledging
+these changes. Review the related iteration, mission stream, activity
+slot and Arc Quest collections for independent writes and dependencies.
 
 For each gap compare the receiver with full merge after a baseline.
 Include mixed writes, imports, rollback, retry, return to deltas and
