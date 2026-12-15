@@ -439,7 +439,7 @@ class MergeLocalDataSourceImpl
                 val finalCrossRefs = emptyList<ContextAttachmentCrossRef>()
 
                 Log.d("BackupImport", "Total attachments to insert: ${finalAttachments.size}")
-                attachmentDao.mergeAttachments(finalAttachments)
+                attachmentDao.insertAttachments(finalAttachments)
                 Log.d("BackupImport", "Total cross-refs to insert: ${finalCrossRefs.size}")
                 attachmentDao.insertContextAttachmentCrossRefs(finalCrossRefs)
 

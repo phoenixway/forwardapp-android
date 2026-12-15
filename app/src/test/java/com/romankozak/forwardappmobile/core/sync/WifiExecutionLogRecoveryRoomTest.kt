@@ -72,6 +72,8 @@ class WifiExecutionLogRecoveryRoomTest : WifiDayCheckpointFixture() {
             dao.insertLog(edited)
             val updated = assertFullAfter(a, b, inserted)
             assertEquals(edited, b.executionLog())
+            dao.insertAllLogs(listOf(edited))
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
 
             val tombstone = edited.copy(updatedAt = 4000L, version = 3L, isDeleted = true)
             dao.insertLog(tombstone)

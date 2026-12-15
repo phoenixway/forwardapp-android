@@ -87,6 +87,10 @@ class WifiBacklogConnectionRecoveryRoomTest : WifiDayCheckpointFixture() {
             val inserted = assertFullAfter(a, b, baseline)
             assertEquals(connection, receiver.getById(connection.id))
 
+            a.db.attachmentDao().insertAttachment(attachment)
+            assertEquals(connection, source.getById(connection.id))
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+
             val edited = connection.copy(connectionOrder = 10L, updatedAt = 3000L, version = 2L)
             source.upsert(listOf(edited))
             val updated = assertFullAfter(a, b, inserted)
