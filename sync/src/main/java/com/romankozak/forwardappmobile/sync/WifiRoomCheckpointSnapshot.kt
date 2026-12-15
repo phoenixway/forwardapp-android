@@ -70,6 +70,11 @@ class WifiRoomCheckpointSnapshot(
             snapshot.orientationRelations != null && snapshot.aspectOrientationRefs != null &&
             snapshot.savedOrientationViews != null && snapshot.managedSubjectTagRefs != null &&
             snapshot.managedSubjectConversions != null) { "Incomplete semantic checkpoint snapshot" }
+        require(snapshot.canonicalExecutionLogs != null && snapshot.workspaceConnections != null &&
+            snapshot.workspaceBacklogEntries != null && snapshot.workspaceProblems != null &&
+            snapshot.workspaceProblemWorkspaceRefs != null && snapshot.workspaceProblemAttachmentRefs != null) {
+            "Incomplete Workspace content checkpoint snapshot"
+        }
         require(snapshot.dayManagementRuntimeState == null && snapshot.workspaces != null &&
             snapshot.workspacePresentationPreferences != null && snapshot.workspaceTagRefs != null &&
             snapshot.workspaceBindings != null && snapshot.workspaceCapabilityInstances != null &&

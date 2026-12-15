@@ -139,7 +139,7 @@ class WifiTagAndViewRecoveryRoomTest : WifiDayThemeFixture() {
         }
     }
 
-    @Test fun incompleteSemanticImageCannotReachTheReceiptTransaction() = runBlocking {
+    @Test fun incompleteFullImageCannotReachTheReceiptTransaction() = runBlocking {
         peers { a, b ->
             a.setup()
             val image = tmp.newFile()
@@ -147,7 +147,9 @@ class WifiTagAndViewRecoveryRoomTest : WifiDayThemeFixture() {
             val original = JsonParser.parseString(image.readText()).asJsonObject
             val receiver = b.full()
             for (field in listOf("managedSubjectTagRefs", "orientationScoringOverrides", "orientationRelations",
-                "aspectOrientationRefs", "savedOrientationViews", "managedSubjectConversions")) {
+                "aspectOrientationRefs", "savedOrientationViews", "managedSubjectConversions",
+                "canonicalExecutionLogs", "workspaceConnections", "workspaceBacklogEntries",
+                "workspaceProblems", "workspaceProblemWorkspaceRefs", "workspaceProblemAttachmentRefs")) {
                 val partial = original.deepCopy()
                 assertNotNull(field, partial.getAsJsonObject("snapshotBundle").remove(field))
                 image.writeText(partial.toString())

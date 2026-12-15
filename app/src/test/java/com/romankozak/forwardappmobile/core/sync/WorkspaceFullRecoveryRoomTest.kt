@@ -62,6 +62,8 @@ class WorkspaceFullRecoveryRoomTest {
         workspaces = db.workspaceDao().getAll().map { it.toWorkspaceSnapshot() },
         workspacePresentationPreferences = emptyList(), workspaceTagRefs = emptyList(),
         workspaceDirectionEntries = emptyList(), workspaceInboxRecords = inbox.loadAll(),
+        canonicalExecutionLogs = emptyList(), workspaceConnections = emptyList(), workspaceBacklogEntries = emptyList(),
+        workspaceProblems = emptyList(), workspaceProblemWorkspaceRefs = emptyList(), workspaceProblemAttachmentRefs = emptyList(),
         workspaceBindings = db.orientationDao().getAllWorkspaceBindings(),
         workspaceCapabilityInstances = db.orientationDao().getAllWorkspaceCapabilities(),
         managedSubjects = db.orientationDao().getAllManagedSubjects(), aspects = db.orientationDao().getAllAspects(),

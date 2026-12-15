@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.AttachmentEntity
 import com.romankozak.forwardappmobile.core.data.models.entities.AttachmentWithContext
 import com.romankozak.forwardappmobile.core.data.models.entities.ContextAttachmentCrossRef
@@ -125,6 +126,10 @@ abstract class AttachmentDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun insertAttachments(attachments: List<AttachmentEntity>)
+
+    // REPLACE deletes the old parent and cascades into local Workspace connections.
+    @Upsert
+    abstract suspend fun mergeAttachments(attachments: List<AttachmentEntity>)
 
     @Transaction
     open suspend fun insertContextAttachmentLinks(links: List<ContextAttachmentCrossRef>) {

@@ -22,6 +22,13 @@ private val semanticCheckpointTables = listOf(
     "managed_subject_tag_refs", "managed_subject_conversions",
 )
 
+// A child may change without touching the Workspace owner. Capture only
+// a sequence marker and let the canonical stores handle the entire batch.
+private val workspaceContentTables = listOf(
+    "context_execution_logs", "workspace_connections", "workspace_backlog_entries",
+    "workspace_problems", "workspace_problem_workspace_refs", "workspace_problem_attachment_refs",
+)
+
 internal const val DAY_TEXT_BYTES = 8192
 
 internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
@@ -34,8 +41,8 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         if (upgraded) {
             installThemeIdentityBarriers()
             installSemanticIdentityCapture()
-            // Install missing semantic triggers without replacing the existing journal.
-            return installCheckpointTriggers(semanticCheckpointTables)
+            installWorkspaceResolutionCapture()
+            return installCheckpointTriggers(semanticCheckpointTables + workspaceContentTables)
         }
         // Older journals lack theme creation evidence. Coverage 28 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
@@ -69,14 +76,15 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
     execSQL("""CREATE TRIGGER reset_day_checkpoint AFTER DELETE ON capture_generation BEGIN
         DELETE FROM day_checkpoint_changes;
     END""")
-    installCheckpointTriggers(dayCheckpointTables + semanticCheckpointTables)
+    installWorkspaceResolutionCapture()
+    installCheckpointTriggers(dayCheckpointTables + semanticCheckpointTables + workspaceContentTables)
 }
 
 private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>) {
     for (table in tables) {
         val fields = query("PRAGMA table_info($table)").use { rows ->
             buildList { while (rows.moveToNext()) add(rows.getString(1)) }
-        } - "syncedAt"
+        } - setOf("syncedAt", "synced_at")
         val key = when (table) {
             ASSESSMENTS, OVERRIDES -> "orientationId"
             "day_theme_assignment_documents" -> "dayPlanId"
@@ -119,7 +127,7 @@ private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>
 }
 
 private fun captureEntry(table: String, op: String, key: String, fields: List<String>): String {
-    if (op == "DELETE") return ""
+    if (op == "DELETE" || table in workspaceContentTables) return ""
     if (table in semanticCheckpointTables) {
         if (op != "INSERT") return ""
         val revision = when (table) {

@@ -14,7 +14,10 @@ import io.mockk.mockk
 import io.mockk.mockkClass
 import kotlin.reflect.KClass
 
-internal fun createRoomMergeSubject(db: AppDatabase): MergeLocalDataSourceImpl {
+internal fun createRoomMergeSubject(
+    db: AppDatabase,
+    stores: Map<Class<*>, Any> = emptyMap(),
+): MergeLocalDataSourceImpl {
     val constructor =
         MergeLocalDataSourceImpl::class.java.declaredConstructors.single { candidate ->
             !candidate.isSynthetic &&
@@ -33,7 +36,7 @@ internal fun createRoomMergeSubject(db: AppDatabase): MergeLocalDataSourceImpl {
                 DayFocusItemDao::class.java -> db.dayFocusItemDao()
                 CanonicalRecurringSeriesDao::class.java -> db.canonicalRecurringSeriesDao()
                 ContextWorkspaceWriteThrough::class.java -> contextWorkspaceWriteThrough()
-                else -> relaxedMock(parameterType)
+                else -> stores[parameterType] ?: relaxedMock(parameterType)
             }
         }.toTypedArray()
 

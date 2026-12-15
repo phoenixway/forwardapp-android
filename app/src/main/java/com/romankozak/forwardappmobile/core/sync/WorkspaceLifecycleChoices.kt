@@ -37,10 +37,18 @@ class WorkspaceLifecycleChoices @Inject constructor(private val db: AppDatabase)
 
     internal fun remember(id: String, revision: Long, deleted: Boolean, proof: String) {
         check(sql.inTransaction())
-        sql.execSQL("""CREATE TABLE IF NOT EXISTS workspace_resolutions(
-            id TEXT PRIMARY KEY NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-            revision INTEGER NOT NULL, deleted INTEGER NOT NULL, proof TEXT NOT NULL)""")
-        sql.execSQL("INSERT OR REPLACE INTO workspace_resolutions VALUES (?,?,?,?)",
+        sql.ensureWorkspaceResolutions()
+        // An updated proof is one change, even with recursive SQLite triggers enabled.
+        val updated = sql.compileStatement(
+            "UPDATE workspace_resolutions SET revision=?,deleted=?,proof=? WHERE id=?",
+        ).use { statement ->
+            statement.bindLong(1, revision)
+            statement.bindLong(2, if (deleted) 1L else 0L)
+            statement.bindString(3, proof)
+            statement.bindString(4, id)
+            statement.executeUpdateDelete()
+        }
+        if (updated == 0) sql.execSQL("INSERT INTO workspace_resolutions VALUES (?,?,?,?)",
             arrayOf<Any>(id, revision, if (deleted) 1 else 0, proof))
         if (exists("workspace_reviews")) sql.execSQL("DELETE FROM workspace_reviews WHERE id=?", arrayOf(id))
     }

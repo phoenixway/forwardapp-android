@@ -24,10 +24,14 @@ import com.romankozak.forwardappmobile.data.planning.day.PersonalPlanningDay
 import com.romankozak.forwardappmobile.data.recurrence.CanonicalRecurrenceMaterializationAdapter
 import com.romankozak.forwardappmobile.data.recurrence.toCanonicalSeries
 import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceProblemSyncStore
+import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceBacklogSyncStore
+import com.romankozak.forwardappmobile.data.workspace.CanonicalWorkspaceConnectionSyncStore
+import com.romankozak.forwardappmobile.data.workspace.capability.CanonicalBacklogTargetValidator
+import com.romankozak.forwardappmobile.data.workspace.capability.CanonicalExecutionLogSyncStore
+import com.romankozak.forwardappmobile.features.attachments.data.AttachmentDao
+import com.romankozak.forwardappmobile.features.contexts.data.dao.LinkItemDao
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.sync.*
-import com.romankozak.forwardappmobile.sync.datasource.CanonicalWorkspaceProblemSyncPayload
-import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.mockkClass
 import java.time.LocalDate
@@ -59,20 +63,29 @@ abstract class WifiDayCheckpointFixture {
     // Actual export, Day DAOs, Planning stores and indexed merge. Unrelated feature services
     // and activation of legacy data are doubles, as in the other Room merge fixtures.
     internal fun WifiTestNode.full(): WifiRoomCheckpointSnapshot {
-        val problems = mockk<CanonicalWorkspaceProblemSyncStore>()
-        coEvery { problems.loadAll() } returns CanonicalWorkspaceProblemSyncPayload()
+        val stores = mapOf<Class<*>, Any>(
+            AttachmentDao::class.java to db.attachmentDao(),
+            LinkItemDao::class.java to db.linkItemDao(),
+            CanonicalWorkspaceProblemSyncStore::class.java to CanonicalWorkspaceProblemSyncStore(
+                db, db.workspaceProblemDao(), db.workspaceDao(), db.orientationDao(), db.attachmentDao()),
+            CanonicalWorkspaceConnectionSyncStore::class.java to CanonicalWorkspaceConnectionSyncStore(
+                db, db.workspaceConnectionDao(), db.workspaceDao(), db.orientationDao(), db.attachmentDao()),
+            CanonicalWorkspaceBacklogSyncStore::class.java to CanonicalWorkspaceBacklogSyncStore(
+                db, db.workspaceBacklogEntryDao(), db.workspaceDao(), db.orientationDao(), CanonicalBacklogTargetValidator(db)),
+            CanonicalExecutionLogSyncStore::class.java to CanonicalExecutionLogSyncStore(
+                db, db.contextManagementDao(), db.workspaceDao()),
+        )
         val constructor = FullBackupLocalDataSourceImpl::class.java.declaredConstructors.single { !it.isSynthetic }
         val arguments = constructor.parameterTypes.map { type ->
             when (type) {
                 AppDatabase::class.java -> db
-                CanonicalWorkspaceProblemSyncStore::class.java -> problems
-                else -> AppDatabase::class.java.methods.firstOrNull {
+                else -> stores[type] ?: AppDatabase::class.java.methods.firstOrNull {
                     it.parameterCount == 0 && it.returnType == type
                 }?.invoke(db) ?: mockkClass(type.kotlin, relaxed = true)
             }
         }
         val backup = constructor.newInstance(*arguments.toTypedArray()) as FullBackupLocalDataSourceImpl
-        return WifiRoomCheckpointSnapshot(backup, createRoomMergeSubject(db))
+        return WifiRoomCheckpointSnapshot(backup, createRoomMergeSubject(db, stores))
     }
 
     internal suspend fun WifiTestNode.seed(count: Int) {
