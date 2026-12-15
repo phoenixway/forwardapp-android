@@ -4,14 +4,14 @@
 
 Follow the [hybrid rollout](ROADMAP.md#2026-12-14---hybrid-android-wi-fi-sync).
 The [Android export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
-maps the 98 SnapshotBundle fields. Next, cover independent changes to
-documents, music notes and scripts. All three have REPLACE writers and
-physical deletes. Check the treatment of document cursor position, null
-content and script description before enabling capture. The current
-export omits the cursor, script description and legacy script Context ID.
-Preserve receiver-only fields and keep historical Context evidence out of
-hierarchy authority. Test both directions with unchanged attachments and
-connections, large contents and identical replays.
+maps the 98 SnapshotBundle fields. Next, cover the independent Notes
+and Goals exported as `notes` and `goals`. Test both standalone rows
+and edits without a change to their Workspace backlog placement.
+Keep the canonical Note version-only conflict rule and live placement
+closure in `CanonicalLegacyNoteIngress`. Check Goal projection fidelity
+before acknowledging scoring edits. The mapper converts several Float
+scores to integers. Verify whether fractional values occur in writers
+and retained databases. Preserve semantic ownership and legacy evidence.
 
 For each gap compare the receiver with full merge after a baseline.
 Include mixed writes, imports, rollback, retry, return to deltas and

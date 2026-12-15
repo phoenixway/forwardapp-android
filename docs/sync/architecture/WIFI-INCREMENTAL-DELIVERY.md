@@ -1830,3 +1830,32 @@ edits, bidirectional idle after relay, deletion barriers, missing arrays
 and retry after a late failure. [Canonical stores and related features](https://github.com/phoenixway/forwardapp-android/actions/runs/49530390668)
 covered 94 cases. [Protocol and merge regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49530390837)
 covered 92 cases. Physical phone acceptance remains deferred.
+
+### Document, music note and script recovery (coverage 34)
+
+Both peers negotiate coverage 34 after pending deliveries drain. Each
+direction requires a fresh baseline. Installation adds three triggers
+per table to existing opt-in journals. These payloads and their local
+associations are SEMANTIC_NOT_HIERARCHY. Room schema 211, Workspace
+placement authority and the production full exchange route are unchanged.
+
+* The journal detects writes to `note_documents`, `music_notes` and
+  `scripts` independently of any Attachment or Workspace revision.
+  Effective changes and tombstones require a full image. Physical deletes
+  and key changes require evidence. Single and bulk writers update in place.
+  Repeating identical rows and setting only `syncedAt` leave the head unchanged.
+* A negotiated full image requires explicit `documents`, `musicNotes`
+  and `scripts` arrays before decode. Admission reuses the attachment
+  version and update time comparison, including rejection of divergent
+  ties. Local lookups read up to eight text rows at once. The base
+  snapshot still holds the incoming collections in memory.
+* The document editor saves a cursor-only change against the revision
+  it read. This leaves the shared clocks untouched. Negotiated merge
+  retains the local cursor, which the editor bounds when loading text.
+  Null and empty content have the same wire representation. Document
+  and music note Context IDs keep their existing snapshot semantics.
+* Android exports optional script `description`. A missing description
+  reads as null, so a newer revision can clear it. Earlier exports cannot
+  supply a lost description. The script's local `contextId` stays outside
+  the snapshot. Negotiated merge retains it on updates and leaves it
+  unset for a new row. Workspace connections remain independent.

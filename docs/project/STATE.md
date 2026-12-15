@@ -1,5 +1,16 @@
 # ForwardApp Project State
 
+## 2026-12-15 - Document, music note and script recovery
+
+Opt-in Wi-Fi coverage 34 detects independent document, music note and
+script edits. These trigger one full Room image for the pending batch.
+The editor saves a cursor movement locally. Negotiated merge preserves
+the receiver's cursor and local script association. The Android snapshot
+format now carries optional script descriptions. Production phones
+continue to use full exchange.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#document-music-note-and-script-recovery-coverage-34)
+and [remaining gaps](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+
 ## 2026-12-15 - Independent attachment and checklist edits
 
 Coverage 33 in opt-in Wi-Fi sync detects independent Attachment, LinkItem,
