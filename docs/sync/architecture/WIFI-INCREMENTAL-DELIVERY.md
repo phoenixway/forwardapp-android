@@ -1912,3 +1912,18 @@ compatibility evidence. Room schema 211 and production routing are unchanged.
   status it updates only edited axes and weights. An effort-only change
   on an unassessed Goal cannot clear the initial importance or impact.
   A change of evaluation status still projects the full scoring input.
+
+Filtered app-prod CI covered 152 distinct tests using the latest result
+for each case. [Note and Goal recovery](https://github.com/phoenixway/forwardapp-android/actions/runs/49646020073)
+passed 24 on `40fac997f`. The [wider suite](https://github.com/phoenixway/forwardapp-android/actions/runs/49647481194)
+passed 126 of 127 on that commit. The effort-only edit changed a canonical
+subject version unexpectedly. After fixing field-scoped projection and
+revision validation, [all 26 scoring and authoring cases](https://github.com/phoenixway/forwardapp-android/actions/runs/49649802087)
+passed on `f113bbb3a`. These replaced 25 prior results and added a
+receiver edit and return transfer with provenance. No tests were skipped.
+
+Three historical Android JSON exports had integer Goal fields. Those
+exports predate the precision extension and cannot prove the source
+columns were integers. Fractional scores were verified in file-backed
+Room tests. A retained production database and physical peer exchange
+remain unverified.
