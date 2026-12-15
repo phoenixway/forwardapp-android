@@ -1788,3 +1788,45 @@ proof relay, incomplete images and receiver-only connection retention.
 [Canonical stores and conflict decisions](https://github.com/phoenixway/forwardapp-android/actions/runs/49430879386)
 covered 78 cases. [Related protocol and merge checks](https://github.com/phoenixway/forwardapp-android/actions/runs/49430879239)
 covered 92 cases. Physical phone acceptance remains deferred.
+
+### Attachment and checklist recovery (coverage 33)
+
+The authenticated Room prototype negotiates coverage 33. Drain any pending
+transfer and establish a fresh full baseline per direction. Installing the
+triggers adds independent observation of `attachments`, `link_items`,
+`checklists` and `checklist_items` to existing opt-in journals. All four
+are SEMANTIC_NOT_HIERARCHY. Room schema 211 and the production full
+exchange route are unchanged.
+
+* A change to any of the four tables, even without a Workspace, connection
+  or checklist header update, requires a full Room image for that batch.
+  Updates limited to `syncedAt` or `synced_at` and identical writes leave
+  the sequence unchanged. Physical deletes, including cascades, item-set
+  clears and primary key changes block delivery pending deletion evidence.
+  Single and bulk checklist and link upserts preserve identity and children.
+* Admission requires four explicit arrays in the staged index before
+  decoding. Missing arrays cannot default to an empty collection. The
+  checkpoint writer reads matching local rows in batches of 64 and checks
+  IDs for uniqueness within each incoming collection. It compares version,
+  then update time, including tombstones. Older or identical projections
+  leave local data intact. Divergent ties reject the transaction, including
+  earlier writes and the receipt. This protects a receiver edit until it
+  can travel in the reverse direction. User resolution of these conflicts
+  is still required before phone rollout.
+* The Attachment projection normalizes an absent owner to an empty string.
+  Local role code and system status survive a negotiated update. They
+  carry no peer authority. Checklist item order retains the legacy integer
+  `order`. Android writes `order64` when the exact value exceeds the signed
+  32-bit range and prefers it on read. Older readers only see the low 32
+  bits. This cannot recover precision already lost in an earlier export.
+* Related documents, music notes and scripts still lack independent
+  capture. A receipt for an Attachment provides no evidence that a later
+  edit to one of those records will advance the sequence.
+
+Filtered app-prod CI on `d90d0b466` passed 217 distinct tests without
+skips. [Attachment and checklist recovery](https://github.com/phoenixway/forwardapp-android/actions/runs/49528715397)
+covered 31 cases including receiver-only children, 64-bit order, tied
+edits, bidirectional idle after relay, deletion barriers, missing arrays
+and retry after a late failure. [Canonical stores and related features](https://github.com/phoenixway/forwardapp-android/actions/runs/49530390668)
+covered 94 cases. [Protocol and merge regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49530390837)
+covered 92 cases. Physical phone acceptance remains deferred.

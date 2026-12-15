@@ -1,5 +1,17 @@
 # ForwardApp Project State
 
+## 2026-12-15 - Independent attachment and checklist edits
+
+Coverage 33 in opt-in Wi-Fi sync detects independent Attachment, LinkItem,
+checklist and checklist item changes. These require a full Room image.
+Newer receiver revisions survive and identical revisions with divergent
+contents block receipt. Android uses in-place checklist and link upserts.
+Checklist exports preserve 64-bit ordering with an optional extension.
+Production Android still exchanges full snapshots. Documents, music
+notes, scripts and other [capture gaps](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+remain open.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#attachment-and-checklist-recovery-coverage-33)
+
 ## 2026-12-15 - Workspace content in hybrid Wi-Fi sync
 
 Coverage 32 detects edits to execution logs, connections, backlog entries,
