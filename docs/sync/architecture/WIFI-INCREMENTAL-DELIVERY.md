@@ -1859,3 +1859,15 @@ placement authority and the production full exchange route are unchanged.
   supply a lost description. The script's local `contextId` stays outside
   the snapshot. Negotiated merge retains it on updates and leaves it
   unset for a new row. Workspace connections remain independent.
+
+Filtered app-prod CI verified 147 distinct cases across three runs.
+[Payload recovery](https://github.com/phoenixway/forwardapp-android/actions/runs/49614716186)
+passed 25 on `1d18042be`. The [regression run](https://github.com/phoenixway/forwardapp-android/actions/runs/49616187333)
+retried after a Maven rate limit and passed 120 of 121. All 115 cases
+outside NoteEditorSafetyTest passed. One old editor assertion contradicted
+the [standalone Note creation decision](../../project/DECISIONS.md#2026-10-13---r113-standalone-global-note-creation).
+The [revised editor suite](https://github.com/phoenixway/forwardapp-android/actions/runs/49619762087)
+passed all seven cases on `d199d8f67`, including blank draft suppression
+and identity reuse. The count replaces the six old editor cases with
+these seven. Production code was unchanged between these runs.
+Physical acceptance remains deferred.
