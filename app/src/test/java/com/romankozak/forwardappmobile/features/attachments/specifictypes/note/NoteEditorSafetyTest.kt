@@ -108,19 +108,48 @@ class NoteEditorSafetyTest {
     }
 
     @Test
-    fun `save without Note identity cannot create a phantom Note`() = runTest {
+    fun `an untouched draft cannot create a phantom Note`() = runTest {
         val repository = mockk<LegacyNoteRepository>()
         val editor = editor(repository)
         val errors = captureErrors(editor)
 
         var callbacks = 0
-        editor.saveNote("Unbound content") { callbacks++ }
+        editor.saveNote("   ") { callbacks++ }
         advanceUntilIdle()
 
         assertEquals(0, callbacks)
-        assertEquals(listOf("Note identity is missing"), errors)
+        assertTrue(errors.isEmpty())
         coVerify(exactly = 0) { repository.getNoteById(any()) }
         coVerify(exactly = 0) { repository.saveNote(any(), null) }
+    }
+
+    @Test
+    fun `standalone draft auto save and explicit save share one new Note identity`() = runTest {
+        val repository = mockk<LegacyNoteRepository>()
+        val writes = mutableListOf<LegacyNoteEntity>()
+        coEvery { repository.saveNote(any(), null) } coAnswers {
+            writes.add(firstArg<LegacyNoteEntity>())
+            Unit
+        }
+        coEvery { repository.getNoteById(any()) } coAnswers {
+            writes.lastOrNull()?.takeIf { it.id == firstArg<String>() }
+        }
+
+        val editor = editor(repository)
+        val errors = captureErrors(editor)
+        var callbacks = 0
+        editor.saveNote("First draft")
+        editor.saveNote("Final text") { callbacks++ }
+        advanceUntilIdle()
+
+        assertTrue(errors.isEmpty())
+        assertEquals(1, callbacks)
+        assertEquals(listOf("First draft", "Final text"), writes.map { it.content })
+        val id = writes.first().id
+        assertTrue(id.isNotBlank())
+        assertTrue(writes.all { it.id == id && it.contextId == null })
+        coVerify(exactly = 1) { repository.getNoteById(id) }
+        coVerify(exactly = 2) { repository.saveNote(any(), null) }
     }
 
     @Test
