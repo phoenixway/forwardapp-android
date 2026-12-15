@@ -92,14 +92,7 @@ class NoteDocumentEditorViewModel
                     noteDocumentRepository.getDocumentById(it)?.let { document ->
                         val name = NoteTitleExtractor.extractOrNull(content)?.take(100) ?: document.name
                         Log.d("NoteTitleExtractor", "saveDocument extracted title='$name'")
-                        val updatedDocument =
-                            document.copy(
-                                name = name,
-                                content = content,
-                                updatedAt = System.currentTimeMillis(),
-                                lastCursorPosition = cursorPosition,
-                            )
-                        noteDocumentRepository.updateDocument(updatedDocument)
+                        noteDocumentRepository.saveEditorState(document, name, content, cursorPosition)
                     }
                 }
             }

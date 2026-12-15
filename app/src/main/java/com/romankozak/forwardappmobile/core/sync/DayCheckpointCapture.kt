@@ -29,6 +29,7 @@ private val fullImageTables = listOf(
     "workspace_problems", "workspace_problem_workspace_refs", "workspace_problem_attachment_refs",
     // Payloads have independent revision clocks even when no connection changes.
     "attachments", "link_items", "checklists", "checklist_items",
+    "note_documents", "music_notes", "scripts",
 )
 
 internal const val DAY_TEXT_BYTES = 8192
@@ -95,9 +96,19 @@ private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>
             else -> "id"
         }
         check(key in fields)
-        fun changed(columns: List<String>) = columns.joinToString(" OR ") { "NEW.`$it` IS NOT OLD.`$it`" }
+        fun changed(columns: List<String>) = columns.joinToString(" OR ") {
+            // The document wire format represents null and empty content identically.
+            if (table == "note_documents" && it == "content") {
+                "COALESCE(NEW.content,'') IS NOT COALESCE(OLD.content,'')"
+            } else "NEW.`$it` IS NOT OLD.`$it`"
+        }
         for (op in listOf("INSERT", "UPDATE", "DELETE")) {
-            val owned = if (table == THEME_DEFINITIONS) fields - setOf("title", "description") else fields
+            val owned = when (table) {
+                THEME_DEFINITIONS -> fields - setOf("title", "description")
+                "note_documents" -> fields - "lastCursorPosition"
+                "scripts" -> fields - "contextId"
+                else -> fields
+            }
             val guard = if (op == "UPDATE") " AND (${changed(owned)})" else ""
             val removal = when (op) {
                 "DELETE" -> ",lastRemoval=head+1"

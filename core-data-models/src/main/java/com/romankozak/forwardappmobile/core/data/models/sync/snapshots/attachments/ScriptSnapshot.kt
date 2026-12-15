@@ -10,4 +10,5 @@ data class ScriptSnapshot(
     @SerializedName("updatedAt") val updatedAt: Long,
     @SerializedName("version") val version: Long,
     @SerializedName("isDeleted") val isDeleted: Boolean,
+    @SerializedName("description") val description: String? = null,
 )

@@ -32,6 +32,9 @@ import com.romankozak.forwardappmobile.data.workspace.capability.CanonicalExecut
 import com.romankozak.forwardappmobile.features.attachments.data.AttachmentDao
 import com.romankozak.forwardappmobile.features.contexts.data.dao.LinkItemDao
 import com.romankozak.forwardappmobile.features.contexts.data.dao.ChecklistDao
+import com.romankozak.forwardappmobile.features.contexts.data.dao.NoteDocumentDao
+import com.romankozak.forwardappmobile.features.contexts.data.dao.MusicNoteDao
+import com.romankozak.forwardappmobile.data.dao.ScriptDao
 import com.romankozak.forwardappmobile.sync.datasource.MergeLocalDataSource
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.sync.*
@@ -70,6 +73,9 @@ abstract class WifiDayCheckpointFixture {
             AttachmentDao::class.java to db.attachmentDao(),
             LinkItemDao::class.java to db.linkItemDao(),
             ChecklistDao::class.java to db.checklistDao(),
+            NoteDocumentDao::class.java to db.noteDocumentDao(),
+            MusicNoteDao::class.java to db.musicNoteDao(),
+            ScriptDao::class.java to db.scriptDao(),
             CanonicalWorkspaceProblemSyncStore::class.java to CanonicalWorkspaceProblemSyncStore(
                 db, db.workspaceProblemDao(), db.workspaceDao(), db.orientationDao(), db.attachmentDao()),
             CanonicalWorkspaceConnectionSyncStore::class.java to CanonicalWorkspaceConnectionSyncStore(

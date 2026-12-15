@@ -3,8 +3,7 @@ package com.romankozak.forwardappmobile.features.contexts.data.dao
 import com.romankozak.forwardappmobile.data.workspace.CONNECTIONS_OWNER_READ_SQL
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
+import androidx.room.Upsert
 import androidx.room.Query
 import androidx.room.Update
 import com.romankozak.forwardappmobile.core.data.models.entities.MusicNoteEntity
@@ -12,10 +11,13 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MusicNoteDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Query("SELECT * FROM music_notes WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<String>): List<MusicNoteEntity>
+
+    @Upsert
     suspend fun insert(musicNote: MusicNoteEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAll(items: List<MusicNoteEntity>)
 
     @Update

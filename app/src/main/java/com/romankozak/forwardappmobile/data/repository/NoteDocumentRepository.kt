@@ -146,6 +146,17 @@ class NoteDocumentRepository
             return document
         }
 
+        suspend fun saveEditorState(document: NoteDocumentEntity, name: String, content: String, cursor: Int) {
+            if (name == document.name && content == document.content.orEmpty()) {
+                // A cursor move must neither dirty the shared revision nor overwrite a concurrent edit.
+                if (cursor != document.lastCursorPosition) {
+                    noteDocumentDao.updateLocalCursor(document.id, document.version, document.updatedAt, cursor)
+                }
+                return
+            }
+            updateDocument(document.copy(name = name, content = content, lastCursorPosition = cursor))
+        }
+
         suspend fun updateDocument(document: NoteDocumentEntity) {
             android.util.Log.d(
                 "CursorDebug",

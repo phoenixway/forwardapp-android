@@ -430,8 +430,10 @@ class MergeLocalDataSourceImpl
                 mutation = {
                 contextDao.insertAll(contextSnapshotsForPersistence.map { it.toEntity() })
                 goalDao.insertAll(bundle.goals.map { it.toEntity() })
-                noteDocumentDao.insertAllDocuments(bundle.documents.map { it.toEntity() })
-                musicNoteDao.insertAll(bundle.musicNotes.map { it.toEntity() })
+                if (!checkpoint) {
+                    noteDocumentDao.insertAllDocuments(bundle.documents.map { it.toEntity() })
+                    musicNoteDao.insertAll(bundle.musicNotes.map { it.toEntity() })
+                }
                 // Selective Import and Normal Merge share canonical Note identity/version policy.
                 // Historical contextId is compatibility evidence, not Note admission authority.
                 applyCanonicalLegacyNotes(
@@ -491,7 +493,7 @@ class MergeLocalDataSourceImpl
                     )
                 }
                 if (!checkpoint) checklistDao.insertItems(bundle.checklistItems.map { it.toEntity() })
-                scriptDao.insertAll(bundle.scripts.map { it.toEntity() })
+                if (!checkpoint) scriptDao.insertAll(bundle.scripts.map { it.toEntity() })
 
                 if (bundle.logs.isNotEmpty()) {
                     Log.d(

@@ -6,6 +6,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.attachmen
 fun ScriptEntity.toSnapshot(): ScriptSnapshot = ScriptSnapshot(
     id = this.id,
     name = this.name,
+    description = this.description,
     content = this.content,
     createdAt = this.createdAt,
     updatedAt = this.updatedAt,
@@ -16,6 +17,7 @@ fun ScriptEntity.toSnapshot(): ScriptSnapshot = ScriptSnapshot(
 fun ScriptSnapshot.toEntity(): ScriptEntity = ScriptEntity(
     id = this.id,
     name = this.name,
+    description = this.description,
     content = this.content,
     createdAt = this.createdAt,
     updatedAt = this.updatedAt,
