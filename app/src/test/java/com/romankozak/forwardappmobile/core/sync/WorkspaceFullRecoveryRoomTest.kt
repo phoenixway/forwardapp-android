@@ -84,7 +84,7 @@ class WorkspaceFullRecoveryRoomTest {
             firstArg<suspend (SnapshotBundle, WifiDaySnapshotRows) -> Unit>()(
                 image(), wifiDaySnapshotRows(db.dayPlanDao(), db.dayFocusItemDao(), db.dayTaskDao()))
         }
-        coEvery { target.applyIndexedSnapshot(any(), any()) } coAnswers {
+        coEvery { target.applyRoomCheckpoint(any(), any()) } coAnswers {
             check(sql.inTransaction())
             merges++
             db.mergeWithWorkspaceReview(firstArg(), { image() }) { incoming ->

@@ -12,6 +12,7 @@ import com.romankozak.forwardappmobile.data.orientation.ThemeOrientationBridge
 import com.romankozak.forwardappmobile.data.planning.day.CanonicalDayThemePlanningAdapter
 import com.romankozak.forwardappmobile.shared.core.models.day.canonicalDayThemeId
 import androidx.room.withTransaction
+import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import androidx.test.core.app.ApplicationProvider
 import com.romankozak.forwardappmobile.core.data.models.entities.TaskPriority
 import com.romankozak.forwardappmobile.core.data.models.entities.day_management.DayFocusItem
@@ -30,6 +31,8 @@ import com.romankozak.forwardappmobile.data.workspace.capability.CanonicalBacklo
 import com.romankozak.forwardappmobile.data.workspace.capability.CanonicalExecutionLogSyncStore
 import com.romankozak.forwardappmobile.features.attachments.data.AttachmentDao
 import com.romankozak.forwardappmobile.features.contexts.data.dao.LinkItemDao
+import com.romankozak.forwardappmobile.features.contexts.data.dao.ChecklistDao
+import com.romankozak.forwardappmobile.sync.datasource.MergeLocalDataSource
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.sync.*
 import io.mockk.mockk
@@ -62,10 +65,11 @@ abstract class WifiDayCheckpointFixture {
 
     // Actual export, Day DAOs, Planning stores and indexed merge. Unrelated feature services
     // and activation of legacy data are doubles, as in the other Room merge fixtures.
-    internal fun WifiTestNode.full(): WifiRoomCheckpointSnapshot {
+    internal fun WifiTestNode.full(reference: Boolean = false): WifiRoomCheckpointSnapshot {
         val stores = mapOf<Class<*>, Any>(
             AttachmentDao::class.java to db.attachmentDao(),
             LinkItemDao::class.java to db.linkItemDao(),
+            ChecklistDao::class.java to db.checklistDao(),
             CanonicalWorkspaceProblemSyncStore::class.java to CanonicalWorkspaceProblemSyncStore(
                 db, db.workspaceProblemDao(), db.workspaceDao(), db.orientationDao(), db.attachmentDao()),
             CanonicalWorkspaceConnectionSyncStore::class.java to CanonicalWorkspaceConnectionSyncStore(
@@ -85,7 +89,13 @@ abstract class WifiDayCheckpointFixture {
             }
         }
         val backup = constructor.newInstance(*arguments.toTypedArray()) as FullBackupLocalDataSourceImpl
-        return WifiRoomCheckpointSnapshot(backup, createRoomMergeSubject(db, stores))
+        val target = createRoomMergeSubject(db, stores)
+        // Reference imports deliberately exercise ordinary indexed merge without receipt admission.
+        val receiver = if (!reference) target else object : MergeLocalDataSource by target {
+            override suspend fun applyRoomCheckpoint(bundle: SnapshotBundle, prepare: suspend () -> Unit) =
+                target.applyIndexedSnapshot(bundle, prepare)
+        }
+        return WifiRoomCheckpointSnapshot(backup, receiver)
     }
 
     internal suspend fun WifiTestNode.seed(count: Int) {
@@ -123,7 +133,7 @@ abstract class WifiDayCheckpointFixture {
     internal suspend fun WifiTestNode.mergeFullFrom(source: WifiTestNode) {
         val image = tmp.newFile()
         source.full().write(image)
-        full().withPreparedMerge(image, { db.requireCompatibleDayText(it) }) { merge ->
+        full(reference = true).withPreparedMerge(image, { db.requireCompatibleDayText(it) }) { merge ->
             db.withTransaction { merge() }
         }
     }

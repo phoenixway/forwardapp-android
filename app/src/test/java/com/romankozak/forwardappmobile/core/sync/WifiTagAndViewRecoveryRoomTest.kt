@@ -149,7 +149,8 @@ class WifiTagAndViewRecoveryRoomTest : WifiDayThemeFixture() {
             for (field in listOf("managedSubjectTagRefs", "orientationScoringOverrides", "orientationRelations",
                 "aspectOrientationRefs", "savedOrientationViews", "managedSubjectConversions",
                 "canonicalExecutionLogs", "workspaceConnections", "workspaceBacklogEntries",
-                "workspaceProblems", "workspaceProblemWorkspaceRefs", "workspaceProblemAttachmentRefs")) {
+                "workspaceProblems", "workspaceProblemWorkspaceRefs", "workspaceProblemAttachmentRefs",
+                "attachments", "linkItemEntities", "checklists", "checklistItems")) {
                 val partial = original.deepCopy()
                 assertNotNull(field, partial.getAsJsonObject("snapshotBundle").remove(field))
                 image.writeText(partial.toString())

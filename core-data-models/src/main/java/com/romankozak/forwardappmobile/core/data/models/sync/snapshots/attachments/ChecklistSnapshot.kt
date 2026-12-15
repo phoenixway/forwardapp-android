@@ -17,8 +17,10 @@ data class ChecklistItemSnapshot(
     @SerializedName("checklistId") val checklistId: String,
     @SerializedName("text") val text: String, // Мапиться з 'content'
     @SerializedName("isChecked") val isChecked: Boolean,
-    @SerializedName("order") val order: Int, // Мапиться з 'itemOrder'
+    @SerializedName("order") val order: Int,
     @SerializedName("updatedAt") val updatedAt: Long,
     @SerializedName("version") val version: Long,
     @SerializedName("isDeleted") val isDeleted: Boolean,
+    // Older readers still expect a 32-bit order. Only large values need the extension.
+    @SerializedName("order64") val order64: Long? = null,
 )

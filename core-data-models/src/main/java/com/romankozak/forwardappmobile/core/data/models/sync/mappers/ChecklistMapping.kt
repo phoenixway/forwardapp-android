@@ -37,8 +37,8 @@ fun ChecklistItemEntity.toSnapshot(): ChecklistItemSnapshot = ChecklistItemSnaps
     checklistId = this.checklistId,
     text = this.content,
     isChecked = this.isChecked,
-    // Виправляємо Error: Long -> Int
     order = this.itemOrder.toInt(),
+    order64 = this.itemOrder.takeIf { it.toInt().toLong() != it },
     // Якщо тут updatedAt теж може бути nullable в Entity, залишаємо ?:
     updatedAt = this.updatedAt ?: this.version,
     version = this.version,
@@ -50,8 +50,7 @@ fun ChecklistItemSnapshot.toEntity(): ChecklistItemEntity = ChecklistItemEntity(
     checklistId = this.checklistId,
     content = this.text,
     isChecked = this.isChecked,
-    // Виправляємо Error: Int -> Long
-    itemOrder = this.order.toLong(),
+    itemOrder = this.order64 ?: this.order.toLong(),
     updatedAt = this.updatedAt,
     version = this.version,
     isDeleted = this.isDeleted,

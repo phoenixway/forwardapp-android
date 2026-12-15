@@ -349,6 +349,9 @@ abstract class AttachmentDao {
     @Query("SELECT * FROM attachments")
     abstract suspend fun getAllRaw(): List<AttachmentEntity>
 
+    @Query("SELECT * FROM attachments WHERE id IN (:ids)")
+    abstract suspend fun getAttachmentsByIds(ids: List<String>): List<AttachmentEntity>
+
     @Query(
         """
         SELECT w.sourceContextId AS context_id,

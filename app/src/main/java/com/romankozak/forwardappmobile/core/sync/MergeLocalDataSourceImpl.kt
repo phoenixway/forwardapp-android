@@ -211,14 +211,20 @@ class MergeLocalDataSourceImpl
             } else applyCanonicalSnapshotBundle(bundle)
         }
 
-        override suspend fun applyIndexedSnapshot(bundle: SnapshotBundle, prepare: suspend () -> Unit) {
+        override suspend fun applyIndexedSnapshot(bundle: SnapshotBundle, prepare: suspend () -> Unit) =
+            applyIndexed(bundle, prepare, checkpoint = false)
+
+        override suspend fun applyRoomCheckpoint(bundle: SnapshotBundle, prepare: suspend () -> Unit) =
+            applyIndexed(bundle, prepare, checkpoint = true)
+
+        private suspend fun applyIndexed(bundle: SnapshotBundle, prepare: suspend () -> Unit, checkpoint: Boolean) {
             requireCanonicalMergeIngress(bundle)
             db.mergeWithWorkspaceReview(bundle, ::workspaceDependencies) { admitted ->
                 kotlinx.coroutines.withContext(IndexedWifiTransaction()) {
                     markSnapshotMergeStep(SnapshotMergeStep.PREPARE)
                     prepare()
                     markSnapshotMergeStep(SnapshotMergeStep.VALIDATE_AND_PLAN)
-                    applyCanonicalSnapshotBundle(admitted.copy(dayManagementRuntimeState = null))
+                    applyCanonicalSnapshotBundle(admitted.copy(dayManagementRuntimeState = null), checkpoint = checkpoint)
                     markSnapshotMergeStep(SnapshotMergeStep.FINALIZE)
                     prepare()
                 }
@@ -261,6 +267,7 @@ class MergeLocalDataSourceImpl
             bundle: SnapshotBundle,
             selectiveHierarchyDelta: Boolean = false,
             contextPersistenceMode: ContextPersistenceMode = ContextPersistenceMode.NORMAL_MERGE,
+            checkpoint: Boolean = false,
         ) {
             requireValidCanonicalDayThemePayload(bundle)
             requireValidCanonicalOrientationPayload(bundle)
@@ -432,16 +439,13 @@ class MergeLocalDataSourceImpl
                     incoming = bundle.notes.map { it.toEntity() },
                     restoreExact = contextPersistenceMode == ContextPersistenceMode.RESTORE_COMPATIBILITY,
                 )
-                checklistDao.insertChecklists(bundle.checklists.map { it.toEntity() })
-
-                // --- Consolidate and auto-link attachments and cross-refs ---
-                val finalAttachments = bundle.attachments.map { it.toEntity() }.toMutableList()
-                val finalCrossRefs = emptyList<ContextAttachmentCrossRef>()
-
-                Log.d("BackupImport", "Total attachments to insert: ${finalAttachments.size}")
-                attachmentDao.insertAttachments(finalAttachments)
-                Log.d("BackupImport", "Total cross-refs to insert: ${finalCrossRefs.size}")
-                attachmentDao.insertContextAttachmentCrossRefs(finalCrossRefs)
+                if (checkpoint) {
+                    db.applyAttachmentCheckpoint(bundle)
+                } else {
+                    checklistDao.insertChecklists(bundle.checklists.map { it.toEntity() })
+                    attachmentDao.insertAttachments(bundle.attachments.map { it.toEntity() })
+                    attachmentDao.insertContextAttachmentCrossRefs(emptyList())
+                }
 
                 conversationFolderDao.insertAll(bundle.conversationFolders.map { it.toEntity() })
                 dayPlanDao.insertPlans(dayPlansToInsert.map { it.toEntity() })
@@ -486,7 +490,7 @@ class MergeLocalDataSourceImpl
                         "Ignoring legacy BACKLOG transport after canonical authority cutover",
                     )
                 }
-                checklistDao.insertItems(bundle.checklistItems.map { it.toEntity() })
+                if (!checkpoint) checklistDao.insertItems(bundle.checklistItems.map { it.toEntity() })
                 scriptDao.insertAll(bundle.scripts.map { it.toEntity() })
 
                 if (bundle.logs.isNotEmpty()) {
@@ -498,7 +502,7 @@ class MergeLocalDataSourceImpl
 
                 activityRecordDao.insertAll(bundle.activityRecords.map { it.toEntity() })
                 recentItemDao.insertAllSync(bundle.recentProjectEntries.map { it.toEntity() })
-                linkItemDao.insertAll(bundle.linkItemEntities.map { it.toEntity() })
+                if (!checkpoint) linkItemDao.insertAll(bundle.linkItemEntities.map { it.toEntity() })
                 db.mergeDailyMetrics(dailyMetricDao, bundle.dailyMetrics, incomingPlanIdRemap,
                     restore = contextPersistenceMode == ContextPersistenceMode.RESTORE_COMPATIBILITY)
                 chatDao.insertConversations(bundle.conversations.map { it.toEntity() })

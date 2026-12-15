@@ -24,9 +24,11 @@ private val semanticCheckpointTables = listOf(
 
 // A child may change without touching the Workspace owner. Capture only
 // a sequence marker and let the canonical stores handle the entire batch.
-private val workspaceContentTables = listOf(
+private val fullImageTables = listOf(
     "context_execution_logs", "workspace_connections", "workspace_backlog_entries",
     "workspace_problems", "workspace_problem_workspace_refs", "workspace_problem_attachment_refs",
+    // Payloads have independent revision clocks even when no connection changes.
+    "attachments", "link_items", "checklists", "checklist_items",
 )
 
 internal const val DAY_TEXT_BYTES = 8192
@@ -42,7 +44,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
             installThemeIdentityBarriers()
             installSemanticIdentityCapture()
             installWorkspaceResolutionCapture()
-            return installCheckpointTriggers(semanticCheckpointTables + workspaceContentTables)
+            return installCheckpointTriggers(semanticCheckpointTables + fullImageTables)
         }
         // Older journals lack theme creation evidence. Coverage 28 negotiates
         // a new full image. Preserve the shared sequence and any frozen transfers.
@@ -77,7 +79,7 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
         DELETE FROM day_checkpoint_changes;
     END""")
     installWorkspaceResolutionCapture()
-    installCheckpointTriggers(dayCheckpointTables + semanticCheckpointTables + workspaceContentTables)
+    installCheckpointTriggers(dayCheckpointTables + semanticCheckpointTables + fullImageTables)
 }
 
 private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>) {
@@ -127,7 +129,7 @@ private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>
 }
 
 private fun captureEntry(table: String, op: String, key: String, fields: List<String>): String {
-    if (op == "DELETE" || table in workspaceContentTables) return ""
+    if (op == "DELETE" || table in fullImageTables) return ""
     if (table in semanticCheckpointTables) {
         if (op != "INSERT") return ""
         val revision = when (table) {

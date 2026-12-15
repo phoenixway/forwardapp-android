@@ -3,8 +3,7 @@ package com.romankozak.forwardappmobile.features.contexts.data.dao
 import com.romankozak.forwardappmobile.data.workspace.CONNECTIONS_OWNER_READ_SQL
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
+import androidx.room.Upsert
 import androidx.room.Query
 import androidx.room.Update
 import com.romankozak.forwardappmobile.core.data.models.entities.ChecklistEntity
@@ -13,10 +12,13 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ChecklistDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Query("SELECT * FROM checklists WHERE id IN (:ids)")
+    suspend fun getChecklistsByIds(ids: List<String>): List<ChecklistEntity>
+
+    @Upsert
     suspend fun insertChecklist(checklist: ChecklistEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertChecklists(checklists: List<ChecklistEntity>)
 
     @Update
@@ -64,10 +66,10 @@ interface ChecklistDao {
     @Query("DELETE FROM checklists")
     suspend fun deleteAllChecklists()
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertItem(item: ChecklistItemEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertItems(items: List<ChecklistItemEntity>)
 
     @Update

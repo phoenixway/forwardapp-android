@@ -42,12 +42,16 @@ class WifiRoomCheckpointSnapshot(
         requireWifiSnapshotSize(file.length())
         return RandomAccessFile(file, "r").use { input ->
             withPreparedWifiIndex(file, requireNotNull(file.parentFile), onMeasurement = null, prepare = { index ->
+                // Default-empty lists would otherwise turn an omitted stream into a valid receipt.
+                for (name in listOf("attachments", "linkItemEntities", "checklists", "checklistItems")) {
+                    require(index.field(name)?.leadingToken == '[') { "Missing checkpoint array: $name" }
+                }
                 decodeIndexedAssessmentEnvelope(file, input, index, reader)
             }) { snapshot ->
                 requireOwnerCoverage(snapshot)
                 commit {
                     validate(snapshot)
-                    target.applyIndexedSnapshot(snapshot, source::prepareCanonicalSnapshotState)
+                    target.applyRoomCheckpoint(snapshot, source::prepareCanonicalSnapshotState)
                 }
             }
         }

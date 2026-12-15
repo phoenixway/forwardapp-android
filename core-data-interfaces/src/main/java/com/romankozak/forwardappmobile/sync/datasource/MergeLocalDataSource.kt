@@ -15,6 +15,11 @@ interface MergeLocalDataSource {
 
     suspend fun applyChanges(changes: List<SyncChange>)
     suspend fun applySnapshotBundle(bundle: SnapshotBundle)
+    /** Full image promoted in the same Room transaction as a negotiated delivery receipt. */
+    suspend fun applyRoomCheckpoint(bundle: SnapshotBundle, prepare: suspend () -> Unit) {
+        error("Room checkpoint merge is unavailable")
+    }
+
     suspend fun applyIndexedSnapshot(bundle: SnapshotBundle, prepare: suspend () -> Unit) {
         error("Staged Wi-Fi merge is unavailable")
     }

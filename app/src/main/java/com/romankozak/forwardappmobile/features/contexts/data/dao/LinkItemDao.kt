@@ -1,8 +1,7 @@
 package com.romankozak.forwardappmobile.features.contexts.data.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
+import androidx.room.Upsert
 import androidx.room.Query
 import androidx.room.Transaction
 import com.romankozak.forwardappmobile.core.data.models.entities.GlobalLinkSearchResult
@@ -11,7 +10,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LinkItemDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Query("SELECT * FROM link_items WHERE id IN (:ids)")
+    suspend fun getLinksByIds(ids: List<String>): List<LinkItemEntity>
+
+    @Upsert
     suspend fun insert(linkItem: LinkItemEntity)
 
     @Query("SELECT * FROM link_items WHERE id = :id")
@@ -43,7 +45,7 @@ interface LinkItemDao {
     @Query("SELECT * FROM link_items")
     fun getAllEntitiesAsFlow(): Flow<List<LinkItemEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAll(entities: List<LinkItemEntity>)
 
     @Query("DELETE FROM link_items")
