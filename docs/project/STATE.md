@@ -1,5 +1,14 @@
 # ForwardApp Project State
 
+## 2026-12-15 - Workspace content in hybrid Wi-Fi sync
+
+Coverage 32 detects edits to execution logs, connections, backlog entries,
+problems and their references even when the Workspace itself is unchanged.
+Effective lifecycle proof changes select the corresponding owner. Android
+now updates existing attachments and execution logs in place, preserving
+local Workspace connections. Production phone sync still uses full exchange.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#workspace-content-and-lifecycle-resolutions-coverage-32)
+
 ## 2026-12-15 - Standalone semantic identity capture
 
 Coverage 31 detects independent ManagedSubject, Orientation, Aspect

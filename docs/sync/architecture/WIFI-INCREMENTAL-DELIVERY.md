@@ -1750,3 +1750,41 @@ frozen retry. [Workspace and semantic regressions](https://github.com/phoenixway
 covered 97 cases. [Day, Planning and recurrence regressions](https://github.com/phoenixway/forwardapp-android/actions/runs/49420918678)
 covered 151 cases. Loopback validation used file-backed Room databases.
 Physical acceptance remains deferred.
+
+### Workspace content and lifecycle resolutions (coverage 32)
+
+Both peers must negotiate coverage 32 and establish a fresh baseline
+in each direction after draining pending transfers. Installation adds
+the missing triggers to existing opt-in journals. The Room domain schema
+and production phone routing are unchanged. Operational rows, local
+resolution evidence and capture markers are SEMANTIC_NOT_HIERARCHY.
+
+* Changes to `context_execution_logs`, `workspace_connections`,
+  `workspace_backlog_entries`, `workspace_problems`,
+  `workspace_problem_workspace_refs` and `workspace_problem_attachment_refs`
+  require one full Room image for the pending batch. This works without
+  an owner update. Both export and admission require all six collections,
+  including explicitly empty ones. An unchanged write or an update only
+  to `syncedAt` or `synced_at` does not advance the journal.
+* Versioned retirement uses the canonical merge rules. A physical deletion,
+  including a cascade, or a changed primary key blocks acknowledgement.
+  Execution logs and attachments use Room upsert for both single and
+  batch writes. This prevents ordinary log edits from producing deletion
+  events and preserves receiver-only connections when a full merge writes
+  an existing attachment. An attachment-only edit remains a capture gap.
+* Only a resolution matching a standalone owner's current revision and
+  deletion state appears in its export. A change to that proof selects
+  the owner through the dependency journal. A complete branch can travel
+  by delta. Other content still requires full recovery. Identical proofs
+  and stale rows stay idle. Removing an active proof without a new owner
+  revision requires evidence because omission cannot revoke the peer's
+  copy. The existing branch fingerprint checks and explicit review choices
+  remain in force. Review previews and pending choices remain local.
+
+Filtered app-prod CI on `9072bec63` passed 196 distinct tests without
+skips. [Workspace recovery and evidence](https://github.com/phoenixway/forwardapp-android/actions/runs/49429684336)
+covered 26 cases including independent writes, rollback, frozen retry,
+proof relay, incomplete images and receiver-only connection retention.
+[Canonical stores and conflict decisions](https://github.com/phoenixway/forwardapp-android/actions/runs/49430879386)
+covered 78 cases. [Related protocol and merge checks](https://github.com/phoenixway/forwardapp-android/actions/runs/49430879239)
+covered 92 cases. Physical phone acceptance remains deferred.
