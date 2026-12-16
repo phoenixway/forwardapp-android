@@ -2053,3 +2053,9 @@ The [focused run](https://github.com/phoenixway/forwardapp-android/actions/runs/
 passed 18 tests on `9358d2791`. Cases included the source validation
 barrier, decoder and receiver rejection, rollback across batches, ordinary
 import replay, bidirectional idle, mixed Day retry and return to deltas.
+The [wider run](https://github.com/phoenixway/forwardapp-android/actions/runs/49715213994)
+passed 96 of 98 cases on that commit. Two stale Beacon replay fixtures
+carried current GroupScope records without the corresponding H1 placements.
+After pairing those test inputs, [both deletion checks](https://github.com/phoenixway/forwardapp-android/actions/runs/49716813539)
+passed on `373c0ae31`. The latest result for each of 116 distinct app-prod
+cases passed with no skips. Physical acceptance remains deferred.
