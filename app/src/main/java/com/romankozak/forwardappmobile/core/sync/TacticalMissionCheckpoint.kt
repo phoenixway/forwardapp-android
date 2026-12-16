@@ -33,12 +33,17 @@ internal suspend fun TacticalMissionDao.mergeMissionImage(
             // Independent devices can allocate the same integer. A different
             // creation time cannot be resolved by comparing revision counters.
             require(current.createdAt == row.createdAt) { "Conflicting mission identity" }
+            // Choosing by time here could either resurrect a tombstone or
+            // let peers acknowledge opposite lifecycle states indefinitely.
+            require(current.version != row.version || current.isDeleted == row.isDeleted) {
+                "Conflicting mission lifecycle"
+            }
             val order = row.version.compareTo(current.version).takeIf { it != 0 }
                 ?: (row.updatedAt ?: row.createdAt).compareTo(current.updatedAt ?: current.createdAt)
             require(order != 0 || current.toSnapshot().copy(syncedAt = row.syncedAt) == row) {
                 "Conflicting mission revision"
             }
-            if (order <= 0 || (current.isDeleted && row.version == current.version)) null else incoming
+            if (order <= 0) null else incoming
         }
         if (changes.isNotEmpty()) insertMissions(changes)
     }

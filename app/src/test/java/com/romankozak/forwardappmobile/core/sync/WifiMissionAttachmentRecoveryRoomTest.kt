@@ -107,7 +107,7 @@ class WifiMissionAttachmentRecoveryRoomTest : WifiDayCheckpointFixture() {
         assertLinkRemovalBlocked(setOf(sameAttachment)) { node ->
             node.sql.execSQL(
                 "UPDATE tactical_mission_attachment_cross_ref SET missionId = ? WHERE missionId = ? AND attachmentId = ?",
-                arrayOf(otherMission.id, first.missionId, first.attachmentId),
+                arrayOf<Any>(otherMission.id, first.missionId, first.attachmentId),
             )
         }
     }
@@ -117,7 +117,7 @@ class WifiMissionAttachmentRecoveryRoomTest : WifiDayCheckpointFixture() {
         assertLinkRemovalBlocked(setOf(sameMission)) { node ->
             node.sql.execSQL(
                 "UPDATE tactical_mission_attachment_cross_ref SET attachmentId = ? WHERE missionId = ? AND attachmentId = ?",
-                arrayOf(sameMission.attachmentId, first.missionId, first.attachmentId),
+                arrayOf<Any>(sameMission.attachmentId, first.missionId, first.attachmentId),
             )
         }
     }

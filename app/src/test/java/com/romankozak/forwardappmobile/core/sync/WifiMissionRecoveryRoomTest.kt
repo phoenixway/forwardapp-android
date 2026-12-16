@@ -93,6 +93,29 @@ class WifiMissionRecoveryRoomTest : WifiDayCheckpointFixture() {
         }
     }
 
+    @Test fun undatedLegacyMissionReplaysWithoutEchoAndKeepsItsVersionedEdits() = runBlocking {
+        peers { a, b ->
+            val legacy = mission.copy(createdAt = 0L, updatedAt = null, version = 0L)
+            a.db.tacticalMissionDao().insertMission(legacy)
+            val baseline = delivered(a, b)
+            val before = WorkspaceOwnerJournal(b.sql).window()
+            val image = tmp.newFile()
+            a.full().write(image)
+            b.full().withPreparedMerge(image, {}) { merge -> b.db.withTransaction { merge() } }
+            assertEquals(before, WorkspaceOwnerJournal(b.sql).window())
+            assertEquals(legacy, b.readMission())
+            val changed = legacy.copy(order = 123L, version = 1L, updatedAt = 2000L)
+            a.db.tacticalMissionDao().updateMission(changed)
+            fullAfter(a, b, baseline)
+            assertEquals(changed, b.readMission())
+            assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun concurrentRetirementAndEditAtOneVersionCannotDivergeSilently() = runBlocking {
+        assertRejected(edited.copy(isDeleted = true, updatedAt = 1900L), "Conflicting mission lifecycle")
+    }
+
     @Test fun tiedDivergentPayloadBlocksReceipt() = runBlocking {
         assertRejected(edited.copy(orderInWeek = 7L), "Conflicting mission revision")
     }
@@ -158,7 +181,7 @@ class WifiMissionRecoveryRoomTest : WifiDayCheckpointFixture() {
         assertTrue(it.isFullRoomImage)
         assertEquals(previous.direction, it.direction)
         assertEquals(previous.throughInclusive, it.fromExclusive)
-        assertTrue(it.throughInclusive > it.fromExclusive)
+        assertTrue(it.throughInclusive > previous.throughInclusive)
     }
 
     private suspend fun assertUnadvanced(a: WifiTestNode, b: WifiTestNode, baseline: WifiDeliveryManifest) {
