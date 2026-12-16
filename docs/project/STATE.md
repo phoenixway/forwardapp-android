@@ -1,5 +1,16 @@
 # ForwardApp Project State
 
+## 2026-12-16 - Tactical iteration and stream recovery
+
+Opt-in Wi-Fi coverage 37 detects iteration and stream changes even with
+unchanged Planning and mission rows. It sends one full Room image for the
+batch. Canonical cycles are projected from the winning scope and extension.
+A contradictory copy blocks acknowledgement. Standalone iterations and
+streams keep newer local revisions. Production phone sync remains on full
+exchange. Room schema 211 is unchanged.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#tactical-iteration-and-stream-recovery-coverage-37)
+and [remaining gaps](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+
 ## 2026-12-16 - Tactical mission and attachment recovery
 
 Opt-in Wi-Fi coverage 36 detects independent mission edits, versioned

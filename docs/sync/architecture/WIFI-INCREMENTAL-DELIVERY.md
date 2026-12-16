@@ -1975,3 +1975,45 @@ Two historical exports (December 8 and 16) shared 92 mission IDs and one
 valid attachment pair each. No creation-time or tied payload conflicts
 were observed. In both, 76 missions had a zero creation time. This sample
 does not establish identity across independently authored databases.
+
+### Tactical iteration and stream recovery (coverage 37)
+
+Both peers need coverage 37 and a new full baseline in each direction
+after outstanding transfers drain. The two tables are SEMANTIC_NOT_HIERARCHY.
+Room schema 211, the local authority marker and production routing are unchanged.
+
+* Both arrays must be explicitly present, including when empty. Effective
+  inserts, edits, archive and versioned retirement require a full image
+  for the pending batch. A physical delete or ID change requires deletion
+  evidence. Single and batch upserts avoid replacement churn. Replays and
+  `synced_at` changes alone leave the journal head unchanged.
+* Before admitting Planning, compare each canonical iteration copy with
+  its own side's Tactical scope and extension using the runtime projection.
+  A discrepancy other than ACK metadata blocks the transaction. A
+  standalone iteration on one side cannot silently acquire a canonical
+  owner with the same ID on the other. Skip provisional writes for
+  canonical cycles. The existing Planning stores arbitrate revisions and
+  project the winning state once. A stale incoming copy cannot generate
+  an outbound change merely by being overwritten during projection.
+* Standalone iteration rows remain compatibility evidence. Their presence
+  cannot create a Planning scope. Compare version first and then update
+  time, falling back to creation time. The same order applies to mission
+  streams, with local reads in batches of 64. Divergent ties, identity
+  changes and disagreement on lifecycle at one version block the receipt.
+  The reserved `general` stream is seeded separately on each phone, so
+  creation times may differ. Only this live unarchived stream may be
+  marked as default. Stream selection remains device-local.
+* The [focused run](https://github.com/phoenixway/forwardapp-android/actions/runs/49710895073)
+  passed 14 tests on `4bfd2c7a3`, including real canonical admission,
+  start and close, independent defaults, ordinary merge replay, mixed Day
+  rollback, frozen retry, return to deltas and bidirectional idle.
+
+The [regression run](https://github.com/phoenixway/forwardapp-android/actions/runs/49711756249)
+passed 69 further cases on the same commit. Together, 83 distinct
+app-prod tests passed with no skips.
+
+Two historical exports (December 8 and 16) each contained one iteration
+matching the canonical scope and extension, with one valid default
+stream. They shared the same creation identities. Independent creation
+of [weekly cycles](../../project/BACKLOG.md#independent-weekly-tactical-cycle-creation)
+still needs separate review. Physical acceptance remains deferred.

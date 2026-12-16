@@ -1,5 +1,19 @@
 # ForwardApp Backlog
 
+## Independent weekly Tactical cycle creation
+
+Open multi-writer risk (2026-12-16). `TacticalIterationRepository` uses
+the week key as the first timeboxed cycle ID and local creation time
+as `createdAt`. Two phones can independently create the same ID with
+different creation times before pairing. Canonical Planning rejects the
+identity conflict. This can block that exchange without losing either
+cycle. The two sampled backups shared a consistent cycle.
+
+Evaluate a creation identity policy for future cycles and explicit
+reconciliation of existing collisions with references and participation
+preserved. Estimated scope is large (at least one day). No identity or
+migration change has been authorized.
+
 ## Tactical mission identity between independent devices
 
 Open risk for multi-writer sync (2026-12-16). Estimated scope is large
