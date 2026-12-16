@@ -50,6 +50,9 @@ internal suspend fun AppDatabase.applyArcQuestCheckpoint(bundle: SnapshotBundle)
 private fun ArcQuestEntity.mergeCarrier(peer: ArcQuestEntity): ArcQuestEntity {
     require(arcKey == peer.arcKey && sourceType == peer.sourceType && sourceId == peer.sourceId &&
         createdAt == peer.createdAt) { "Incompatible ArcQuest identity $id" }
+    require(version != peer.version || isDeleted == peer.isDeleted) {
+        "Conflicting ArcQuest retirement at the same version $id"
+    }
     val revision = compareValuesBy(this, peer, { it.version }, { it.updatedAt ?: it.createdAt })
     if (revision == 0) {
         require(copy(syncedAt = peer.syncedAt) == peer) { "Conflicting ArcQuest revision $id" }

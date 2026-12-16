@@ -94,6 +94,17 @@ class WifiDeferredArcQuestRecoveryRoomTest : WifiArcQuestFixture() {
         }
     }
 
+    @Test fun laterTimestampAloneCannotProveRetirement() = runBlocking {
+        peers { a, b ->
+            val row = a.seedArcQuest(quest)
+            val baseline = delivered(a, b)
+            a.db.arcQuestDao().update(row.copy(isDeleted = true, updatedAt = requireNotNull(row.updatedAt) + 1L))
+            assertTrue(runCatching { round(a, b) }.isFailure)
+            assertEquals(row, b.readQuest())
+            assertEquals(baseline, b.store.receiver(baseline.direction).lastReceipt?.manifest)
+        }
+    }
+
     @Test fun tiedDivergentTitleRejectsEntireReceipt() = runBlocking {
         peers { a, b ->
             val inserted = a.seedArcQuest(quest)

@@ -1,7 +1,9 @@
 package com.romankozak.forwardappmobile.core.sync
 
 import com.romankozak.forwardappmobile.core.data.models.entities.ArcQuestEntity
+import com.romankozak.forwardappmobile.core.data.models.sync.SnapshotBundle
 import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationKindCoordinator
+import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningSyncStore
 import com.romankozak.forwardappmobile.shared.core.models.orientation.OrientationKind
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -89,6 +91,29 @@ class WifiArcQuestRecoveryRoomTest : WifiArcQuestFixture() {
             assertTrue(b.quest().isDeleted)
             assertFalse(requireNotNull(b.db.orientationDao().getManagedSubject(focus.orientationId)).isDeleted)
             assertEquals(WifiPreferenceRound.Idle, round(a, b))
+        }
+    }
+
+    @Test fun matchingLocalRowsCannotMaskMissingOrContradictoryParticipationInTheImage() = runBlocking {
+        peers { a, b ->
+            val row = a.seedArcQuest(manual)
+            delivered(a, b)
+            val focus = CanonicalPlanningSyncStore(a.db).loadAllCommitments().single()
+            val valid = SnapshotBundle(arcQuests = listOf(row), planningCommitments = listOf(focus))
+            val before = WorkspaceOwnerJournal(b.sql).window()
+            b.db.applyArcQuestCheckpoint(valid)
+            for (invalid in listOf(
+                valid.copy(arcQuests = emptyList()),
+                valid.copy(arcQuests = listOf(row, row)),
+                valid.copy(arcQuests = listOf(row.copy(isDeleted = true))),
+                valid.copy(planningCommitments = emptyList()),
+                valid.copy(planningCommitments = listOf(focus, focus)),
+            )) {
+                val result = runCatching { b.db.applyArcQuestCheckpoint(invalid) }
+                assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+            }
+            assertEquals(before, WorkspaceOwnerJournal(b.sql).window())
+            assertEquals(row, b.quest())
         }
     }
 
