@@ -850,7 +850,8 @@ class SystemCapabilityTransportRoomAcceptanceTest {
                         destination.dayPlanDao().insert(
                             DayPlan(
                                 id = "merge-local-survivor-plan",
-                                date = 2L,
+                                // Keep the owner rollback test independent of same-day scope collisions.
+                                date = 172_800_000L,
                                 createdAt = 1L,
                                 updatedAt = 1L,
                                 version = 1L,
@@ -1115,7 +1116,8 @@ class SystemCapabilityTransportRoomAcceptanceTest {
                         destination.dayPlanDao().insert(
                             DayPlan(
                                 id = "merge-tactical-local-plan",
-                                date = 2L,
+                                // Keep the owner rollback test independent of same-day scope collisions.
+                                date = 172_800_000L,
                                 createdAt = 1L,
                                 updatedAt = 1L,
                                 version = 1L,
