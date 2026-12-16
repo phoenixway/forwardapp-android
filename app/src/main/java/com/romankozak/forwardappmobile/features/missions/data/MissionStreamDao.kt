@@ -1,10 +1,9 @@
 package com.romankozak.forwardappmobile.features.missions.data
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.tactical.MissionStream
 import kotlinx.coroutines.flow.Flow
 
@@ -19,10 +18,13 @@ interface MissionStreamDao {
     )
     fun observeActiveStreams(): Flow<List<MissionStream>>
 
+    @Query("SELECT * FROM mission_streams WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<String>): List<MissionStream>
+
     @Query("SELECT * FROM mission_streams")
     suspend fun getAllSync(): List<MissionStream>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAll(streams: List<MissionStream>)
 
     @Query("DELETE FROM mission_streams")
@@ -34,7 +36,7 @@ interface MissionStreamDao {
     @Query("SELECT COALESCE(MAX(stream_order), -1) FROM mission_streams WHERE is_deleted = 0")
     suspend fun getMaxOrder(): Long
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insert(stream: MissionStream)
 
     @Update

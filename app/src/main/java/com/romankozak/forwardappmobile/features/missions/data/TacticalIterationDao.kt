@@ -1,10 +1,9 @@
 package com.romankozak.forwardappmobile.features.missions.data
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.tactical.TacticalIteration
 import kotlinx.coroutines.flow.Flow
 
@@ -22,7 +21,7 @@ interface TacticalIterationDao {
     @Query("SELECT * FROM tactical_iterations")
     suspend fun getAllSync(): List<TacticalIteration>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAll(iterations: List<TacticalIteration>)
 
     @Query("DELETE FROM tactical_iterations")
@@ -41,7 +40,7 @@ interface TacticalIterationDao {
     @Query("SELECT * FROM tactical_iterations WHERE id = :iterationId LIMIT 1")
     suspend fun getById(iterationId: String): TacticalIteration?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insert(iteration: TacticalIteration)
 
     @Update

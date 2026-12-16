@@ -37,6 +37,8 @@ import com.romankozak.forwardappmobile.features.contexts.data.dao.MusicNoteDao
 import com.romankozak.forwardappmobile.data.dao.ScriptDao
 import com.romankozak.forwardappmobile.data.dao.LegacyNoteDao
 import com.romankozak.forwardappmobile.features.contexts.data.dao.GoalDao
+import com.romankozak.forwardappmobile.features.missions.data.MissionStreamDao
+import com.romankozak.forwardappmobile.features.missions.data.TacticalIterationDao
 import com.romankozak.forwardappmobile.features.missions.data.TacticalMissionDao
 import com.romankozak.forwardappmobile.data.orientation.CanonicalScoringAuthorityActivator
 import com.romankozak.forwardappmobile.sync.datasource.MergeLocalDataSource
@@ -73,6 +75,10 @@ abstract class WifiDayCheckpointFixture {
     // Actual export, Day DAOs, Planning stores and indexed merge. Unrelated feature services
     // and activation of legacy data are doubles, as in the other Room merge fixtures.
     internal open val useCanonicalScoring = false
+    internal open fun configureTacticalMerge(
+        db: AppDatabase,
+        stores: MutableMap<Class<*>, Any>,
+    ) = Unit
 
     internal fun WifiTestNode.full(reference: Boolean = false): WifiRoomCheckpointSnapshot {
         val stores = mutableMapOf<Class<*>, Any>(
@@ -84,6 +90,8 @@ abstract class WifiDayCheckpointFixture {
             ScriptDao::class.java to db.scriptDao(),
             GoalDao::class.java to db.goalDao(),
             TacticalMissionDao::class.java to db.tacticalMissionDao(),
+            TacticalIterationDao::class.java to db.tacticalIterationDao(),
+            MissionStreamDao::class.java to db.missionStreamDao(),
             LegacyNoteDao::class.java to db.legacyNoteDao(),
             CanonicalWorkspaceProblemSyncStore::class.java to CanonicalWorkspaceProblemSyncStore(
                 db, db.workspaceProblemDao(), db.workspaceDao(), db.orientationDao(), db.attachmentDao()),
@@ -94,6 +102,7 @@ abstract class WifiDayCheckpointFixture {
             CanonicalExecutionLogSyncStore::class.java to CanonicalExecutionLogSyncStore(
                 db, db.contextManagementDao(), db.workspaceDao()),
         )
+        configureTacticalMerge(db, stores)
         if (useCanonicalScoring) {
             stores[CanonicalScoringAuthorityActivator::class.java] = CanonicalScoringAuthorityActivator(
                 db, db.orientationDao(), db.goalDao(), db.contextDao(), db.canonicalScoringAuthorityStateDao())

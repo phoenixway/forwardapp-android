@@ -260,7 +260,7 @@ class PlanningMergeConflictException(
     message: String,
 ) : IllegalArgumentException(message)
 
-private fun PlanningScopeSnapshot.toPlanningScopeTransportStrict(): PlanningScope =
+internal fun PlanningScopeSnapshot.toPlanningScopeTransportStrict(): PlanningScope =
     try {
         PlanningScope(
             id = PlanningScopeId(id),

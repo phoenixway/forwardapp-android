@@ -479,8 +479,12 @@ class MergeLocalDataSourceImpl
                     ),
                 )
 
-                tacticalIterationDao.insertAll(bundle.tacticalIterations)
-                missionStreamDao.insertAll(bundle.missionStreams)
+                if (checkpoint) {
+                    db.applyTacticalCheckpoint(bundle)
+                } else {
+                    tacticalIterationDao.insertAll(bundle.tacticalIterations)
+                    missionStreamDao.insertAll(bundle.missionStreams)
+                }
                 tacticalActivitySlotDao.insertAll(
                     bundle.tacticalActivitySlots.filterNot { slot ->
                         isReservedSystemContextId(slot.contextId)

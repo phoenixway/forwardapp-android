@@ -15,6 +15,9 @@ interface PlanningDao {
     @Query("SELECT * FROM planning_scopes ORDER BY id ASC")
     suspend fun getAllScopes(): List<PlanningScopeEntity>
 
+    @Query("SELECT * FROM planning_scopes WHERE kind = 'TACTICAL_CYCLE'")
+    suspend fun getTacticalScopes(): List<PlanningScopeEntity>
+
     @Query("SELECT * FROM planning_scopes ORDER BY id ASC")
     fun observeAllScopes(): Flow<List<PlanningScopeEntity>>
 

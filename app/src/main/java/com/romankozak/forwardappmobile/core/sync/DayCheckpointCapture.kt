@@ -31,7 +31,7 @@ private val fullImageTables = listOf(
     // Payloads have independent revision clocks even when no connection changes.
     "attachments", "link_items", "checklists", "checklist_items",
     "note_documents", "music_notes", "scripts", "notes", "goals",
-    "tactical_missions", MISSION_LINKS,
+    "tactical_missions", MISSION_LINKS, "tactical_iterations", "mission_streams",
 )
 
 internal const val DAY_TEXT_BYTES = 8192
