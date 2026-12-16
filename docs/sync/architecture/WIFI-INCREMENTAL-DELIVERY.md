@@ -2059,3 +2059,31 @@ carried current GroupScope records without the corresponding H1 placements.
 After pairing those test inputs, [both deletion checks](https://github.com/phoenixway/forwardapp-android/actions/runs/49716813539)
 passed on `373c0ae31`. The latest result for each of 116 distinct app-prod
 cases passed with no skips. Physical acceptance remains deferred.
+
+### Arc Quest recovery (coverage 39)
+
+Coverage 39 replaces the opt-in checkpoint generation after pending
+transfers drain. Room schema 211 and the production phone exchange
+remain unchanged. Arc Quest is SEMANTIC_NOT_HIERARCHY under the existing
+[Quest to Direction contract](../../project/DECISIONS.md#2026-11-20---arcquest-participation-survives-semantic-quest-to-direction-conversion).
+
+* Independent edits to `arc_quests` trigger one full Room image for the
+  pending batch. This includes changes to operational links, deferred
+  rows and projections without a new carrier version. Physical removal
+  and changes to ID, arc key or source require deletion evidence. The
+  DAO uses in-place upserts. ACK-only updates and replay stay idle.
+* The receiver requires the `arcQuests` array. Each incoming Strategic
+  FOCUS must have one matching carrier with the same retirement state.
+  After Orientation and Planning merge, both carrier copies are projected
+  from the winning subject and participation before comparison. The
+  Strategic adapter supplies the projection for title, description,
+  order, status and participation retirement. Existing Strategic
+  admission validates identity and ownership before the receipt commits.
+* Operational links travel together with the winning carrier revision.
+  Deferred participants have no FOCUS and retain their entire row.
+  Retirement requires a version change. Version precedes update time.
+  Conflicting identity, unresolved ties
+  and attempted resurrection of a retired deferred row block the batch.
+  Receiver-only carriers survive. Retiring participation leaves its
+  Orientation intact. A mapped Quest converted to Direction retains the
+  same carrier and participation.

@@ -4,14 +4,13 @@
 
 Follow the [hybrid rollout](ROADMAP.md#2026-12-14---hybrid-android-wi-fi-sync).
 The [Android export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
-maps the 98 SnapshotBundle fields. Next, cover independent `arcQuests`
-writes. Verify carrier-only operational links and deferred participation
-against normal full merge. Use real Strategic admission and projection
-to check which fields can change without a carrier revision. Preserve
-the [Quest to Direction contract](DECISIONS.md#2026-11-20---arcquest-participation-survives-semantic-quest-to-direction-conversion)
-and distinguish participation retirement from semantic deletion.
-Check receiver-only operational state, repeated projection and a mixed
-Day batch with rollback and frozen retry.
+maps the 98 SnapshotBundle fields. Next, cover independent Main Beacon
+writes. Start with the carrier and its level status. Identify fields
+projected from Orientation and H1, verify operational changes against
+ordinary full merge and preserve newer receiver state. Check repeated
+projection, mixed Day rollback and frozen retry. Track group membership,
+attachment links and logical Workspace associations separately, including
+physical unlink and replacement. Keep embedded historical topology inert.
 
 Before rollout, account for [slot target retirement](BACKLOG.md#context-retirement-and-tactical-activity-slots),
 [independent weekly cycles](BACKLOG.md#independent-weekly-tactical-cycle-creation)

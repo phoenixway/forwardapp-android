@@ -1,5 +1,16 @@
 # ForwardApp Project State
 
+## 2026-12-16 - Strategic Arc Quest recovery
+
+Opt-in Wi-Fi coverage 39 captures independent Arc Quest edits and requires
+a full Room image for that batch. Strategic participants use the merged
+Orientation and Planning fields while preserving operational links from
+the winning carrier revision. Deferred quests keep their own fields.
+A conflicting revision blocks the receipt. Room schema 211, the Quest
+to Direction contract and production phone exchange remain unchanged.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#arc-quest-recovery-coverage-39)
+and [remaining gaps](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+
 ## 2026-12-16 - Tactical activity slot recovery
 
 Opt-in Wi-Fi coverage 38 detects activity slot edits and changes to
