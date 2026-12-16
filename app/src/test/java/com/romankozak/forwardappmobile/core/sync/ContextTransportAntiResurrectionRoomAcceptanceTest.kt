@@ -42,6 +42,7 @@ import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementGroupSco
 import com.romankozak.forwardappmobile.data.hierarchy.CanonicalHierarchyPlacementRepository
 import com.romankozak.forwardappmobile.data.hierarchy.container.BigPicturePresentationRepository
 import com.romankozak.forwardappmobile.data.hierarchy.CanonicalHierarchyPlacementGroupScopeSyncStore
+import com.romankozak.forwardappmobile.data.hierarchy.CanonicalHierarchyPlacementSyncStore
 import com.romankozak.forwardappmobile.data.hierarchy.HierarchyTargetDeletedException
 import com.romankozak.forwardappmobile.data.hierarchy.HierarchyTargetMissingException
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.hierarchy.BigPictureContainerSnapshot
@@ -1310,10 +1311,11 @@ class ContextTransportAntiResurrectionRoomAcceptanceTest {
             assertNull(database.mainBeaconDao().getBeaconById(retired.id))
             assertTrue(requireNotNull(orientationDao.getManagedSubject(mapping.subjectId)).isDeleted)
 
-            // Normal V2 ingress requires a complete GroupScope stream. Carry
-            // the current receiver-side scopes while replaying stale Beacon
+            // Every current GroupScope needs its matching H1 placement.
+            // Keep both streams unchanged while replaying stale Beacon
             // and canonical Orientation rows from the delayed peer.
             val incoming = staleDelta.copy(
+                hierarchyPlacements = CanonicalHierarchyPlacementSyncStore(database).loadAll(),
                 hierarchyPlacementGroupScopes =
                     CanonicalHierarchyPlacementGroupScopeSyncStore(database).loadAll(),
             )
@@ -1412,6 +1414,7 @@ class ContextTransportAntiResurrectionRoomAcceptanceTest {
             )
 
             val incoming = staleDelta.copy(
+                hierarchyPlacements = CanonicalHierarchyPlacementSyncStore(database).loadAll(),
                 hierarchyPlacementGroupScopes =
                     CanonicalHierarchyPlacementGroupScopeSyncStore(database).loadAll(),
             )
