@@ -1,5 +1,17 @@
 # ForwardApp Project State
 
+## 2026-12-16 - Tactical activity slot recovery
+
+Opt-in Wi-Fi coverage 38 detects activity slot edits and changes to
+linked Context liveness. A full Room image requires existing physical
+targets on the receiver. Live slots require live ordinary Contexts.
+Conflicting slot or target identities block the receipt. The shared DAO
+now preserves identity on imports and rejects conflicting replacements.
+Room schema 211, Context ownership and production full exchange remain
+unchanged.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#tactical-activity-slot-recovery-coverage-38)
+and [remaining gaps](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+
 ## 2026-12-16 - Tactical iteration and stream recovery
 
 Opt-in Wi-Fi coverage 37 detects iteration and stream changes even with

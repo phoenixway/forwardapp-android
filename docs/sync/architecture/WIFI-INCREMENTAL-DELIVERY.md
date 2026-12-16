@@ -2017,3 +2017,39 @@ matching the canonical scope and extension, with one valid default
 stream. They shared the same creation identities. Independent creation
 of [weekly cycles](../../project/BACKLOG.md#independent-weekly-tactical-cycle-creation)
 still needs separate review. Physical acceptance remains deferred.
+
+### Tactical activity slot recovery (coverage 38)
+
+Both peers negotiate coverage 38 and establish a new baseline per direction
+after pending transfers drain. Slots are SEMANTIC_NOT_HIERARCHY operational
+routing state. The legacy Context FK remains in Room schema 211 under
+[Context-FK.7](../../project/DECISIONS.md#2026-10-11---context-fk7-tacticalactivityslot-authority-boundary).
+Production phone exchange remains full.
+
+* Slot insert, reorder, versioned retirement and reactivation require one
+  full image for the batch. ACK-only updates and identical replay stay
+  idle. A change to `contexts.is_deleted` for a live slot forces a new
+  target check. Physical deletion, including an FK cascade, and changes
+  to either `id` or `context_id` require deletion evidence.
+* Before freezing a transfer, the sender verifies that each live target
+  exists in the filtered local Context set. The envelope still carries
+  `contexts = []`. The receiver requires an explicit `tacticalActivitySlots`
+  array and checks physical targets after final Workspace refresh in the
+  receipt transaction. Live slots cannot target deleted or canonically
+  retired Contexts. A historical tombstone still needs its FK. Reserved
+  System targets block both sides. No Context or Workspace is synthesized.
+* The shared DAO checks the slot ID and unique target together in batches
+  of 64 and writes in place. Competing identities, including tombstones,
+  cannot evict one another through REPLACE. Existing ordinary imports
+  retain reserved-target filtering. Negotiated merge additionally checks
+  creation identity and compares version before update time. A tied
+  payload conflict or lifecycle divergence at one version rolls back the
+  entire transaction. A higher version can reactivate the same slot.
+* A missing receiver target leaves the frozen transfer pending. It can
+  be retried unchanged if the target becomes available. There is no
+  automatic recovery for a missing parent or a [physical cascade](../../project/BACKLOG.md#context-retirement-and-tactical-activity-slots).
+
+The [focused run](https://github.com/phoenixway/forwardapp-android/actions/runs/49714361824)
+passed 18 tests on `9358d2791`. Cases included the source validation
+barrier, decoder and receiver rejection, rollback across batches, ordinary
+import replay, bidirectional idle, mixed Day retry and return to deltas.

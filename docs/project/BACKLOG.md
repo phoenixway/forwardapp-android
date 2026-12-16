@@ -1,5 +1,20 @@
 # ForwardApp Backlog
 
+## Context retirement and Tactical activity slots
+
+Open risk (2026-12-16). Context deletion and canonical migration paths
+call `ContextDao.insert(context.softDelete(now))`. The DAO uses REPLACE,
+which can physically cascade to the slot before reinserting the parent.
+Coverage 38 blocks acknowledgement of such removals. It cannot recover
+a deleted slot or prove retirement to a peer. A peer missing the
+physical Context also cannot admit even a slot tombstone.
+
+Estimate medium (2–8 hours) to audit local retirement paths and test
+explicit slot retirement plus an in-place Context update. Review mission
+routing and reactivation before changing those writers. A portable
+replacement for the target and FK retirement need a separate decision
+under [Context-FK.7](DECISIONS.md#2026-10-11---context-fk7-tacticalactivityslot-authority-boundary).
+
 ## Independent weekly Tactical cycle creation
 
 Open multi-writer risk (2026-12-16). `TacticalIterationRepository` uses

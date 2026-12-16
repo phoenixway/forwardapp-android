@@ -4,20 +4,18 @@
 
 Follow the [hybrid rollout](ROADMAP.md#2026-12-14---hybrid-android-wi-fi-sync).
 The [Android export census](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
-maps the 98 SnapshotBundle fields. Next, cover independent changes to
-`tacticalActivitySlots` within the existing [Context-FK.7 boundary](DECISIONS.md#2026-10-11---context-fk7-tacticalactivityslot-authority-boundary).
-Keep the physical Context FK. Test surviving target identity, a missing
-or reserved target, competing slot IDs for one Context, reordering,
-retirement and cascade deletion. A filtered or displaced row cannot
-silently advance the receipt. The peer envelope carries no Context rows.
-Do not fabricate a target or infer one from a same-ID Workspace.
+maps the 98 SnapshotBundle fields. Next, cover independent `arcQuests`
+writes. Verify carrier-only operational links and deferred participation
+against normal full merge. Use real Strategic admission and projection
+to check which fields can change without a carrier revision. Preserve
+the [Quest to Direction contract](DECISIONS.md#2026-11-20---arcquest-participation-survives-semantic-quest-to-direction-conversion)
+and distinguish participation retirement from semantic deletion.
+Check receiver-only operational state, repeated projection and a mixed
+Day batch with rollback and frozen retry.
 
-Handle Arc Quests separately. Their projections can change without a
-carrier revision. Establish which fields can be rebuilt from Planning
-and Orientation before accepting a tied revision. Account for
+Before rollout, account for [slot target retirement](BACKLOG.md#context-retirement-and-tactical-activity-slots),
 [independent weekly cycles](BACKLOG.md#independent-weekly-tactical-cycle-creation)
-and [local mission IDs](BACKLOG.md#tactical-mission-identity-between-independent-devices)
-before rollout.
+and [local mission IDs](BACKLOG.md#tactical-mission-identity-between-independent-devices).
 
 For each gap compare the receiver with full merge after a baseline.
 Include mixed writes, imports, rollback, retry, return to deltas and
