@@ -1927,3 +1927,39 @@ exports predate the precision extension and cannot prove the source
 columns were integers. Fractional scores were verified in file-backed
 Room tests. A retained production database and physical peer exchange
 remain unverified.
+
+### Tactical mission and attachment recovery (coverage 36)
+
+Both peers negotiate coverage 36 and establish a new full baseline per
+direction after pending transfers drain. The two operational tables are
+SEMANTIC_NOT_HIERARCHY. Planning and Orientation retain authority over
+eligible participation and semantics. Room schema 211 and production
+phone routing are unchanged.
+
+* A mission insert, effective update or versioned retirement, or an
+  insertion into `tactical_mission_attachment_cross_ref`, requires one
+  full image for the whole pending batch. ACK-only updates stay idle.
+  Physical deletion and changes to either part of a link identity record
+  removal evidence. A missing pair in a snapshot cannot prove unlink.
+* Both `tacticalMissions` and `tacticalMissionAttachments` must be arrays.
+  Validate every logical `projectId` against the effective Workspace,
+  including stale incoming rows. The typed writer persists only
+  `project_workspace_id`. Negotiated admission rejects zero or duplicate
+  mission IDs, unsupported payloads, duplicate pairs and missing endpoints
+  in the sender image. A retained link may refer to a versioned tombstone.
+* Compare local missions in batches of 64. A differing creation time for
+  one ID or a lifecycle disagreement at the same version blocks the receipt.
+  Otherwise version precedes update time, falling back to creation time.
+  Different content at equal clocks blocks the receipt. Ignore `syncedAt`
+  for this comparison. Legacy zero creation times round-trip, with a
+  [remaining identity risk](../../project/BACKLOG.md#tactical-mission-identity-between-independent-devices).
+* Single and bulk mission writes update rows in place. An ordinary merge
+  also preserves receiver-only links through parent updates. Repeating a
+  pair insert is a no-op. The separate `linkedAttachmentIds` property
+  remains part of the mission payload. It cannot replace the pair table.
+  Negotiated conflicts roll back the whole transaction. The existing
+  delivery coordinator keeps the frozen transfer for retry.
+
+Filtered [mission, link and required-array tests](https://github.com/phoenixway/forwardapp-android/actions/runs/49683707603)
+passed 19 cases on `45463d051`. They include a failed mixed receipt,
+retry of the original image, the next Day delta and bidirectional idle.

@@ -1,5 +1,20 @@
 # ForwardApp Backlog
 
+## Tactical mission identity between independent devices
+
+Open risk for multi-writer sync (2026-12-16). Estimated scope is large
+(at least one day, including historical and cross-reference handling).
+Room allocates integer IDs locally. Coverage 36 rejects different creation
+times for the same ID, but equal timestamps and historical zero timestamps
+cannot prove shared identity. Two independent missions with the same ID
+and timestamp could be treated as successive revisions. Legacy exports
+also use this ID for attachment pairs, carry history, Planning provenance
+and Arc Quest links.
+
+Before wider rollout, evaluate stable origin identity or baseline evidence
+for existing pairs. Preserve references and historical IDs. Ambiguity needs
+explicit review before merging. No identity migration has been selected.
+
 ## Wi-Fi multi-peer full exchange optimization
 
 Status: DEFERRED / NON-BLOCKING (2026-11-26). Estimate: large (>=1 day).

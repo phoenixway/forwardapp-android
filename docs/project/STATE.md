@@ -1,5 +1,16 @@
 # ForwardApp Project State
 
+## 2026-12-16 - Tactical mission and attachment recovery
+
+Opt-in Wi-Fi coverage 36 detects independent mission edits, versioned
+retirement and attachment pair inserts. They trigger one full Room image
+for the pending batch. Mission updates preserve receiver-only links.
+Physical unlink and rekeying block acknowledgement. Mission ID collisions
+with conflicting creation times or tied divergent revisions stop the
+negotiated merge. Ordinary phone sync continues to use full exchange.
+[Contract and tests](../sync/architecture/WIFI-INCREMENTAL-DELIVERY.md#tactical-mission-and-attachment-recovery-coverage-36)
+and [remaining gaps](../sync/architecture/WIFI-CHANGE-CAPTURE-CENSUS.md)
+
 ## 2026-12-15 - Independent Note and Goal recovery
 
 Opt-in Wi-Fi coverage 35 detects Note and Goal changes without a BACKLOG
