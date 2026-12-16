@@ -10,7 +10,6 @@ import com.romankozak.forwardappmobile.data.orientation.QuestOrientationBridge
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningCommitmentRelationRepository
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningRepository
 import com.romankozak.forwardappmobile.database.AppDatabase
-import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningCommitmentId
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.spyk
@@ -39,10 +38,10 @@ class StrategicArcReorderAtomicityRoomTest {
                 .filter { it.arcKey == ARC }.sortedBy { it.order }.map { it.id })
             f.db.planningDao().getAllCommitments().forEach { row ->
                 val old = before.getValue(row.id)
-                if (row.scopeId == f.currentScope()) {
+                if (row.scopeId == canonicalStrategicArcScopeId(ARC).value) {
                     assertEquals(old.version + 1, row.version)
                     assertNull(row.syncedAt)
-                    val carrier = f.db.arcQuestDao().getAllSync().single { it.sourceId == row.orientationId && it.arcKey == ARC }
+                    val carrier = f.db.arcQuestDao().getAllSync().single { it.id == row.provenanceSourceId && it.arcKey == ARC }
                     assertEquals(carrier.order, row.commitmentOrder)
                     assertNull(carrier.syncedAt)
                 } else assertEquals(old, row)
@@ -78,11 +77,9 @@ class StrategicArcReorderAtomicityRoomTest {
     @Test fun `late canonical SQL failure rolls back earlier carrier and canonical changes`() = runBlocking {
         fixture { f ->
             val before = f.snapshot()
-            val last = f.db.planningDao().getAllCommitments().single {
-                it.orientationId == requireNotNull(f.runtime.getById("a")).sourceId
-            }
+            val last = canonicalStrategicFocusCommitmentId(canonicalStrategicArcScopeId(ARC), "a")
             f.db.openHelper.writableDatabase.execSQL(
-                "CREATE TRIGGER reject_last_commitment BEFORE INSERT ON planning_commitments WHEN NEW.id = '${last.id}' " +
+                "CREATE TRIGGER reject_last_commitment BEFORE UPDATE ON planning_commitments WHEN NEW.id = '${last.value}' " +
                     "BEGIN SELECT RAISE(ABORT, 'late canonical failure'); END",
             )
             assertTrue(runCatching { f.runtime.reorder(f.desired()) }.isFailure)
@@ -137,22 +134,23 @@ class StrategicArcReorderAtomicityRoomTest {
         suspend fun seed() {
             db.strategicPlanningAuthorityStateDao().upsert(StrategicPlanningAuthorityStateEntity(
                 version = CanonicalStrategicPlanningAuthorityActivator.CURRENT_VERSION, activatedAt = 1))
-            listOf("a", "b", "c").forEachIndexed { i, id ->
-                runtime.addQuest(ArcQuestEntity(id = id, arcKey = ARC, title = id, order = i.toLong()))
-            }
+            // New quests prepend. Establish the explicit 0, 1, 2 starting order used by these tests.
+            val ids = listOf("a", "b", "c")
+            ids.forEach { id -> runtime.addQuest(ArcQuestEntity(id = id, arcKey = ARC, title = id)) }
+            runtime.reorder(ids.map { requireNotNull(runtime.getById(it)) })
             runtime.addQuest(ArcQuestEntity(id = "historical", arcKey = "2026-09", title = "History"))
             val commitments = db.planningDao().getAllCommitments()
-            val source = commitments.single { it.orientationId == requireNotNull(runtime.getById("b")).sourceId }
-            val target = commitments.single { it.orientationId == requireNotNull(runtime.getById("c")).sourceId }
-            CanonicalPlanningCommitmentRelationRepository(db).addRelation(PlanningCommitmentId(source.id), PlanningCommitmentId(target.id))
+            // Manual quests have no sourceId. Strategic FOCUS is keyed by scope and carrier ID.
+            val scope = canonicalStrategicArcScopeId(ARC)
+            CanonicalPlanningCommitmentRelationRepository(db).addRelation(
+                canonicalStrategicFocusCommitmentId(scope, "b"),
+                canonicalStrategicFocusCommitmentId(scope, "c"),
+            )
             db.arcQuestDao().getAllSync().forEach { db.arcQuestDao().update(it.copy(syncedAt = it.updatedAt ?: it.createdAt)) }
             commitments.forEach { db.planningDao().upsertCommitment(it.copy(syncedAt = it.updatedAt ?: it.createdAt)) }
         }
 
         suspend fun desired() = listOf("b", "c", "a").map { requireNotNull(runtime.getById(it)) }
-        suspend fun currentScope() = db.planningDao().getAllCommitments().single {
-            it.orientationId == requireNotNull(runtime.getById("a")).sourceId
-        }.scopeId
         suspend fun snapshot(): List<Any> = listOf(
             db.arcQuestDao().getAllSync().sortedBy { it.id },
             db.planningDao().getAllCommitments().sortedBy { it.id },
