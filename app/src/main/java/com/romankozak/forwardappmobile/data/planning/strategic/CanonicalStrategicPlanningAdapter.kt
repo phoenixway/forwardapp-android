@@ -223,7 +223,7 @@ class CanonicalStrategicPlanningAdapter
 
                 val subject = requireCanonicalSubject(current.orientationId)
                 database.arcQuestDao().update(
-                    projectCanonical(
+                    projectStrategicArcQuest(
                         row = quest.copy(
                             updatedAt = now,
                             syncedAt = null,
@@ -257,7 +257,7 @@ class CanonicalStrategicPlanningAdapter
                     val tombstone = planningRepository.tombstoneCommitment(commitment.id, now)
                     val subject = requireCanonicalSubject(tombstone.orientationId)
                     database.arcQuestDao().update(
-                        projectCanonical(
+                        projectStrategicArcQuest(
                             row = row.copy(updatedAt = now, syncedAt = null, version = row.version + 1L),
                             commitment = tombstone,
                             subject = subject,
@@ -298,7 +298,7 @@ class CanonicalStrategicPlanningAdapter
                                 commitment.orientationId,
                                 allowDeleted = commitment.isDeleted,
                             )
-                        val projected = projectCanonical(row, commitment, subject)
+                        val projected = projectStrategicArcQuest(row, commitment, subject)
                         database.arcQuestDao().projectCanonicalFields(
                             questId = row.id,
                             title = projected.title,
@@ -348,7 +348,7 @@ class CanonicalStrategicPlanningAdapter
                             commitment.id == canonicalStrategicFocusCommitmentId(scopeId, row.id),
                         ) { "ArcQuest ${row.id} has non-deterministic canonical commitment identity" }
                         if (!commitment.isDeleted) {
-                            add(projectCanonical(row, commitment, requireCanonicalSubject(commitment.orientationId, subjects)))
+                            add(projectStrategicArcQuest(row, commitment, requireCanonicalSubject(commitment.orientationId, subjects)))
                         }
                     } else if (!row.isDeleted) {
                         when (val result = mapStrategicParticipant(row, resolutionSnapshot)) {
@@ -468,7 +468,7 @@ private data class CommitmentRuntimeFacts(
 
 private fun PlanningCommitment.commonRuntimeFacts() = CommitmentRuntimeFacts(order, status)
 
-private fun projectCanonical(
+internal fun projectStrategicArcQuest(
     row: ArcQuestEntity,
     commitment: PlanningCommitment,
     subject: ManagedSubjectEntity,

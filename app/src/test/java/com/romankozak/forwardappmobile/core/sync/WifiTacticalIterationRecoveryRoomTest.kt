@@ -37,7 +37,7 @@ class WifiTacticalIterationRecoveryRoomTest : WifiDayCheckpointFixture() {
     private fun activator(db: AppDatabase) =
         CanonicalTacticalPlanningAuthorityActivator(db, mockk(relaxed = true), mockk(relaxed = true))
 
-    override fun configureTacticalMerge(db: AppDatabase, stores: MutableMap<Class<*>, Any>) {
+    override fun configurePlanningMerge(db: AppDatabase, stores: MutableMap<Class<*>, Any>) {
         stores[CanonicalTacticalPlanningAuthorityActivator::class.java] = activator(db)
     }
 

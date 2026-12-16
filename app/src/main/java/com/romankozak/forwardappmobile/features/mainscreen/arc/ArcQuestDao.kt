@@ -1,11 +1,10 @@
 package com.romankozak.forwardappmobile.features.mainscreen.arc
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.ArcQuestEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -43,16 +42,19 @@ interface ArcQuestDao {
     """)
     suspend fun minimumCanonicalOrder(scopeId: String, arcKey: String): Long?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertAll(quests: List<ArcQuestEntity>)
 
     @Query("DELETE FROM arc_quests")
     suspend fun deleteAll()
 
+    @Query("SELECT * FROM arc_quests WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<String>): List<ArcQuestEntity>
+
     @Query("SELECT * FROM arc_quests WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ArcQuestEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insert(quest: ArcQuestEntity)
 
     @Update

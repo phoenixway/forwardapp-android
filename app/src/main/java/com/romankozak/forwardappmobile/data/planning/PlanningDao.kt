@@ -39,6 +39,12 @@ interface PlanningDao {
     @Query("SELECT * FROM planning_commitments WHERE provenanceSourceType=:type AND provenanceSourceId=:sourceId AND isDeleted=0")
     suspend fun getLiveForProvenance(type: String, sourceId: String): List<PlanningCommitmentEntity>
 
+    @Query("""
+        SELECT * FROM planning_commitments WHERE role='FOCUS'
+        AND provenanceSourceType='ARC_QUEST' AND provenanceSourceId IN (:ids)
+    """)
+    suspend fun getArcQuestCommitments(ids: List<String>): List<PlanningCommitmentEntity>
+
     @Query("SELECT * FROM planning_commitments ORDER BY id ASC")
     fun observeAllCommitments(): Flow<List<PlanningCommitmentEntity>>
 

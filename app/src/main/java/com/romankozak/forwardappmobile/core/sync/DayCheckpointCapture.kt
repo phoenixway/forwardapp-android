@@ -24,6 +24,7 @@ private val semanticCheckpointTables = listOf(
 
 // A child may change without touching the Workspace owner. Capture only
 // a sequence marker and let the canonical stores handle the entire batch.
+private const val ARC_QUESTS = "arc_quests"
 private const val ACTIVITY_SLOTS = "tactical_activity_slots"
 private const val MISSION_LINKS = "tactical_mission_attachment_cross_ref"
 private val fullImageTables = listOf(
@@ -32,7 +33,7 @@ private val fullImageTables = listOf(
     // Payloads have independent revision clocks even when no connection changes.
     "attachments", "link_items", "checklists", "checklist_items",
     "note_documents", "music_notes", "scripts", "notes", "goals",
-    "tactical_missions", MISSION_LINKS, "tactical_iterations", "mission_streams", ACTIVITY_SLOTS,
+    "tactical_missions", MISSION_LINKS, "tactical_iterations", "mission_streams", ACTIVITY_SLOTS, ARC_QUESTS,
 )
 
 internal const val DAY_TEXT_BYTES = 8192
@@ -101,6 +102,7 @@ private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>
             buildList { while (rows.moveToNext()) add(rows.getString(1)) }
         } - setOf("syncedAt", "synced_at")
         val keys = when (table) {
+            ARC_QUESTS -> listOf("id", "arc_key", "source_type", "source_id")
             ACTIVITY_SLOTS -> listOf("id", "context_id")
             MISSION_LINKS -> listOf("missionId", "attachmentId")
             ASSESSMENTS, OVERRIDES -> listOf("orientationId")

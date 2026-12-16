@@ -47,7 +47,7 @@ class WifiRoomCheckpointSnapshot(
                 for (name in listOf("attachments", "linkItemEntities", "checklists", "checklistItems",
                     "documents", "musicNotes", "scripts", "notes", "goals",
                     "tacticalMissions", "tacticalMissionAttachments", "tacticalIterations", "missionStreams",
-                    "tacticalActivitySlots")) {
+                    "tacticalActivitySlots", "arcQuests")) {
                     require(index.field(name)?.leadingToken == '[') { "Missing checkpoint array: $name" }
                 }
                 decodeIndexedAssessmentEnvelope(file, input, index, reader)

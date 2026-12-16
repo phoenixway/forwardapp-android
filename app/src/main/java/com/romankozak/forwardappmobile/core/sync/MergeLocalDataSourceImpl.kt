@@ -489,7 +489,7 @@ class MergeLocalDataSourceImpl
                         bundle.tacticalActivitySlots.filterNot { isReservedSystemContextId(it.contextId) },
                     )
                 }
-                arcQuestDao.insertAll(bundle.arcQuests)
+                if (!checkpoint) arcQuestDao.insertAll(bundle.arcQuests)
 
                 if (bundle.backlogItems.isNotEmpty() || bundle.backlogOrders.isNotEmpty()) {
                     Log.d(
@@ -565,6 +565,7 @@ class MergeLocalDataSourceImpl
                         bundle.strategicPlanningScopeExtensions,
                     )
                 }
+                if (checkpoint) db.applyArcQuestCheckpoint(bundle)
                 val contextsById = contextDao.getAllRaw().associateBy { it.id }
                 val workspacesById = db.workspaceDao().getAll().associateBy { it.id }
 

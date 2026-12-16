@@ -40,6 +40,7 @@ import com.romankozak.forwardappmobile.features.contexts.data.dao.GoalDao
 import com.romankozak.forwardappmobile.features.missions.data.MissionStreamDao
 import com.romankozak.forwardappmobile.features.missions.data.TacticalActivitySlotDao
 import com.romankozak.forwardappmobile.features.missions.data.TacticalIterationDao
+import com.romankozak.forwardappmobile.features.mainscreen.arc.ArcQuestDao
 import com.romankozak.forwardappmobile.features.missions.data.TacticalMissionDao
 import com.romankozak.forwardappmobile.data.orientation.CanonicalScoringAuthorityActivator
 import com.romankozak.forwardappmobile.sync.datasource.MergeLocalDataSource
@@ -76,7 +77,7 @@ abstract class WifiDayCheckpointFixture {
     // Actual export, Day DAOs, Planning stores and indexed merge. Unrelated feature services
     // and activation of legacy data are doubles, as in the other Room merge fixtures.
     internal open val useCanonicalScoring = false
-    internal open fun configureTacticalMerge(
+    internal open fun configurePlanningMerge(
         db: AppDatabase,
         stores: MutableMap<Class<*>, Any>,
     ) = Unit
@@ -90,6 +91,7 @@ abstract class WifiDayCheckpointFixture {
             MusicNoteDao::class.java to db.musicNoteDao(),
             ScriptDao::class.java to db.scriptDao(),
             GoalDao::class.java to db.goalDao(),
+            ArcQuestDao::class.java to db.arcQuestDao(),
             TacticalMissionDao::class.java to db.tacticalMissionDao(),
             TacticalActivitySlotDao::class.java to db.tacticalActivitySlotDao(),
             TacticalIterationDao::class.java to db.tacticalIterationDao(),
@@ -104,7 +106,7 @@ abstract class WifiDayCheckpointFixture {
             CanonicalExecutionLogSyncStore::class.java to CanonicalExecutionLogSyncStore(
                 db, db.contextManagementDao(), db.workspaceDao()),
         )
-        configureTacticalMerge(db, stores)
+        configurePlanningMerge(db, stores)
         if (useCanonicalScoring) {
             stores[CanonicalScoringAuthorityActivator::class.java] = CanonicalScoringAuthorityActivator(
                 db, db.orientationDao(), db.goalDao(), db.contextDao(), db.canonicalScoringAuthorityStateDao())
