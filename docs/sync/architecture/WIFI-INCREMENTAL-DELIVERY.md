@@ -2087,3 +2087,15 @@ remain unchanged. Arc Quest is SEMANTIC_NOT_HIERARCHY under the existing
   Receiver-only carriers survive. Retiring participation leaves its
   Orientation intact. A mapped Quest converted to Direction retains the
   same carrier and participation.
+
+The [initial 10 checks](https://github.com/phoenixway/forwardapp-android/actions/runs/49728788226)
+covered independent operational and deferred edits, projection, conversion,
+retirement, replay, conflict rollback and frozen retry followed by a Day
+delta. After adding same-version retirement and incomplete participation
+checks, the [wider run](https://github.com/phoenixway/forwardapp-android/actions/runs/49730108945)
+passed 105 of 111 tests on `2e818bb80`. Six reorder tests assumed that
+manual quests had a source ID and that insertion respected the supplied
+order. The fixture now establishes the initial order and uses canonical
+FOCUS identity. [All six](https://github.com/phoenixway/forwardapp-android/actions/runs/49731236574)
+passed on `266a4c5c8`. The latest result for each of 111 distinct app-prod
+cases passed with no skips. Physical acceptance remains deferred.
