@@ -38,6 +38,7 @@ import com.romankozak.forwardappmobile.data.dao.ScriptDao
 import com.romankozak.forwardappmobile.data.dao.LegacyNoteDao
 import com.romankozak.forwardappmobile.features.contexts.data.dao.GoalDao
 import com.romankozak.forwardappmobile.features.missions.data.MissionStreamDao
+import com.romankozak.forwardappmobile.features.missions.data.TacticalActivitySlotDao
 import com.romankozak.forwardappmobile.features.missions.data.TacticalIterationDao
 import com.romankozak.forwardappmobile.features.missions.data.TacticalMissionDao
 import com.romankozak.forwardappmobile.data.orientation.CanonicalScoringAuthorityActivator
@@ -90,6 +91,7 @@ abstract class WifiDayCheckpointFixture {
             ScriptDao::class.java to db.scriptDao(),
             GoalDao::class.java to db.goalDao(),
             TacticalMissionDao::class.java to db.tacticalMissionDao(),
+            TacticalActivitySlotDao::class.java to db.tacticalActivitySlotDao(),
             TacticalIterationDao::class.java to db.tacticalIterationDao(),
             MissionStreamDao::class.java to db.missionStreamDao(),
             LegacyNoteDao::class.java to db.legacyNoteDao(),

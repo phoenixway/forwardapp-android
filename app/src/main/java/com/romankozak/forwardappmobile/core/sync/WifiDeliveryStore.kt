@@ -236,7 +236,7 @@ internal class WifiDeliveryStore(
     ): WifiPreferencePreparation.Ready {
         val direction = sender.direction
         check(sql.inTransaction() && direction.coverageVersion == RECOVERABLE_WORKSPACE_COVERAGE)
-        full.write(file)
+        full.write(file) { it.requireExportableActivitySlots() }
         val cut = windowFor(direction)
         check(readSender(direction) == sender && cut.generation == direction.senderGeneration)
         val from = sender.acknowledgedThrough

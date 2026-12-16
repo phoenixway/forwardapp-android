@@ -24,6 +24,7 @@ private val semanticCheckpointTables = listOf(
 
 // A child may change without touching the Workspace owner. Capture only
 // a sequence marker and let the canonical stores handle the entire batch.
+private const val ACTIVITY_SLOTS = "tactical_activity_slots"
 private const val MISSION_LINKS = "tactical_mission_attachment_cross_ref"
 private val fullImageTables = listOf(
     "context_execution_logs", "workspace_connections", "workspace_backlog_entries",
@@ -31,7 +32,7 @@ private val fullImageTables = listOf(
     // Payloads have independent revision clocks even when no connection changes.
     "attachments", "link_items", "checklists", "checklist_items",
     "note_documents", "music_notes", "scripts", "notes", "goals",
-    "tactical_missions", MISSION_LINKS, "tactical_iterations", "mission_streams",
+    "tactical_missions", MISSION_LINKS, "tactical_iterations", "mission_streams", ACTIVITY_SLOTS,
 )
 
 internal const val DAY_TEXT_BYTES = 8192
@@ -86,11 +87,21 @@ internal fun SupportSQLiteDatabase.installDayCheckpointCapture() {
 }
 
 private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>) {
+    // A soft-retired Context still satisfies the physical FK. Force a
+    // fresh target check even when nobody wrote the linked live slot.
+    execSQL("""CREATE TRIGGER IF NOT EXISTS capture_activity_slot_target AFTER UPDATE OF is_deleted ON contexts
+        WHEN NEW.is_deleted IS NOT OLD.is_deleted AND EXISTS(SELECT 1 FROM capture_generation)
+            AND EXISTS(SELECT 1 FROM tactical_activity_slots WHERE context_id=NEW.id AND is_deleted=0)
+        BEGIN
+            UPDATE capture_generation SET head=head+1,floor=MAX(floor,head+1-256);
+            INSERT INTO day_checkpoint_changes(sequence) SELECT head FROM capture_generation;
+        END""")
     for (table in tables) {
         val fields = query("PRAGMA table_info($table)").use { rows ->
             buildList { while (rows.moveToNext()) add(rows.getString(1)) }
         } - setOf("syncedAt", "synced_at")
         val keys = when (table) {
+            ACTIVITY_SLOTS -> listOf("id", "context_id")
             MISSION_LINKS -> listOf("missionId", "attachmentId")
             ASSESSMENTS, OVERRIDES -> listOf("orientationId")
             "day_theme_assignment_documents" -> listOf("dayPlanId")

@@ -227,6 +227,7 @@ class MergeLocalDataSourceImpl
                     applyCanonicalSnapshotBundle(admitted.copy(dayManagementRuntimeState = null), checkpoint = checkpoint)
                     markSnapshotMergeStep(SnapshotMergeStep.FINALIZE)
                     prepare()
+                    if (checkpoint) db.applyActivitySlotCheckpoint(admitted.tacticalActivitySlots)
                 }
             }
             bundle.dayManagementRuntimeState?.let {
@@ -484,12 +485,10 @@ class MergeLocalDataSourceImpl
                 } else {
                     tacticalIterationDao.insertAll(bundle.tacticalIterations)
                     missionStreamDao.insertAll(bundle.missionStreams)
+                    tacticalActivitySlotDao.insertAll(
+                        bundle.tacticalActivitySlots.filterNot { isReservedSystemContextId(it.contextId) },
+                    )
                 }
-                tacticalActivitySlotDao.insertAll(
-                    bundle.tacticalActivitySlots.filterNot { slot ->
-                        isReservedSystemContextId(slot.contextId)
-                    },
-                )
                 arcQuestDao.insertAll(bundle.arcQuests)
 
                 if (bundle.backlogItems.isNotEmpty() || bundle.backlogOrders.isNotEmpty()) {

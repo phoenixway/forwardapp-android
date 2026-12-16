@@ -20,12 +20,13 @@ class WifiRoomCheckpointSnapshot(
         reader.newBuilder().registerTypeAdapterFactory(SubjectConversionSnapshotAdapter()).create(),
     )
 
-    suspend fun write(file: File) {
+    suspend fun write(file: File, validateSource: (SnapshotBundle) -> Unit = {}) {
         writer.write(file.wifiSnapshotWriter(), SettingsContent(emptyMap())) { emit ->
             source.withFullWifiSnapshot { base, day ->
                 // A Room receipt cannot attest a separate DataStore write.
                 val snapshot = base.copy(dayManagementRuntimeState = null)
                 requireOwnerCoverage(snapshot)
+                validateSource(snapshot)
                 emit(snapshot, day)
             }
         }
@@ -45,7 +46,8 @@ class WifiRoomCheckpointSnapshot(
                 // Default-empty lists would otherwise turn an omitted stream into a valid receipt.
                 for (name in listOf("attachments", "linkItemEntities", "checklists", "checklistItems",
                     "documents", "musicNotes", "scripts", "notes", "goals",
-                    "tacticalMissions", "tacticalMissionAttachments", "tacticalIterations", "missionStreams")) {
+                    "tacticalMissions", "tacticalMissionAttachments", "tacticalIterations", "missionStreams",
+                    "tacticalActivitySlots")) {
                     require(index.field(name)?.leadingToken == '[') { "Missing checkpoint array: $name" }
                 }
                 decodeIndexedAssessmentEnvelope(file, input, index, reader)
