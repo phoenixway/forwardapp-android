@@ -1,0 +1,11 @@
+<resources>
+    <string name="capture_tag_title">Tags</string>
+    <string name="capture_tag_query">Search or create a tag</string>
+    <string name="capture_tag_clear">Clear search</string>
+    <string name="capture_tag_empty">No tags yet. Type a name to create one.</string>
+    <string name="capture_tag_exists">Already in the draft</string>
+    <string name="capture_tag_more">Show more</string>
+    <string name="capture_tag_add">Add</string>
+    <string name="capture_tag_cancel">Cancel</string>
+    <string name="capture_tag_new">New tag</string>
+</resources>

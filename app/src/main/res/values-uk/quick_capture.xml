@@ -1,0 +1,11 @@
+<resources>
+    <string name="capture_tag_title">Теги</string>
+    <string name="capture_tag_query">Пошук або новий тег</string>
+    <string name="capture_tag_clear">Очистити пошук</string>
+    <string name="capture_tag_empty">Тегів ще немає. Введіть назву першого тегу.</string>
+    <string name="capture_tag_exists">Уже в чернетці</string>
+    <string name="capture_tag_more">Показати ще</string>
+    <string name="capture_tag_add">Додати</string>
+    <string name="capture_tag_cancel">Скасувати</string>
+    <string name="capture_tag_new">Новий тег</string>
+</resources>

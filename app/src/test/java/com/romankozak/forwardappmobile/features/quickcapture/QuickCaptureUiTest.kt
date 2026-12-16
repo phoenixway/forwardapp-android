@@ -101,7 +101,7 @@ class QuickCaptureUiTest {
     }
 
     @Test fun closingAndReopeningKeepsTheDraft() {
-        val vm = QuickCaptureViewModel(mockk<InboxRepository>(), SavedStateHandle())
+        val vm = QuickCaptureViewModel(mockk<InboxRepository>(), SavedStateHandle(), mockk(), mockk())
         vm.edit("Keep this thought #idea")
         var shown by mutableStateOf(true)
         ui.setContent {

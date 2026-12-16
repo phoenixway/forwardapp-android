@@ -22,6 +22,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 fun QuickCaptureScreen(
@@ -31,7 +33,7 @@ fun QuickCaptureScreen(
     val text by viewModel.text.collectAsStateWithLifecycle()
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
-    QuickCaptureContent(text, saving, message, viewModel::edit, viewModel::capture, onClose)
+    QuickCaptureContent(text, saving, message, viewModel::edit, viewModel::capture, onClose, viewModel.tagCatalog)
 }
 
 @Composable
@@ -42,11 +44,11 @@ internal fun QuickCaptureContent(
     onEdit: (String) -> Unit,
     onCapture: () -> Unit,
     onClose: () -> Unit,
+    tagCatalog: Flow<List<String>> = emptyFlow(),
 ) {
     val clipboard = LocalClipboardManager.current
-    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
     var showTag by rememberSaveable { mutableStateOf(false) }
-    var tag by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(text) {
         if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
     }
@@ -76,22 +78,19 @@ internal fun QuickCaptureContent(
             modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime)),
         )
         if (showTag) {
-            AlertDialog(
-                onDismissRequest = { showTag = false },
-                title = { Text("Додати тег") },
-                text = { OutlinedTextField(tag, { tag = it }, label = { Text("Тег") }, singleLine = true) },
-                confirmButton = {
-                    TextButton(
-                        enabled = tag.trim().trimStart('#').isNotBlank(),
-                        onClick = {
-                            val normalized = tag.trim().trimStart('#').replace(Regex("""\s+"""), "-")
-                            insert(" #$normalized ")
-                            tag = ""
-                            showTag = false
-                        },
-                    ) { Text("Додати") }
+            val catalog by tagCatalog.collectAsStateWithLifecycle(initialValue = emptyList())
+            QuickCaptureTagPicker(
+                catalog = catalog,
+                draft = field.text,
+                onDismiss = { showTag = false },
+                onAdd = { tags ->
+                    val before = field.text.getOrNull(field.selection.min - 1)
+                    val after = field.text.getOrNull(field.selection.max)
+                    val prefix = if (before != null && !before.isWhitespace()) " " else ""
+                    val suffix = if (after?.isWhitespace() == true) "" else " "
+                    insert(tags.joinToString(" ", prefix, suffix))
+                    showTag = false
                 },
-                dismissButton = { TextButton(onClick = { showTag = false }) { Text("Скасувати") } },
             )
         }
     }
