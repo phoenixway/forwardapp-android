@@ -1963,3 +1963,15 @@ phone routing are unchanged.
 Filtered [mission, link and required-array tests](https://github.com/phoenixway/forwardapp-android/actions/runs/49683707603)
 passed 19 cases on `45463d051`. They include a failed mixed receipt,
 retry of the original image, the next Day delta and bidirectional idle.
+The [wider suite](https://github.com/phoenixway/forwardapp-android/actions/runs/49684699928)
+passed 73 of 74 cases on the same commit. The failing owner rollback
+fixture used two Plan IDs one millisecond apart on the same day. Calendar
+identity admission correctly rejected the image before owner validation.
+After separating the fixture dates, [both owner tests and the calendar conflict test](https://github.com/phoenixway/forwardapp-android/actions/runs/49685934900)
+passed on `20c454db1`. Using the last result per case gives 95 distinct
+passes and no skips. Physical peer acceptance remains deferred.
+
+Two historical exports (December 8 and 16) shared 92 mission IDs and one
+valid attachment pair each. No creation-time or tied payload conflicts
+were observed. In both, 76 missions had a zero creation time. This sample
+does not establish identity across independently authored databases.
