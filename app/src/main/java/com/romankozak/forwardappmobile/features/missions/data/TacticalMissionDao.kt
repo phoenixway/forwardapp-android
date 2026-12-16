@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import androidx.room.Upsert
 import com.romankozak.forwardappmobile.core.data.models.entities.tactical.TacticalMission
 import com.romankozak.forwardappmobile.core.data.models.entities.tactical.TacticalMissionAttachmentCrossRef
 import com.romankozak.forwardappmobile.core.data.models.entities.Context
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TacticalMissionDao {
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertMissionRaw(mission: TacticalMission): Long
 
     @Update
@@ -29,8 +30,11 @@ interface TacticalMissionDao {
     suspend fun getOperationalProjectContext(contextId: String): Context?
 
     @Transaction
-    suspend fun insertMission(mission: TacticalMission): Long =
-        insertMissionRaw(routeProjectForPersistence(mission))
+    suspend fun insertMission(mission: TacticalMission): Long {
+        // Room returns -1 for an upsert update. Callers need the stable mission ID.
+        val inserted = insertMissionRaw(routeProjectForPersistence(mission))
+        return if (inserted == -1L) mission.id else inserted
+    }
 
     @Transaction
     suspend fun updateMission(mission: TacticalMission) {
@@ -93,7 +97,7 @@ interface TacticalMissionDao {
         weekKey: String,
     ): TacticalMission?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMissionAttachmentCrossRef(crossRef: TacticalMissionAttachmentCrossRef)
 
     @Query("DELETE FROM tactical_mission_attachment_cross_ref WHERE missionId = :missionId AND attachmentId = :attachmentId")
@@ -124,6 +128,9 @@ interface TacticalMissionDao {
     ): Int
 
     // --- Backup Methods ---
+    @Query("SELECT * FROM tactical_missions WHERE id IN (:ids)")
+    suspend fun getMissionsByIds(ids: List<Long>): List<TacticalMission>
+
     @Query("SELECT * FROM tactical_missions")
     suspend fun getAllMissionsSync(): List<TacticalMission>
 
@@ -144,7 +151,7 @@ interface TacticalMissionDao {
     @Query("DELETE FROM tactical_mission_attachment_cross_ref")
     suspend fun deleteAllMissionAttachmentCrossRefs()
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun insertMissionsRaw(missions: List<TacticalMission>)
 
     @Transaction
@@ -156,7 +163,7 @@ interface TacticalMissionDao {
     @Query("SELECT * FROM tactical_mission_attachment_cross_ref")
     suspend fun getAllMissionAttachmentsSync(): List<TacticalMissionAttachmentCrossRef>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMissionAttachments(attachments: List<TacticalMissionAttachmentCrossRef>)
 
     @Query("SELECT COALESCE(MAX(mission_order), -1) FROM tactical_missions")

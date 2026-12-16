@@ -37,6 +37,7 @@ import com.romankozak.forwardappmobile.features.contexts.data.dao.MusicNoteDao
 import com.romankozak.forwardappmobile.data.dao.ScriptDao
 import com.romankozak.forwardappmobile.data.dao.LegacyNoteDao
 import com.romankozak.forwardappmobile.features.contexts.data.dao.GoalDao
+import com.romankozak.forwardappmobile.features.missions.data.TacticalMissionDao
 import com.romankozak.forwardappmobile.data.orientation.CanonicalScoringAuthorityActivator
 import com.romankozak.forwardappmobile.sync.datasource.MergeLocalDataSource
 import com.romankozak.forwardappmobile.database.AppDatabase
@@ -82,6 +83,7 @@ abstract class WifiDayCheckpointFixture {
             MusicNoteDao::class.java to db.musicNoteDao(),
             ScriptDao::class.java to db.scriptDao(),
             GoalDao::class.java to db.goalDao(),
+            TacticalMissionDao::class.java to db.tacticalMissionDao(),
             LegacyNoteDao::class.java to db.legacyNoteDao(),
             CanonicalWorkspaceProblemSyncStore::class.java to CanonicalWorkspaceProblemSyncStore(
                 db, db.workspaceProblemDao(), db.workspaceDao(), db.orientationDao(), db.attachmentDao()),

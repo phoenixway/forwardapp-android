@@ -24,12 +24,14 @@ private val semanticCheckpointTables = listOf(
 
 // A child may change without touching the Workspace owner. Capture only
 // a sequence marker and let the canonical stores handle the entire batch.
+private const val MISSION_LINKS = "tactical_mission_attachment_cross_ref"
 private val fullImageTables = listOf(
     "context_execution_logs", "workspace_connections", "workspace_backlog_entries",
     "workspace_problems", "workspace_problem_workspace_refs", "workspace_problem_attachment_refs",
     // Payloads have independent revision clocks even when no connection changes.
     "attachments", "link_items", "checklists", "checklist_items",
     "note_documents", "music_notes", "scripts", "notes", "goals",
+    "tactical_missions", MISSION_LINKS,
 )
 
 internal const val DAY_TEXT_BYTES = 8192
@@ -88,14 +90,15 @@ private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>
         val fields = query("PRAGMA table_info($table)").use { rows ->
             buildList { while (rows.moveToNext()) add(rows.getString(1)) }
         } - setOf("syncedAt", "synced_at")
-        val key = when (table) {
-            ASSESSMENTS, OVERRIDES -> "orientationId"
-            "day_theme_assignment_documents" -> "dayPlanId"
+        val keys = when (table) {
+            MISSION_LINKS -> listOf("missionId", "attachmentId")
+            ASSESSMENTS, OVERRIDES -> listOf("orientationId")
+            "day_theme_assignment_documents" -> listOf("dayPlanId")
             "day_planning_scope_extensions", "tactical_planning_scope_extensions",
-            "strategic_planning_scope_extensions" -> "scopeId"
-            else -> "id"
+            "strategic_planning_scope_extensions" -> listOf("scopeId")
+            else -> listOf("id")
         }
-        check(key in fields)
+        check(fields.containsAll(keys))
         fun changed(columns: List<String>) = columns.joinToString(" OR ") {
             // The document wire format represents null and empty content identically.
             if (table == "note_documents" && it == "content") {
@@ -113,10 +116,10 @@ private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>
             val guard = if (op == "UPDATE") " AND (${changed(owned)})" else ""
             val removal = when (op) {
                 "DELETE" -> ",lastRemoval=head+1"
-                "UPDATE" -> ",lastRemoval=CASE WHEN OLD.$key IS NOT NEW.$key THEN head+1 ELSE lastRemoval END"
+                "UPDATE" -> ",lastRemoval=CASE WHEN ${changed(keys)} THEN head+1 ELSE lastRemoval END"
                 else -> ""
             }
-            val entry = captureEntry(table, op, key, owned)
+            val entry = captureEntry(table, op, keys, owned)
             // Only a verified Day preparation or manual creation may claim these writes.
             val candidate = if ((op == "INSERT" && table == THEME_DEFINITIONS) ||
                 (table in setOf(DAY_THEMES, TASK_PARTICIPATION) && op != "DELETE")) {
@@ -140,8 +143,9 @@ private fun SupportSQLiteDatabase.installCheckpointTriggers(tables: List<String>
     }
 }
 
-private fun captureEntry(table: String, op: String, key: String, fields: List<String>): String {
+private fun captureEntry(table: String, op: String, keys: List<String>, fields: List<String>): String {
     if (op == "DELETE" || table in fullImageTables) return ""
+    val key = keys.single()
     if (table in semanticCheckpointTables) {
         if (op != "INSERT") return ""
         val revision = when (table) {

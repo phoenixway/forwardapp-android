@@ -583,34 +583,13 @@ class MergeLocalDataSourceImpl
                     dayTaskDao.applySnapshotBatches(dayTasksToInsert)
                 }
 
-                // TacticalMission's wire projectId is an ingress identity,
-                // never authority to persist a Context-backed project owner.
-                //
-                // Normal Merge fails closed on invalid ownership. Full Restore
-                // must normalize unsupported historical owners before using
-                // this same validated writer. The enclosing mutation provides
-                // atomic rollback for both boundaries.
-                val missions =
-                    bundle.tacticalMissions.map { snapshot ->
-                        snapshot.projectId?.let { ownerId ->
-                            requireDayTaskWorkspaceOwner(
-                                ownerId = ownerId,
-                                context = contextsById[ownerId],
-                                workspace = workspacesById[ownerId],
-                            )
-                        }
-                        snapshot.toEntity()
-                    }
-                if (missions.isNotEmpty()) {
-                    tacticalMissionDao.insertMissions(missions)
-                    Log.d(
-                        "MergeImport",
-                        "Tactical Missions: ${missions.size} records processed during Import.",
+                tacticalMissionDao.mergeMissionImage(bundle, checkpoint) { ownerId ->
+                    requireDayTaskWorkspaceOwner(
+                        ownerId = ownerId,
+                        context = contextsById[ownerId],
+                        workspace = workspacesById[ownerId],
                     )
                 }
-                tacticalMissionDao.insertMissionAttachments(
-                    bundle.tacticalMissionAttachments.map { it.toEntity() },
-                )
 
                 // Canonical merge and historical restore both transport
                 // the logical mainBeaconContextCrossRefs property.

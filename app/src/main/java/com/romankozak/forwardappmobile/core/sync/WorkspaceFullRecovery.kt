@@ -3,7 +3,7 @@ package com.romankozak.forwardappmobile.core.sync
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.romankozak.forwardappmobile.sync.WifiDeliveryManifest
 
-internal const val RECOVERABLE_WORKSPACE_COVERAGE = 35
+internal const val RECOVERABLE_WORKSPACE_COVERAGE = 36
 internal const val FULL_ROOM_PREFIX = "room-v1-"
 
 internal val WifiDeliveryManifest.isFullRoomImage: Boolean
