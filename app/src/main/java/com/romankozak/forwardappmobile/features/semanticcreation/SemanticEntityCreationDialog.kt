@@ -33,6 +33,7 @@ fun SemanticEntityCreationDialog(
     onOrientationKindChange: (OrientationKind) -> Unit,
     onCreate: () -> Unit,
     onDismiss: () -> Unit,
+    allowedClasses: Set<SemanticEntityClass> = SemanticEntityClass.entries.toSet(),
 ) {
     AlertDialog(
         onDismissRequest = { if (!state.isSaving) onDismiss() },
@@ -53,12 +54,13 @@ fun SemanticEntityCreationDialog(
                     enabled = !state.isSaving,
                     onClassChange = onEntityClassChange,
                     onKindChange = onOrientationKindChange,
+                    allowedClasses = allowedClasses,
                 )
                 state.errorMessage?.let { Text(it) }
             }
         },
         confirmButton = {
-            TextButton(enabled = state.canCreate, onClick = onCreate) {
+            TextButton(enabled = state.canCreate && state.entityClass in allowedClasses, onClick = onCreate) {
                 if (state.isSaving) {
                     CircularProgressIndicator()
                 } else {
@@ -81,11 +83,12 @@ fun SemanticEntityTypeFields(
     enabled: Boolean,
     onClassChange: (SemanticEntityClass) -> Unit,
     onKindChange: (OrientationKind) -> Unit,
+    allowedClasses: Set<SemanticEntityClass> = SemanticEntityClass.entries.toSet(),
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Сутність")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SemanticEntityClass.entries.forEach { entityClass ->
+            SemanticEntityClass.entries.filter(allowedClasses::contains).forEach { entityClass ->
                 FilterChip(
                     selected = selectedClass == entityClass,
                     onClick = { onClassChange(entityClass) },
@@ -94,7 +97,7 @@ fun SemanticEntityTypeFields(
                 )
             }
         }
-        if (selectedClass == SemanticEntityClass.ORIENTATION) {
+        if (selectedClass == SemanticEntityClass.ORIENTATION && selectedClass in allowedClasses) {
             OrientationKindSelector(selectedKind, enabled, onKindChange)
         }
     }
