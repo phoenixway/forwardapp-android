@@ -57,7 +57,7 @@ import com.romankozak.forwardappmobile.features.missions.presentation.MissionSem
 import com.romankozak.forwardappmobile.features.missions.presentation.MissionWorkspaceBadge
 import com.romankozak.forwardappmobile.features.missions.presentation.rememberMissionPrimaryNavigation
 import com.romankozak.forwardappmobile.features.entitybrowser.CanonicalEntitySummary
-import com.romankozak.forwardappmobile.features.planning.PlanningOrientationSourceBadge
+import com.romankozak.forwardappmobile.features.planning.PlanningEntityReferenceBadge
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedCheckboxStyle
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedItemCheckbox
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedItemState
@@ -438,7 +438,7 @@ private fun TacticalMissionContent(
                     TacticalMissionOrientationBadge(source) { actions.onOpenOrientation(source.ref.id) }
                 }
                 lookups.relatedOrientations.forEach { related ->
-                    PlanningOrientationSourceBadge(related, related = true) { actions.onOpenOrientation(related.ref.id) }
+                    PlanningEntityReferenceBadge(related, related = true) { actions.onOpenOrientation(related.ref.id) }
                 }
                 statusItems.forEach { item ->
                     UnifiedMetaChip(

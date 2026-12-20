@@ -48,8 +48,8 @@ import com.romankozak.forwardappmobile.features.daymanagement.ui.dayplan.ParentT
 import com.romankozak.forwardappmobile.features.daymanagement.ui.daythemes.DayTheme
 import com.romankozak.forwardappmobile.features.daymanagement.ui.daythemes.EntityThemeSelector
 import com.romankozak.forwardappmobile.features.daymanagement.utils.formatDayTime
+import com.romankozak.forwardappmobile.features.entitybrowser.CanonicalEntityRef
 import com.romankozak.forwardappmobile.features.entitybrowser.CanonicalEntitySummary
-import com.romankozak.forwardappmobile.features.planning.PlanningOrientationSourceBadge
 import com.romankozak.forwardappmobile.ui.common.rememberParsedText
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedCheckboxStyle
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedItemCheckbox
@@ -79,9 +79,9 @@ fun DayTaskCard(
     themes: List<DayTheme>,
     selectedThemeIds: Set<String>,
     onToggleTheme: (String) -> Unit,
-    orientationSource: CanonicalEntitySummary? = null,
-    relatedOrientations: List<CanonicalEntitySummary> = emptyList(),
-    onOpenOrientation: (String) -> Unit = {},
+    referenceSource: CanonicalEntitySummary? = null,
+    relatedEntities: List<CanonicalEntitySummary> = emptyList(),
+    onOpenReference: (CanonicalEntityRef) -> Unit = {},
     planningContext: @Composable () -> Unit = {},
 ) {
     val task = taskWithReminder.dayTask
@@ -115,9 +115,9 @@ fun DayTaskCard(
             themes = themes,
             selectedThemeIds = selectedThemeIds,
             onToggleTheme = onToggleTheme,
-            orientationSource = orientationSource,
-            relatedOrientations = relatedOrientations,
-            onOpenOrientation = onOpenOrientation,
+            referenceSource = referenceSource,
+            relatedEntities = relatedEntities,
+            onOpenReference = onOpenReference,
             planningContext = planningContext,
         )
 
@@ -154,9 +154,9 @@ private fun RowScope.DayTaskCardContent(
     themes: List<DayTheme>,
     selectedThemeIds: Set<String>,
     onToggleTheme: (String) -> Unit,
-    orientationSource: CanonicalEntitySummary?,
-    relatedOrientations: List<CanonicalEntitySummary>,
-    onOpenOrientation: (String) -> Unit,
+    referenceSource: CanonicalEntitySummary?,
+    relatedEntities: List<CanonicalEntitySummary>,
+    onOpenReference: (CanonicalEntityRef) -> Unit,
     planningContext: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -210,9 +210,9 @@ private fun RowScope.DayTaskCardContent(
             contextIcons = parsedTaskText.icons,
             modifier = Modifier.padding(top = 4.dp),
             onParentInfoClick = onParentInfoClick,
-            orientationSource = orientationSource,
-            relatedOrientations = relatedOrientations,
-            onOpenOrientation = onOpenOrientation,
+            referenceSource = referenceSource,
+            relatedEntities = relatedEntities,
+            onOpenReference = onOpenReference,
             priorityChips = { DayTaskRealizedPriorityChips(task, onClick) },
         )
         planningContext()
@@ -235,9 +235,9 @@ private fun DayTaskMetaRow(
     contextIcons: List<String>,
     modifier: Modifier = Modifier,
     onParentInfoClick: (ParentInfo) -> Unit,
-    orientationSource: CanonicalEntitySummary?,
-    relatedOrientations: List<CanonicalEntitySummary>,
-    onOpenOrientation: (String) -> Unit,
+    referenceSource: CanonicalEntitySummary?,
+    relatedEntities: List<CanonicalEntitySummary>,
+    onOpenReference: (CanonicalEntityRef) -> Unit,
     priorityChips: @Composable FlowRowScope.() -> Unit,
 ) {
     val task = taskWithReminder.dayTask
@@ -293,16 +293,11 @@ private fun DayTaskMetaRow(
             }
         }
 
-    if (metaItems.isEmpty() && contextIcons.isEmpty() && orientationSource == null &&
-        relatedOrientations.isEmpty() && task.realizedDayFocusItemIds.orEmpty().isEmpty()) return
+    if (metaItems.isEmpty() && contextIcons.isEmpty() && referenceSource == null &&
+        relatedEntities.isEmpty() && task.realizedDayFocusItemIds.orEmpty().isEmpty()) return
     UnifiedStatusRow(modifier = modifier) {
         priorityChips()
-        orientationSource?.let { source ->
-            PlanningOrientationSourceBadge(source) { onOpenOrientation(source.ref.id) }
-        }
-        relatedOrientations.forEach { related ->
-            PlanningOrientationSourceBadge(related, related = true) { onOpenOrientation(related.ref.id) }
-        }
+        DayTaskEntityReferenceBadges(referenceSource, relatedEntities, onOpenReference)
         contextIcons.forEach { icon ->
             AnimatedContextEmoji(emoji = icon)
         }

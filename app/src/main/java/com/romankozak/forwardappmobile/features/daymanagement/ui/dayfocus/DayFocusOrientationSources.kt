@@ -14,8 +14,8 @@ import com.romankozak.forwardappmobile.data.entitybrowser.CanonicalEntityCatalog
 import com.romankozak.forwardappmobile.data.orientation.OrientationDao
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
 import com.romankozak.forwardappmobile.features.entitybrowser.CanonicalEntitySummary
-import com.romankozak.forwardappmobile.features.planning.PlanningOrientationSourceSnapshot
-import com.romankozak.forwardappmobile.features.planning.observePlanningOrientationSources
+import com.romankozak.forwardappmobile.features.planning.PlanningReferenceBadgeSnapshot
+import com.romankozak.forwardappmobile.features.planning.observePlanningReferenceBadges
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,15 +32,15 @@ class DayFocusOrientationSourcesViewModel @Inject constructor(
     private val navigation: DefaultNavigationDispatcher,
     @DefaultDispatcher dispatcher: CoroutineDispatcher,
 ) : ViewModel() {
-    internal val snapshot = observePlanningOrientationSources(
+    internal val snapshot = observePlanningReferenceBadges(
         references, catalog, orientationDao, PlanningReferenceOwnerKind.DAY_FOCUS,
     ).flowOn(dispatcher)
-        .catch { emit(PlanningOrientationSourceSnapshot()) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlanningOrientationSourceSnapshot())
+        .catch { emit(PlanningReferenceBadgeSnapshot()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlanningReferenceBadgeSnapshot())
 
     fun open(itemId: String) {
-        val orientationId = snapshot.value.sources[itemId]?.ref?.id ?: return
-        snapshot.value.destination(orientationId)?.let(navigation::navigate)
+        val ref = snapshot.value.sources[itemId]?.ref ?: return
+        snapshot.value.destination(ref)?.let(navigation::navigate)
     }
 }
 

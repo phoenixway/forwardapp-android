@@ -23,7 +23,7 @@ internal fun projectTacticalOrientationSources(
     rows: List<PlanningReferenceEntity>,
     catalog: List<CanonicalEntitySummary>,
 ): Map<Long, CanonicalEntitySummary> =
-    projectPlanningOrientationSources(rows, catalog, PlanningReferenceOwnerKind.TACTICAL_MISSION).mapKeys { it.key.toLong() }
+    projectPlanningReferenceSources(rows, catalog, PlanningReferenceOwnerKind.TACTICAL_MISSION).mapKeys { it.key.toLong() }
 
 @HiltViewModel
 class TacticalMissionOrientationSourcesViewModel @Inject constructor(
@@ -33,9 +33,9 @@ class TacticalMissionOrientationSourcesViewModel @Inject constructor(
     private val navigation: DefaultNavigationDispatcher,
     @DefaultDispatcher dispatcher: CoroutineDispatcher,
 ) : ViewModel() {
-    private val snapshot = observePlanningOrientationSources(references, catalog, orientationDao, PlanningReferenceOwnerKind.TACTICAL_MISSION)
-        .flowOn(dispatcher).catch { emit(PlanningOrientationSourceSnapshot()) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlanningOrientationSourceSnapshot())
+    private val snapshot = observePlanningReferenceBadges(references, catalog, orientationDao, PlanningReferenceOwnerKind.TACTICAL_MISSION)
+        .flowOn(dispatcher).catch { emit(PlanningReferenceBadgeSnapshot()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlanningReferenceBadgeSnapshot())
 
     val sources = snapshot.map { state -> state.sources.mapKeys { it.key.toLong() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -43,7 +43,7 @@ class TacticalMissionOrientationSourcesViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     fun open(id: String) {
-        snapshot.value.destination(id)?.let(navigation::navigate)
+        snapshot.value.destination(CanonicalEntityRef.Orientation(id))?.let(navigation::navigate)
     }
 }
 
@@ -64,5 +64,5 @@ internal fun rememberTacticalOrientationSources(): TacticalOrientationSourcesUi 
 
 @Composable
 internal fun TacticalMissionOrientationBadge(source: CanonicalEntitySummary, onOpen: () -> Unit) {
-    PlanningOrientationSourceBadge(source, onOpen = onOpen)
+    PlanningEntityReferenceBadge(source, onOpen = onOpen)
 }

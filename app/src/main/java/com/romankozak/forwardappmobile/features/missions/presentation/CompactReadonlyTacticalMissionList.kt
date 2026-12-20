@@ -40,7 +40,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.tactical.Missio
 import com.romankozak.forwardappmobile.core.data.models.entities.tactical.TacticalMission
 import com.romankozak.forwardappmobile.features.missions.presentation.missionlist.TacticalMissionPriorityIndicator
 import com.romankozak.forwardappmobile.features.entitybrowser.CanonicalEntitySummary
-import com.romankozak.forwardappmobile.features.planning.PlanningOrientationSourceBadge
+import com.romankozak.forwardappmobile.features.planning.PlanningEntityReferenceBadge
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedStatusRow
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedCheckboxStyle
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedItemCheckbox
@@ -228,7 +228,7 @@ internal fun CompactReadonlyMissionRow(
                             MissionWorkspaceBadge(workspace, onOpenMission)
                             orientationSource?.let { source -> TacticalMissionOrientationBadge(source, onOpenSource) }
                             relatedOrientations.forEach { related ->
-                                PlanningOrientationSourceBadge(related, related = true) { onOpenRelated(related.ref.id) }
+                                PlanningEntityReferenceBadge(related, related = true) { onOpenRelated(related.ref.id) }
                             }
                         }
                     }

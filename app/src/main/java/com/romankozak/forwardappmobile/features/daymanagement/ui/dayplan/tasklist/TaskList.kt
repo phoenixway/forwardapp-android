@@ -58,7 +58,7 @@ fun TaskList(
     modifier: Modifier = Modifier,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
-    val orientationSources = rememberDayTaskOrientationSources()
+    val referenceBadges = rememberDayTaskReferenceBadges()
     var internalTasks by remember(tasks) { mutableStateOf(tasks) }
     var selectedThemeId by remember(dayThemesState.dayPlanId) { mutableStateOf<String?>(null) }
     val filterThemeId = selectedThemeId
@@ -109,7 +109,7 @@ fun TaskList(
                 onSelectTheme = { themeId ->
                     selectedThemeId = if (selectedThemeId == themeId) null else themeId
                 },
-                orientationSources = orientationSources,
+                referenceBadges = referenceBadges,
             )
         }
     }
@@ -129,7 +129,7 @@ private fun TaskListContent(
     onToggleTheme: (String, String) -> Unit,
     selectedThemeId: String?,
     onSelectTheme: (String) -> Unit,
-    orientationSources: DayTaskOrientationSourcesUi,
+    referenceBadges: DayTaskReferenceBadgesUi,
 ) {
     val composition = com.romankozak.forwardappmobile.features.planning.rememberPlanningCompositionList()
     LazyColumn(
@@ -159,7 +159,7 @@ private fun TaskListContent(
                 dayThemesState = dayThemesState,
                 onToggleTheme = onToggleTheme,
                 canReorder = selectedThemeId == null,
-                orientationSources = orientationSources,
+                referenceBadges = referenceBadges,
                 composition = composition,
             )
         }
@@ -178,7 +178,7 @@ private fun LazyItemScope.TaskListItem(
     dayThemesState: DayThemesUiState,
     onToggleTheme: (String, String) -> Unit,
     canReorder: Boolean,
-    orientationSources: DayTaskOrientationSourcesUi,
+    referenceBadges: DayTaskReferenceBadgesUi,
     composition: com.romankozak.forwardappmobile.features.planning.PlanningCompositionListUi,
 ) {
     ReorderableItem(reorderableState, key = taskWithReminder.dayTask.id) { isDragging ->
@@ -213,9 +213,9 @@ private fun LazyItemScope.TaskListItem(
                         themes = dayThemesState.themes,
                         selectedThemeIds = dayThemesState.assignments[taskWithReminder.dayTask.id].orEmpty(),
                         onToggleTheme = { themeId -> onToggleTheme(taskWithReminder.dayTask.id, themeId) },
-                        orientationSource = orientationSources.byTask[taskWithReminder.dayTask.id],
-                        relatedOrientations = orientationSources.relatedByTask[taskWithReminder.dayTask.id].orEmpty(),
-                        onOpenOrientation = orientationSources.onOpen,
+                        referenceSource = referenceBadges.byTask[taskWithReminder.dayTask.id],
+                        relatedEntities = referenceBadges.relatedByTask[taskWithReminder.dayTask.id].orEmpty(),
+                        onOpenReference = referenceBadges.onOpen,
                         planningContext = {
                             com.romankozak.forwardappmobile.features.planning.PlanningCompositionPreview(
                                 com.romankozak.forwardappmobile.core.data.models.entities.planning.PlanningReferenceOwner(

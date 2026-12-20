@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.romankozak.forwardappmobile.features.entitybrowser.*
-import com.romankozak.forwardappmobile.features.planning.PlanningOrientationSourceBadge
+import com.romankozak.forwardappmobile.features.planning.PlanningEntityReferenceBadge
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +26,7 @@ class TacticalMissionOrientationBadgeUiTest {
         var parent = 0
         ui.setContent { MaterialTheme {
             Box(Modifier.clickable { parent++ }) {
-                PlanningOrientationSourceBadge(CanonicalEntitySummary(CanonicalEntityRef.Orientation("related"), "Related health"), related = true) { opened++ }
+                PlanningEntityReferenceBadge(CanonicalEntitySummary(CanonicalEntityRef.Orientation("related"), "Related health"), related = true) { opened++ }
             }
         } }
         ui.onNodeWithText("Пов’язано · Related health").assertIsDisplayed().performClick()

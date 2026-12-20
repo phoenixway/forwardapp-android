@@ -62,7 +62,7 @@ import com.romankozak.forwardappmobile.features.daymanagement.ui.daythemes.DayTh
 import com.romankozak.forwardappmobile.features.daymanagement.ui.daythemes.DayThemesUiState
 import com.romankozak.forwardappmobile.features.daymanagement.ui.daythemes.DayThemesViewModel
 import com.romankozak.forwardappmobile.features.daymanagement.ui.daythemes.EntityThemeSelector
-import com.romankozak.forwardappmobile.features.planning.PlanningOrientationSourceBadge
+import com.romankozak.forwardappmobile.features.planning.PlanningEntityReferenceBadge
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedMetaChip
 import com.romankozak.forwardappmobile.ui.components.listitem.UnifiedStatusRow
 import sh.calvin.reorderable.ReorderableItem
@@ -258,7 +258,7 @@ private fun LazyItemScope.DayFocusItemRow(
                         UnifiedStatusRow(modifier = Modifier.padding(top = 4.dp)) {
                             UnifiedMetaChip(text = item.type.title(), contentColor = typeColor)
                             orientationSources.byItem[item.id]?.let { source ->
-                                PlanningOrientationSourceBadge(source) { orientationSources.onOpen(item.id) }
+                                PlanningEntityReferenceBadge(source) { orientationSources.onOpen(item.id) }
                             }
                             item.budgetPercent?.let { budgetPercent ->
                                 DayFocusBudgetBadge(
