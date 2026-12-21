@@ -36,6 +36,13 @@
     <string name="deck_ai_insights">Інсайти ШІ</string>
     <string name="checklist_item_cut_action">Вирізати</string>
     <string name="checklist_item_copy_action">Копіювати</string>
+    <string name="checklist_search_items">Пошук у списку</string>
+    <string name="checklist_more_actions">Інші дії</string>
+    <string name="checklist_selected_count">Вибрано: %1$d</string>
+    <string name="checklist_enter_selection">Вибрати пункти</string>
+    <string name="checklist_exit_selection">Вийти з режиму вибору</string>
+    <string name="checklist_select_all_items">Вибрати всі пункти</string>
+    <string name="checklist_copy_selected">Копіювати вибране</string>
     <string name="checklist_item_paste_action">Вставити</string>
     <string name="checklist_item_delete_action">Видалити</string>
     <string name="checklist_item_attachment_link">Додати посилання на вкладення</string>

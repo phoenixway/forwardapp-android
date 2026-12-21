@@ -247,7 +247,6 @@ fun ChecklistScreen(
                         }
                     }
                 },
-                onSelectAll = viewModel::onSelectAllItems,
                 onMarkAllCompleted = viewModel::onMarkAllCompleted,
                 onMarkAllIncomplete = viewModel::onMarkAllIncomplete,
                 isSelectionMode = uiState.isSelectionMode,
@@ -644,7 +643,7 @@ private fun ChecklistSearchBottomBar(
                     Modifier
                         .weight(1f)
                         .focusRequester(focusRequester),
-                placeholder = { Text("Search in list") },
+                placeholder = { Text(stringResource(R.string.checklist_search_items)) },
                 leadingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { onQueryChange("") }) {

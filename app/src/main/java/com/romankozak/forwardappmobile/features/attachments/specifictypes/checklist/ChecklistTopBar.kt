@@ -1,20 +1,18 @@
 package com.romankozak.forwardappmobile.features.attachments.specifictypes.checklist
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.ContentCut
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,7 +44,6 @@ internal fun ChecklistTopBar(
     onClearCompleted: () -> Unit,
     onExportMarkdown: () -> Unit,
     onImportFromClipboard: () -> Unit,
-    onSelectAll: () -> Unit,
     onMarkAllCompleted: () -> Unit,
     onMarkAllIncomplete: () -> Unit,
     isSelectionMode: Boolean,
@@ -64,41 +61,57 @@ internal fun ChecklistTopBar(
     var menuExpanded by remember { mutableStateOf(false) }
     TopAppBar(
         title = {
-            OutlinedTextField(
-                value = title,
-                onValueChange = onTitleChange,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(text = stringResource(R.string.checklist_title_placeholder)) },
-                singleLine = true,
-                colors =
-                    OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        disabledBorderColor = Color.Transparent,
-                    ),
-            )
-        },
-        navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
+            if (isSelectionMode) {
+                Text(stringResource(R.string.checklist_selected_count, selectedCount))
+            } else {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = onTitleChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(text = stringResource(R.string.checklist_title_placeholder)) },
+                    singleLine = true,
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            disabledBorderColor = Color.Transparent,
+                        ),
                 )
             }
         },
+        navigationIcon = {
+            if (isSelectionMode) {
+                IconButton(onClick = onClearSelection) {
+                    Icon(Icons.Filled.Close, stringResource(R.string.checklist_exit_selection))
+                }
+            } else {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                }
+            }
+        },
         actions = {
-            if (canPasteChecklistItems) {
-                IconButton(onClick = onPasteChecklistItems) {
-                    Icon(
-                        imageVector = Icons.Filled.ContentPaste,
-                        contentDescription = stringResource(R.string.checklist_item_paste_action),
-                    )
+            if (isSelectionMode) {
+                IconButton(onClick = onSelectAllForSelection) {
+                    Icon(Icons.Filled.SelectAll, stringResource(R.string.checklist_select_all_items))
+                }
+                IconButton(onClick = onCopySelected, enabled = selectedCount > 0) {
+                    Icon(Icons.Filled.ContentCopy, stringResource(R.string.checklist_copy_selected))
+                }
+            } else {
+                IconButton(onClick = onSearchInList) {
+                    Icon(Icons.Filled.Search, stringResource(R.string.checklist_search_items))
+                }
+                if (canPasteChecklistItems) {
+                    IconButton(onClick = onPasteChecklistItems) {
+                        Icon(Icons.Filled.ContentPaste, stringResource(R.string.checklist_item_paste_action))
+                    }
                 }
             }
             IconButton(onClick = { menuExpanded = true }) {
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
-                    contentDescription = "More options",
+                    contentDescription = stringResource(R.string.checklist_more_actions),
                 )
             }
             DropdownMenu(
@@ -109,16 +122,16 @@ internal fun ChecklistTopBar(
                     text = { Text(stringResource(R.string.checklist_usages)) },
                     onClick = { menuExpanded = false; onShowUsages() },
                 )
-                DropdownMenuItem(
-                    text = { Text("Search in list") },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Filled.Search, contentDescription = null)
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onSearchInList()
-                    },
-                )
+                if (isSelectionMode) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.checklist_search_items)) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onSearchInList()
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -171,14 +184,6 @@ internal fun ChecklistTopBar(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("Select all") },
-                    leadingIcon = { Icon(imageVector = Icons.Filled.CheckBox, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        onSelectAll()
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text("Mark all done") },
                     leadingIcon = { Icon(imageVector = Icons.Filled.Check, contentDescription = null) },
                     onClick = {
@@ -194,31 +199,7 @@ internal fun ChecklistTopBar(
                         onMarkAllIncomplete()
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text(if (isSelectionMode) "Exit multi-select" else "Multi-select mode") },
-                    leadingIcon = { Icon(imageVector = Icons.Filled.CheckBox, contentDescription = null) },
-                    onClick = {
-                        menuExpanded = false
-                        onToggleSelectionMode()
-                    },
-                )
                 if (isSelectionMode) {
-                    DropdownMenuItem(
-                        text = { Text("Select all items") },
-                        leadingIcon = { Icon(imageVector = Icons.Filled.CheckBox, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onSelectAllForSelection()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Copy selected ($selectedCount)") },
-                        leadingIcon = { Icon(imageVector = Icons.Filled.ContentCopy, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onCopySelected()
-                        },
-                    )
                     DropdownMenuItem(
                         text = { Text("Cut selected ($selectedCount)") },
                         leadingIcon = { Icon(imageVector = Icons.Outlined.ContentCut, contentDescription = null) },
@@ -226,13 +207,15 @@ internal fun ChecklistTopBar(
                             menuExpanded = false
                             onCutSelected()
                         },
+                        enabled = selectedCount > 0,
                     )
+                } else {
                     DropdownMenuItem(
-                        text = { Text("Clear selection") },
-                        leadingIcon = { Icon(imageVector = Icons.Outlined.DeleteSweep, contentDescription = null) },
+                        text = { Text(stringResource(R.string.checklist_enter_selection)) },
+                        leadingIcon = { Icon(Icons.Filled.SelectAll, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
-                            onClearSelection()
+                            onToggleSelectionMode()
                         },
                     )
                 }

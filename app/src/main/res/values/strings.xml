@@ -171,6 +171,13 @@
     <string name="deck_ai_insights">AI Insights</string>
     <string name="checklist_item_cut_action">Cut</string>
     <string name="checklist_item_copy_action">Copy</string>
+    <string name="checklist_search_items">Search in list</string>
+    <string name="checklist_more_actions">More options</string>
+    <string name="checklist_selected_count">Selected: %1$d</string>
+    <string name="checklist_enter_selection">Select items</string>
+    <string name="checklist_exit_selection">Exit selection</string>
+    <string name="checklist_select_all_items">Select all items</string>
+    <string name="checklist_copy_selected">Copy selected items</string>
     <string name="checklist_item_paste_action">Paste</string>
     <string name="checklist_item_delete_action">Delete</string>
     <string name="checklist_item_attachment_link">Add attachment link</string>

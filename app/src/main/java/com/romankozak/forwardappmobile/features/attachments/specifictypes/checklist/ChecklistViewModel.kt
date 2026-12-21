@@ -283,10 +283,6 @@ class ChecklistViewModel
             normalizeOrder(reordered)
         }
 
-        fun onSelectAllItems() {
-            markAll(isChecked = true)
-        }
-
         fun setSelectionMode(enabled: Boolean) {
             _uiState.update {
                 it.copy(
