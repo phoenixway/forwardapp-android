@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -37,9 +38,25 @@ class MagicBoxSharedActionsUiTest {
             GlobalCreateActionsHost(true, {}, { error("No create") }, { error("No create") }, {}, {}, {},
                 remember { SnackbarHostState() }, semanticEntityCreationViewModel = model)
         } }
-        listOf("Семантична сутність", "Новий контекст", "Новий документ", "Нагадування").forEach {
+        listOf("Семантична сутність", "Робочий простір", "Новий документ", "Нагадування").forEach {
             ui.onNodeWithText(it).assertExists()
         }
+        verify(exactly = 0) { model.create() }
+    }
+
+    @Test fun `semantic creation dialog offers an unchecked Workspace option`() {
+        val model = semantic()
+        ui.setContent { MaterialTheme {
+            var showSheet by remember { mutableStateOf(true) }
+            GlobalCreateActionsHost(showSheet, { showSheet = false }, {}, { null }, {}, {}, {},
+                remember { SnackbarHostState() }, semanticEntityCreationViewModel = model)
+        } }
+        ui.onNodeWithText("Семантична сутність").performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText("Нова семантична сутність").assertExists()
+        ui.onNodeWithText("Створити робочий простір, що втілює цю сутність")
+            .assertIsOff()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        verify(exactly = 1) { model.setCreateEmbodyingWorkspace(true) }
         verify(exactly = 0) { model.create() }
     }
 

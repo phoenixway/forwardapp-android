@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.romankozak.forwardappmobile.data.orientation.CanonicalAspectRepository
 import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationRepository
+import com.romankozak.forwardappmobile.data.workspace.SemanticEmbodyingWorkspaceCoordinator
 import com.romankozak.forwardappmobile.features.semantic.SemanticEntityClass
 import com.romankozak.forwardappmobile.features.semantic.creatableOrientationKinds
 import com.romankozak.forwardappmobile.shared.core.models.orientation.OrientationKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -20,6 +22,7 @@ data class SemanticEntityCreationUiState(
     val name: String = "",
     val entityClass: SemanticEntityClass = SemanticEntityClass.ORIENTATION,
     val orientationKind: OrientationKind? = null,
+    val createEmbodyingWorkspace: Boolean = false,
     val isSaving: Boolean = false,
     val errorMessage: String? = null,
 ) {
@@ -34,6 +37,7 @@ sealed interface SemanticEntityCreationEvent {
     data class Created(
         val id: String,
         val entityClass: SemanticEntityClass,
+        val workspaceCreated: Boolean = false,
     ) : SemanticEntityCreationEvent
 }
 
@@ -43,6 +47,7 @@ class SemanticEntityCreationViewModel
     constructor(
         private val orientationRepository: CanonicalOrientationRepository,
         private val aspectRepository: CanonicalAspectRepository,
+        private val embodyingWorkspaceCoordinator: SemanticEmbodyingWorkspaceCoordinator,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(SemanticEntityCreationUiState())
         val uiState = _uiState.asStateFlow()
@@ -69,6 +74,10 @@ class SemanticEntityCreationViewModel
             _uiState.update { it.copy(orientationKind = kind, errorMessage = null) }
         }
 
+        fun setCreateEmbodyingWorkspace(enabled: Boolean) {
+            _uiState.update { it.copy(createEmbodyingWorkspace = enabled, errorMessage = null) }
+        }
+
         fun reset() {
             if (!_uiState.value.isSaving) {
                 _uiState.value = SemanticEntityCreationUiState()
@@ -83,20 +92,18 @@ class SemanticEntityCreationViewModel
             viewModelScope.launch {
                 runCatching {
                     val normalizedName = request.name.trim()
-                    when (request.entityClass) {
-                        SemanticEntityClass.ORIENTATION ->
-                            orientationRepository.createOrientation(
-                                kind = requireNotNull(request.orientationKind),
-                                title = normalizedName,
-                            )
-
-                        SemanticEntityClass.ASPECT ->
-                            aspectRepository.create(title = normalizedName)
+                    if (request.createEmbodyingWorkspace) {
+                        embodyingWorkspaceCoordinator.createWithNewSubject(normalizedName) {
+                            createSubject(request, normalizedName)
+                        }
+                    } else {
+                        createSubject(request, normalizedName)
                     }
                 }.onSuccess { id ->
-                    _events.emit(SemanticEntityCreationEvent.Created(id, request.entityClass))
+                    _events.emit(SemanticEntityCreationEvent.Created(id, request.entityClass, request.createEmbodyingWorkspace))
                     _uiState.value = SemanticEntityCreationUiState()
                 }.onFailure { failure ->
+                    if (failure is CancellationException) throw failure
                     _uiState.update {
                         it.copy(
                             isSaving = false,
@@ -106,4 +113,16 @@ class SemanticEntityCreationViewModel
                 }
             }
         }
+
+        private suspend fun createSubject(request: SemanticEntityCreationUiState, name: String): String =
+            when (request.entityClass) {
+                SemanticEntityClass.ORIENTATION ->
+                    orientationRepository.createOrientation(
+                        kind = requireNotNull(request.orientationKind),
+                        title = name,
+                    )
+
+                SemanticEntityClass.ASPECT ->
+                    aspectRepository.create(title = name)
+            }
     }

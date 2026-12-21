@@ -4,7 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -18,7 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.romankozak.forwardappmobile.features.semantic.SemanticEntityClass
 import com.romankozak.forwardappmobile.features.semantic.creatableOrientationKinds
@@ -31,6 +38,7 @@ fun SemanticEntityCreationDialog(
     onNameChange: (String) -> Unit,
     onEntityClassChange: (SemanticEntityClass) -> Unit,
     onOrientationKindChange: (OrientationKind) -> Unit,
+    onCreateEmbodyingWorkspaceChange: (Boolean) -> Unit,
     onCreate: () -> Unit,
     onDismiss: () -> Unit,
     allowedClasses: Set<SemanticEntityClass> = SemanticEntityClass.entries.toSet(),
@@ -39,7 +47,10 @@ fun SemanticEntityCreationDialog(
         onDismissRequest = { if (!state.isSaving) onDismiss() },
         title = { Text("Нова семантична сутність") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 OutlinedTextField(
                     value = state.name,
                     onValueChange = onNameChange,
@@ -56,6 +67,26 @@ fun SemanticEntityCreationDialog(
                     onKindChange = onOrientationKindChange,
                     allowedClasses = allowedClasses,
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = state.createEmbodyingWorkspace,
+                            enabled = !state.isSaving,
+                            role = Role.Checkbox,
+                            onValueChange = onCreateEmbodyingWorkspaceChange,
+                        )
+                        .padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = state.createEmbodyingWorkspace,
+                        onCheckedChange = null,
+                        enabled = !state.isSaving,
+                    )
+                    Text("Створити робочий простір, що втілює цю сутність")
+                }
                 state.errorMessage?.let { Text(it) }
             }
         },

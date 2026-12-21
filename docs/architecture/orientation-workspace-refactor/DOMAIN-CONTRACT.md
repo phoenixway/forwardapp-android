@@ -800,6 +800,14 @@ PASS; Room 200 unchanged, no transport format or schema change. Native identity
 and binding round-trip through canonical JSON Restore/Merge. Physical acceptance
 remains pending.
 
+### Global Create -> new semantic entity with optional Workspace
+
+The global Create dialog can create an Orientation or Aspect together with a
+same-named standalone Workspace and a primary `EMBODIES` binding. The option
+defaults to off. When enabled, the existing canonical writers commit all three
+records in one Room transaction. The Workspace has no Context or H1 placement.
+Success opens the semantic editor by the new subject ID.
+
 ### Explicit Workspace -> semantic bootstrap (R2D.5B)
 
 The canonical Workspace action sheet can create a **new** Orientation or Aspect

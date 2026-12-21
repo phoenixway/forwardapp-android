@@ -77,9 +77,10 @@ fun GlobalCreateActionsHost(
                     coroutineScope.launch {
                         snackbarHostState.showSnackbar(
                             message =
-                                when (event.entityClass) {
-                                    SemanticEntityClass.ORIENTATION -> "Орієнтир створено"
-                                    SemanticEntityClass.ASPECT -> "Аспект створено"
+                                when {
+                                    event.workspaceCreated -> "Сутність і робочий простір створено"
+                                    event.entityClass == SemanticEntityClass.ORIENTATION -> "Орієнтир створено"
+                                    else -> "Аспект створено"
                                 },
                             duration = SnackbarDuration.Short,
                         )
@@ -222,6 +223,7 @@ fun GlobalCreateActionsHost(
             onNameChange = semanticEntityCreationViewModel::setName,
             onEntityClassChange = semanticEntityCreationViewModel::setEntityClass,
             onOrientationKindChange = semanticEntityCreationViewModel::setOrientationKind,
+            onCreateEmbodyingWorkspaceChange = semanticEntityCreationViewModel::setCreateEmbodyingWorkspace,
             onCreate = semanticEntityCreationViewModel::create,
             onDismiss = {
                 semanticEntityCreationViewModel.reset()

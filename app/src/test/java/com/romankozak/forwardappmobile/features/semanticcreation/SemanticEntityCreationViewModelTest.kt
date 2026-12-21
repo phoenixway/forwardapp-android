@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.features.semanticcreation
 
 import com.romankozak.forwardappmobile.data.orientation.CanonicalAspectRepository
 import com.romankozak.forwardappmobile.data.orientation.CanonicalOrientationRepository
+import com.romankozak.forwardappmobile.data.workspace.SemanticEmbodyingWorkspaceCoordinator
 import com.romankozak.forwardappmobile.features.semantic.SemanticEntityClass
 import com.romankozak.forwardappmobile.features.semantic.creatableOrientationKinds
 import com.romankozak.forwardappmobile.shared.core.models.orientation.OrientationKind
@@ -105,6 +106,7 @@ class SemanticEntityCreationViewModelTest {
 
             coVerify(exactly = 1) { aspectRepository.create("Health", null, null, any()) }
             coVerify(exactly = 0) { orientationRepository.createOrientation(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { workspaceCoordinator.createWithNewSubject(any(), any()) }
             assertNull(viewModel.uiState.value.orientationKind)
         }
 
@@ -131,6 +133,7 @@ class SemanticEntityCreationViewModelTest {
 
     private val orientationRepository = mockk<CanonicalOrientationRepository>()
     private val aspectRepository = mockk<CanonicalAspectRepository>()
+    private val workspaceCoordinator = mockk<SemanticEmbodyingWorkspaceCoordinator>()
 
-    private fun viewModel() = SemanticEntityCreationViewModel(orientationRepository, aspectRepository)
+    private fun viewModel() = SemanticEntityCreationViewModel(orientationRepository, aspectRepository, workspaceCoordinator)
 }

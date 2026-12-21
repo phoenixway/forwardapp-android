@@ -81,6 +81,39 @@ class SemanticEmbodyingWorkspaceRoomTest {
         }
     }
 
+    @Test fun `new subject and Workspace commit together with primary EMBODIES`() = runBlocking<Unit> {
+        for (type in ManagedSubjectType.entries) SemanticDeletionRoomFixture().use { f ->
+            val subjectId = command(f).createWithNewSubject("Meaning") {
+                if (type == ManagedSubjectType.ORIENTATION) f.orientation() else f.aspects.create("Meaning")
+            }
+            val subject = f.dao.getAllManagedSubjects().single()
+            val workspace = f.db.workspaceDao().getAll().single()
+            val binding = f.dao.getAllWorkspaceBindings().single()
+            assertThat(subject.id).isEqualTo(subjectId)
+            assertThat(subject.subjectType).isEqualTo(type.name)
+            assertThat(workspace.nameOverride).isEqualTo(subject.title)
+            assertThat(workspace.sourceContextId).isNull()
+            assertThat(binding.subjectId).isEqualTo(subjectId)
+            assertThat(binding.workspaceId).isEqualTo(workspace.id)
+            assertThat(binding.bindingType).isEqualTo("EMBODIES")
+            assertThat(binding.isPrimary).isTrue()
+            assertThat(f.db.hierarchyPlacementDao().getAll()).isEmpty()
+            assertThat(f.db.contextDao().getAllRaw()).isEmpty()
+        }
+    }
+
+    @Test fun `late binding failure also rolls back the new semantic subject`() = runBlocking<Unit> {
+        SemanticDeletionRoomFixture().use { f ->
+            f.db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER reject_embodies BEFORE INSERT ON workspace_bindings BEGIN SELECT RAISE(ABORT, 'binding failure'); END",
+            )
+            val before = f.rows()
+            val result = runCatching { command(f).createWithNewSubject("Meaning") { f.orientation() } }
+            assertThat(result.exceptionOrNull()).hasMessageThat().contains("binding failure")
+            assertThat(f.rows()).isEqualTo(before)
+        }
+    }
+
     @Test fun `stale deleted wrong-class missing subject and blank name fail without partial writes`() = runBlocking<Unit> {
         SemanticDeletionRoomFixture().use { f ->
             val id = f.orientation()

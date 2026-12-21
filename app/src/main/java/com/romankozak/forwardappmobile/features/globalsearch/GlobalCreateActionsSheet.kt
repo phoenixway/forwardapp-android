@@ -97,8 +97,8 @@ internal fun CreateFromSearchBottomSheet(
                 )
             }
             CreateSearchActionRow(
-                title = "Новий контекст",
-                subtitle = "Окремий контекст у корені",
+                title = "Робочий простір",
+                subtitle = "Окремий робочий простір у корені",
                 icon = Icons.Default.AccountTree,
                 accentColor = MaterialTheme.colorScheme.tertiary,
                 onClick = onCreateContext,

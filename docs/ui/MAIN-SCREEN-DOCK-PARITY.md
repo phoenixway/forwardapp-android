@@ -97,8 +97,8 @@ review, D = device workflow pending. S alone does not prove physical parity.
 | Deck sparkle | Short tap: onNavigateToGlobalSearch; long press: existing Recents sheet | G | Dock slot 3, every main-screen tab | H/S/D |
 | Deck plus | onShowCreateActions; MainScreenLayout.showGlobalCreateSheet | G | Dock slot 4, never contextual submit | H/S/D |
 | Deck MoreVert | CommandDeckMoreActionButton; global sheet state | G | Dock slot 5 | H/S/D |
-| Global create Workspace | GlobalCreateActionsHost.onCreateContext, existing dialog | G | Same global create host | S/D |
-| Global create semantic entity | SemanticEntityCreationViewModel + exact editor event | G | Same host | S/D |
+| Global create Workspace | «Робочий простір» → GlobalCreateActionsHost.onCreateContext, existing dialog | G | Same global create host | S/D |
+| Global create semantic entity | SemanticEntityCreationViewModel + exact editor event | G | Same host, with an opt-in same-named Workspace linked by primary EMBODIES | S/D |
 | Global create document/note | ConnectionsCreateActionsDialog -> canonical note or LinkedTargetsPickerDialog create action | G | Same host, all document/checklist/music/web/Obsidian options retained | S/D |
 | Global create reminder | timestamp dialog -> onCreateReminder | G | Same host | S/D |
 | More: Recents | NewRecentListsSheet: open exact item / pin | G | Global More, every tab | S/D |

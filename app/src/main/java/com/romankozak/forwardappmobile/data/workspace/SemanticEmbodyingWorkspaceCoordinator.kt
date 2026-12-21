@@ -16,7 +16,7 @@ data class EmbodyingWorkspaceRequest(
     val description: String?,
 )
 
-/** Product composition only: both canonical family authorities join this Room transaction. */
+/** Composes canonical subject, Workspace, and binding commands in one Room transaction. */
 @Singleton
 class SemanticEmbodyingWorkspaceCoordinator @Inject constructor(
     private val database: AppDatabase,
@@ -31,9 +31,27 @@ class SemanticEmbodyingWorkspaceCoordinator @Inject constructor(
         require(dao.getAllWorkspaceBindings().none {
             !it.isDeleted && it.subjectId == subject.id && it.bindingType == WorkspaceBindingType.EMBODIES.name
         }) { "Сутність уже має embodying workspace" }
-        val id = workspaces.createIdentity(request.name, request.description, now)
+        createWorkspaceAndBind(subject.id, request.name, request.description, now)
+    }
+
+    internal suspend fun createWithNewSubject(
+        name: String,
+        createSubject: suspend () -> String,
+    ): String = database.withTransaction {
+        val subjectId = createSubject()
+        createWorkspaceAndBind(subjectId, name, description = null, now = System.currentTimeMillis())
+        subjectId
+    }
+
+    private suspend fun createWorkspaceAndBind(
+        subjectId: String,
+        name: String,
+        description: String?,
+        now: Long,
+    ): String {
+        val id = workspaces.createIdentity(name, description, now)
         // Canonical binding authority also validates the live subtype and EMBODIES uniqueness.
-        bindings.bind(subject.id, id, WorkspaceBindingType.EMBODIES, now)
-        id
+        bindings.bind(subjectId, id, WorkspaceBindingType.EMBODIES, now)
+        return id
     }
 }
