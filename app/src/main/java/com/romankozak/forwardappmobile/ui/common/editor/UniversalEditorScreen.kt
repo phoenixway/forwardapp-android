@@ -805,7 +805,8 @@ private fun rememberEditorDerivedState(
         }
     val sourceLines = remember(args.content.text) { args.content.text.lines() }
     val firstLine = sourceLines.firstOrNull().orEmpty()
-    val showDocumentTitle = args.useFirstLineAsTitle && firstLine.isNotBlank()
+    val showDocumentTitle =
+        args.useFirstLineAsTitle && firstLine.isNotBlank() && MarkdownCheckbox.parse(firstLine) == null
     val documentTitle = if (showDocumentTitle) NoteTitleExtractor.extract(args.content.text) else ""
     val readModeSource =
         if (showDocumentTitle) {
@@ -1312,7 +1313,7 @@ private fun saveCollapsedHeadings(
     prefs.edit().putString(FOLDING_PREFS_PREFIX + persistenceKey, serialized).apply()
 }
 
-private class ListVisualTransformation(
+internal class ListVisualTransformation(
     private val collapsedHeadingLines: Set<Int>,
     private val textColor: Color,
     private val accentColor: Color,
@@ -1390,8 +1391,7 @@ private fun AnnotatedString.Builder.appendTransformedLine(
         || appendHeadingLine(line, originalIndex, context)
         || appendBulletLine(line, context)
         || appendNumberedLine(line, context)
-        || appendCheckboxLine(line, checked = false, context = context)
-        || appendCheckboxLine(line, checked = true, context = context)
+        || appendCheckboxLine(line, context)
         || appendInlineAnnotatedLine(line, context)
 }
 
@@ -1459,18 +1459,16 @@ private fun AnnotatedString.Builder.appendNumberedLine(
 
 private fun AnnotatedString.Builder.appendCheckboxLine(
     line: String,
-    checked: Boolean,
     context: ReadTransformationContext,
 ): Boolean {
-    val regex =
-        if (checked) {
-            Regex("""^(\s*)-\s\[x\]\s(.*)""", RegexOption.IGNORE_CASE)
-        } else {
-            Regex("""^(\s*)-\s\[\s\]\s(.*)""")
-        }
-    val match = regex.find(line) ?: return false
-    val (indent, content) = match.destructured
-    appendPrefixedContent(indent = indent, prefix = if (checked) "☑ " else "☐ ", content = content, context = context)
+    val checkbox = MarkdownCheckbox.parse(line) ?: return false
+    val marker = if (checkbox.checked) "☑" else "☐"
+    appendPrefixedContent(
+        indent = checkbox.indent,
+        prefix = if (checkbox.content.isEmpty()) marker else "$marker ",
+        content = checkbox.content,
+        context = context,
+    )
     return true
 }
 

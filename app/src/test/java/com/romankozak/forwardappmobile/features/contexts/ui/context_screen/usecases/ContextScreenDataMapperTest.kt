@@ -391,6 +391,34 @@ class ContextScreenDataMapperTest {
     }
 
     @Test
+    fun `live Workspace route projects capabilities without canonical presentation ownership`() {
+        val id = "context-backed-workspace"
+        val backlog = activeBacklog(id)
+        val snapshot = emptySnapshot(
+            workspaceCapabilities = listOf(
+                backlog,
+                backlog.copy(id = "inbox-$id", capabilityType = WorkspaceCapabilityType.INBOX.name),
+            ),
+        )
+        val mapper = ContextScreenDataMapper()
+        val workspaceSnapshot = snapshot.copy(hasLiveWorkspaceOnCanonicalRoute = true)
+
+        val workspace = mapper.map(id, workspaceSnapshot)
+        assertEquals(true, workspace.canonicalCapabilityOverrides[CapabilityId("backlog")])
+        assertEquals(true, workspace.canonicalCapabilityOverrides[CapabilityId("inbox")])
+        assertEquals(true, workspace.canonicalCapabilityOverrides[CapabilityId("dashboard")])
+        assertEquals(true, workspace.canonicalCapabilityOverrides[CapabilityId("relations")])
+        assertTrue(workspace.suppressPresetCapabilityDerivation)
+
+        val disabled = mapper.map(id, workspaceSnapshot.copy(workspaceCapabilities = listOf(backlog)))
+        assertEquals(false, disabled.canonicalCapabilityOverrides[CapabilityId("inbox")])
+
+        val legacy = mapper.map(id, snapshot)
+        assertTrue(legacy.canonicalCapabilityOverrides.isEmpty())
+        assertFalse(legacy.suppressPresetCapabilityDerivation)
+    }
+
+    @Test
     fun `ordinary Context receives no System canonical overrides`() {
         val loaded =
             ContextScreenDataMapper().map(

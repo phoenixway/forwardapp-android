@@ -84,6 +84,8 @@ class ContextScreenDataObserver(
                     dependencies.workspacePresentationPreferencesRepository
                         .observeCanonicalOrNull(contextId)
                         .map { preferences -> preferences ?: WorkspacePresentationPreferences() },
+                    if (canonicalWorkspaceRoute) dependencies.canonicalWorkspaceRepository.observeLiveWorkspace(contextId)
+                    else flowOf(false),
                 ) { args: Array<Any?> ->
                     val loaded = BacklogAddTrace.measureWorkspace(contextId, "observer.map") { mapper.map(
                         contextId = contextId,

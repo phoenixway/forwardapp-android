@@ -6,7 +6,7 @@ import com.romankozak.forwardappmobile.shared.core.models.orientation.WorkspaceC
 
 /** Native capability: admit the view without inventing a legacy capability mapping. */
 internal fun ContextScreenDataSnapshot.canonicalRelationsViewOverride(workspaceId: String): Map<CapabilityId, Boolean> {
-    if (!hasCanonicalWorkspaceOwner || presentation?.id != workspaceId) return emptyMap()
+    if (!hasWorkspaceViewAuthority(workspaceId)) return emptyMap()
     val coreInstances = workspaceCapabilities.filter {
         it.workspaceId == workspaceId && it.instanceKey == "default" &&
             it.capabilityType in setOf(WorkspaceCapabilityType.DASHBOARD.name, WorkspaceCapabilityType.RELATIONS.name)

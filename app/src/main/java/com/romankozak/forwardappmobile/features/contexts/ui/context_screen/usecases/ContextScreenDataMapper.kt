@@ -131,8 +131,12 @@ private fun ContextScreenDataSnapshot.hasCanonicalOrdinaryCapabilityAuthority(
     contextId: String,
 ): Boolean =
     !SystemContexts.isSystem(ContextId(contextId)) &&
-        presentation?.id == contextId &&
-        hasCanonicalWorkspaceOwner
+        hasWorkspaceViewAuthority(contextId)
+
+// The Workspace route is keyed by the live Workspace row. Presentation
+// ownership can still belong to a compatibility Context.
+internal fun ContextScreenDataSnapshot.hasWorkspaceViewAuthority(workspaceId: String): Boolean =
+    hasLiveWorkspaceOnCanonicalRoute || (presentation?.id == workspaceId && hasCanonicalWorkspaceOwner)
 
 private fun ContextScreenDataSnapshot.canonicalOrdinaryCapabilityOverrides(
     contextId: String,
@@ -198,6 +202,7 @@ data class ContextScreenDataSnapshot(
     val presentation: ContextPresentation? = null,
     val presentationUniverse: List<ContextPresentation> = emptyList(),
     val rawContexts: List<Context> = emptyList(),
+    val hasLiveWorkspaceOnCanonicalRoute: Boolean = false,
 ) {
     companion object {
         @Suppress("UNCHECKED_CAST")
@@ -235,6 +240,7 @@ data class ContextScreenDataSnapshot(
                 presentation = contextReadModel?.presentation,
                 presentationUniverse = contextReadModel?.presentationUniverse.orEmpty(),
                 rawContexts = contextReadModel?.rawContexts.orEmpty(),
+                hasLiveWorkspaceOnCanonicalRoute = args.getOrNull(LIVE_WORKSPACE_ON_CANONICAL_ROUTE_INDEX) == true,
             )
         }
     }
@@ -483,6 +489,7 @@ private const val SYSTEM_INBOX_DIRECTION_STATE_INDEX = 16
 private const val SYSTEM_REMAINING_CAPABILITY_STATE_INDEX = 17
 private const val SYSTEM_BACKLOG_LIFECYCLE_STATE_INDEX = 18
 private const val PRESENTATION_PREFERENCES_INDEX = 19
+private const val LIVE_WORKSPACE_ON_CANONICAL_ROUTE_INDEX = 20
 private const val PROJECT_ITEM_TYPE = "PROJECT"
 private const val LEGACY_LINK_ITEM_TYPE = "LINK"
 private const val DEFAULT_CONTEXT_NAME = "Context"

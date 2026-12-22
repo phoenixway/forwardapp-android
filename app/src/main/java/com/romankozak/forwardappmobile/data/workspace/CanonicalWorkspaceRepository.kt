@@ -5,6 +5,7 @@ import com.romankozak.forwardappmobile.core.context.ContextId
 import com.romankozak.forwardappmobile.core.context.SystemContexts
 import com.romankozak.forwardappmobile.core.data.models.entities.orientation.WorkspaceEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.romankozak.forwardappmobile.data.hierarchy.HierarchyPlacementLifecycleCoordinator
 import com.romankozak.forwardappmobile.data.hierarchy.CanonicalHierarchyPlacementRepository
@@ -70,6 +71,9 @@ class CanonicalWorkspaceRepository
 
         suspend fun hasLiveWorkspace(id: String): Boolean =
             workspaceDao.getById(id)?.let { !it.isDeleted } ?: false
+
+        internal fun observeLiveWorkspace(id: String): Flow<Boolean> =
+            workspaceDao.observeById(id).map { it?.isDeleted == false }.distinctUntilChanged()
 
         fun observeProperties(id: String): Flow<WorkspacePropertiesSnapshot?> =
             workspaceDao.observeById(id).map { workspace ->
