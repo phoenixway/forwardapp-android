@@ -18,4 +18,6 @@ data class Reminder(
     @SerializedName("syncedAt") val syncedAt: Long? = null,
     @SerializedName("isDeleted") val isDeleted: Boolean = false,
     @SerializedName("version") val version: Long = 0,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("description") val description: String? = null,
 )

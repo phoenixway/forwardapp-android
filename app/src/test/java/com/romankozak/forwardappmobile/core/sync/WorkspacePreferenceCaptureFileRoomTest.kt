@@ -62,7 +62,7 @@ class WorkspacePreferenceCaptureFileRoomTest {
         }
         val generation = withOpenDatabase { db ->
             val journal = capture(db)
-            assertEquals(211, db.openHelper.readableDatabase.version)
+            assertEquals(212, db.openHelper.readableDatabase.version)
             db.openHelper.readableDatabase.query("SELECT count(*) FROM workspace_preference_conflicts").use {
                 assertTrue(it.moveToFirst())
                 assertEquals(0, it.getInt(0))

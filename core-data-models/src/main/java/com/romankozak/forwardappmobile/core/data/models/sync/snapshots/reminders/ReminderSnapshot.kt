@@ -12,5 +12,7 @@ data class ReminderSnapshot(
     @SerializedName("snoozeUntil") val snoozeUntil: Long?,
     @SerializedName("updatedAt") val updatedAt: Long,
     @SerializedName("isDeleted") val isDeleted: Boolean,
-    @SerializedName("version") val version: Long
+    @SerializedName("version") val version: Long,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("description") val description: String? = null,
 )

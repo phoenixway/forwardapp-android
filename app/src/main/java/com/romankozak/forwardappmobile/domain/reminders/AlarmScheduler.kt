@@ -95,6 +95,11 @@ class AlarmScheduler
                                 val mission = reminder.entityId.toLongOrNull()?.let { missionRepository.getMissionById(it) }
                                 Triple(mission?.title, mission?.description, "🛰")
                             }
+                            "REMINDER" -> Triple(
+                                reminder.title ?: "Нагадування",
+                                reminder.description ?: "Час нагадування настав",
+                                "🔔",
+                            )
                             else -> Triple("Reminder", "You have a reminder", "🔔")
                         }
                     putExtra(ReminderBroadcastReceiver.EXTRA_GOAL_TEXT, title)

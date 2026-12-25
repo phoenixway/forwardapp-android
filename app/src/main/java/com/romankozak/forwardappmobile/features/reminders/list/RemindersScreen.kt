@@ -273,7 +273,7 @@ private fun SimpleReminderItem(
             )
             Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(
-                    text = "Нагадування",
+                    text = reminder.title ?: reminder.description ?: "Нагадування",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )

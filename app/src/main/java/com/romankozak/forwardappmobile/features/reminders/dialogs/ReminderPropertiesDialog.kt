@@ -15,6 +15,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -56,18 +59,12 @@ private const val DEFAULT_REMINDER_HOUR = 9
 private const val ZERO_MINUTES = 0L
 private const val ZERO_SECONDS = 0
 private const val ZERO_MILLIS = 0
-private const val HOURS_PER_DAY = 24
-private const val MINUTES_PER_HOUR = 60
 private const val DELETE_ICON_SIZE = 18
 private const val BUTTON_ICON_SIZE = 20
 private const val COMPACT_ICON_SIZE = 18
 private const val INPUT_CARD_PADDING = 12
 private const val SECTION_SPACING = 12
 private const val CHIP_SPACING = 8
-private const val DEFAULT_TIME_PATTERN = "%02d:%02d"
-private const val DEFAULT_TIME_PLACEHOLDER = "14:30"
-private const val INVALID_TIME_ERROR = "Невірний формат часу"
-private const val OUT_OF_RANGE_TIME_ERROR = "Години 0-23, хвилини 0-59"
 private const val REMINDER_TIME_PATTERN = "dd MMM, HH:mm"
 private const val PRESET_FIVE_MINUTES = 5L
 private const val PRESET_TEN_MINUTES = 10L
@@ -91,19 +88,15 @@ fun ReminderPropertiesDialog(
     onSetReminder: (time: Long) -> Unit,
     onRemoveReminder: ((String) -> Unit)? = null,
     currentReminders: List<Reminder> = emptyList(),
+    contentFields: @Composable () -> Unit = {},
 ) {
     val datePickerState = rememberDatePickerState()
-    var timeText by remember {
-        val now = Calendar.getInstance()
-        mutableStateOf(
-            String.format(
-                DEFAULT_TIME_PATTERN,
-                now.get(Calendar.HOUR_OF_DAY),
-                now.get(Calendar.MINUTE),
-            ),
-        )
-    }
-    var timeError by remember { mutableStateOf<String?>(null) }
+    val now = remember { Calendar.getInstance() }
+    val timeState = rememberTimePickerState(
+        initialHour = now.get(Calendar.HOUR_OF_DAY),
+        initialMinute = now.get(Calendar.MINUTE),
+        is24Hour = true,
+    )
 
     var customValue by remember { mutableStateOf(DEFAULT_CUSTOM_VALUE) }
     var selectedUnit by remember { mutableStateOf(TimeUnit.MINUTES) }
@@ -122,6 +115,8 @@ fun ReminderPropertiesDialog(
         },
         text = {
             ReminderDialogContent(
+                contentFields = contentFields,
+                timeState = timeState,
                 currentReminders = currentReminders,
                 onRemoveReminder = onRemoveReminder,
                 selectedTab = selectedTab,
@@ -132,17 +127,10 @@ fun ReminderPropertiesDialog(
                     onDismiss()
                 },
                 datePickerState = datePickerState,
-                timeText = timeText,
-                timeError = timeError,
-                onTimeChange = {
-                    timeText = it
-                    timeError = null
-                },
                 onExactDateSet = { dateMillis, hour, minute ->
                     onSetReminder(buildReminderTime(dateMillis, hour, minute))
                     onDismiss()
                 },
-                onTimeValidationError = { timeError = it },
                 customValue = customValue,
                 onCustomValueChange = { customValue = it },
                 selectedUnit = selectedUnit,
@@ -164,6 +152,8 @@ fun ReminderPropertiesDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReminderDialogContent(
+    contentFields: @Composable () -> Unit,
+    timeState: TimePickerState,
     currentReminders: List<Reminder>,
     onRemoveReminder: ((String) -> Unit)?,
     selectedTab: Int,
@@ -171,11 +161,7 @@ private fun ReminderDialogContent(
     quickPresets: List<ReminderPreset>,
     onQuickPresetSelect: (Long, Boolean) -> Unit,
     datePickerState: DatePickerState,
-    timeText: String,
-    timeError: String?,
-    onTimeChange: (String) -> Unit,
     onExactDateSet: (Long, Int, Int) -> Unit,
-    onTimeValidationError: (String) -> Unit,
     customValue: String,
     onCustomValueChange: (String) -> Unit,
     selectedUnit: TimeUnit,
@@ -189,6 +175,7 @@ private fun ReminderDialogContent(
                 .fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(SECTION_SPACING.dp),
     ) {
+        contentFields()
         if (currentReminders.isNotEmpty()) {
             CurrentRemindersSection(
                 reminders = currentReminders,
@@ -210,12 +197,9 @@ private fun ReminderDialogContent(
                 )
             1 ->
                 ExactDateSection(
+                    timeState = timeState,
                     datePickerState = datePickerState,
-                    timeText = timeText,
-                    timeError = timeError,
-                    onTimeChange = onTimeChange,
                     onSet = onExactDateSet,
-                    onTimeValidationError = onTimeValidationError,
                 )
             else ->
                 IntervalSection(
@@ -282,12 +266,9 @@ private fun QuickPresetsSection(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExactDateSection(
+    timeState: TimePickerState,
     datePickerState: DatePickerState,
-    timeText: String,
-    timeError: String?,
-    onTimeChange: (String) -> Unit,
     onSet: (dateMillis: Long, hour: Int, minute: Int) -> Unit,
-    onTimeValidationError: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(SECTION_SPACING.dp)) {
         Text(
@@ -326,38 +307,12 @@ private fun ExactDateSection(
                     )
                 }
 
-                OutlinedTextField(
-                    value = timeText,
-                    onValueChange = onTimeChange,
-                    label = { Text("Час (HH:MM)") },
-                    placeholder = { Text(DEFAULT_TIME_PLACEHOLDER) },
-                    isError = timeError != null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    supportingText = {
-                        val helper = timeError ?: "Вкажіть час у форматі 24г, напр. 08:15"
-                        Text(
-                            helper,
-                            color =
-                                if (timeError != null) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
+                TimeInput(state = timeState)
 
                 Button(
                     onClick = {
                         val dateMillis = datePickerState.selectedDateMillis ?: System.currentTimeMillis()
-                        val (h, m, error) = parseHourMinute(timeText)
-                        if (error != null) {
-                            onTimeValidationError(error)
-                            return@Button
-                        }
-                        onSet(dateMillis, h, m)
+                        onSet(dateMillis, timeState.hour, timeState.minute)
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -543,25 +498,6 @@ private fun getUnitName(unit: TimeUnit): String {
     }
 }
 
-private fun parseHourMinute(input: String): Triple<Int, Int, String?> {
-    val trimmed = input.trim()
-    val parts = trimmed.split(":")
-    val hour = parts.getOrNull(0)?.toIntOrNull()
-    val minute = parts.getOrNull(1)?.toIntOrNull()
-    val error =
-        when {
-            parts.size != 2 -> INVALID_TIME_ERROR
-            hour == null || minute == null -> INVALID_TIME_ERROR
-            hour !in 0 until HOURS_PER_DAY || minute !in 0 until MINUTES_PER_HOUR -> OUT_OF_RANGE_TIME_ERROR
-            else -> null
-        }
-
-    return if (error == null) {
-        Triple(hour ?: 0, minute ?: 0, null)
-    } else {
-        Triple(0, 0, error)
-    }
-}
 
 private fun buildQuickPresets(): List<ReminderPreset> =
     listOf(

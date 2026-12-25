@@ -32,6 +32,8 @@ class ReminderRepository
             entityId: String,
             entityType: String,
             reminderTime: Long,
+            title: String? = null,
+            description: String? = null,
         ) {
             val now = System.currentTimeMillis()
             val existingReminders = reminderDao.getActiveRemindersForEntity(entityId, entityType)
@@ -44,6 +46,8 @@ class ReminderRepository
                     entityId = entityId,
                     entityType = entityType,
                     reminderTime = reminderTime,
+                    title = title,
+                    description = description,
                     status = "SCHEDULED",
                     creationTime = now,
                     updatedAt = now,

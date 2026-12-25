@@ -41,7 +41,7 @@ fun GlobalCreateActionsHost(
     onCreateDocument: suspend (NewDocumentDraft) -> String?,
     onCreateCanonicalNote: () -> Unit,
     onSemanticEntityCreated: (String) -> Unit,
-    onCreateReminder: (Long) -> Unit,
+    onCreateReminder: (Long, String?, String?) -> Unit,
     snackbarHostState: SnackbarHostState,
     request: GlobalCreateRequest? = null,
     onRequestConsumed: () -> Unit = {},
@@ -169,10 +169,26 @@ fun GlobalCreateActionsHost(
         )
     }
     if (showCreateReminderDialog) {
+        var title by rememberSaveable { mutableStateOf("") }
+        var description by rememberSaveable { mutableStateOf("") }
         ReminderPropertiesDialog(
+            contentFields = {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Заголовок") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Текст нагадування") },
+                    maxLines = 3,
+                )
+            },
             onDismiss = { showCreateReminderDialog = false },
             onSetReminder = { timestamp ->
-                onCreateReminder(timestamp)
+                onCreateReminder(timestamp, title.trim().ifEmpty { null }, description.trim().ifEmpty { null })
                 showCreateReminderDialog = false
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar(

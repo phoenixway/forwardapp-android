@@ -264,7 +264,10 @@ fun RecentItem.toSnapshot(): RecentProjectEntrySnapshot {
     return RecentProjectEntrySnapshot(contextId = target, timestamp = lastAccessed)
 }
 
-fun Reminder.toSnapshot(): ReminderSnapshot = ReminderSnapshot(id, entityId, entityType, reminderTime, status, creationTime, snoozeUntil, updatedAt ?: creationTime, isDeleted, version)
+fun Reminder.toSnapshot(): ReminderSnapshot = ReminderSnapshot(
+    id, entityId, entityType, reminderTime, status, creationTime, snoozeUntil,
+    updatedAt ?: creationTime, isDeleted, version, title, description,
+)
 fun ReminderSnapshot.toEntity(): Reminder = Reminder(
     id,
     entityId,
@@ -275,7 +278,9 @@ fun ReminderSnapshot.toEntity(): Reminder = Reminder(
     snoozeUntil,
     updatedAt,
     isDeleted = isDeleted,
-    version = version
+    version = version,
+    title = title,
+    description = description,
 )
 
 // File: SnapshotMapper.kt

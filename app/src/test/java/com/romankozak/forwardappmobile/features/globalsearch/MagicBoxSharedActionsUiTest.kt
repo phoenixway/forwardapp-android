@@ -35,7 +35,7 @@ class MagicBoxSharedActionsUiTest {
     @Test fun `shared creation menu includes semantic Workspace document reminder without executing creation`() {
         val model = semantic()
         ui.setContent { MaterialTheme {
-            GlobalCreateActionsHost(true, {}, { error("No create") }, { error("No create") }, {}, {}, {},
+            GlobalCreateActionsHost(true, {}, { error("No create") }, { error("No create") }, {}, {}, { _, _, _ -> },
                 remember { SnackbarHostState() }, semanticEntityCreationViewModel = model)
         } }
         listOf("Семантична сутність", "Робочий простір", "Новий документ", "Нагадування").forEach {
@@ -48,7 +48,7 @@ class MagicBoxSharedActionsUiTest {
         val model = semantic()
         ui.setContent { MaterialTheme {
             var showSheet by remember { mutableStateOf(true) }
-            GlobalCreateActionsHost(showSheet, { showSheet = false }, {}, { null }, {}, {}, {},
+            GlobalCreateActionsHost(showSheet, { showSheet = false }, {}, { null }, {}, {}, { _, _, _ -> },
                 remember { SnackbarHostState() }, semanticEntityCreationViewModel = model)
         } }
         ui.onNodeWithText("Семантична сутність").performSemanticsAction(SemanticsActions.OnClick)
@@ -65,7 +65,7 @@ class MagicBoxSharedActionsUiTest {
         var consumed = 0
         ui.setContent { MaterialTheme {
             var request by remember { mutableStateOf<GlobalCreateRequest?>(GlobalCreateRequest.WORKSPACE) }
-            GlobalCreateActionsHost(false, {}, { creates++ }, { null }, {}, {}, {},
+            GlobalCreateActionsHost(false, {}, { creates++ }, { null }, {}, {}, { _, _, _ -> },
                 remember { SnackbarHostState() }, request, { consumed++; request = null }, semantic())
         } }
         ui.onNodeWithText("Скасувати").performClick()

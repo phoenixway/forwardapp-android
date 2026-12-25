@@ -610,11 +610,13 @@ class GlobalSearchViewModel
             }
         }
 
-        fun createReminder(reminderTime: Long) {
+        fun createReminder(reminderTime: Long, title: String?, description: String?) {
             viewModelScope.launch {
                 reminderRepository.createReminder(
                     entityId = "manual-${UUID.randomUUID()}",
                     entityType = "REMINDER",
+                    title = title,
+                    description = description,
                     reminderTime = reminderTime,
                 )
             }
