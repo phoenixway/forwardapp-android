@@ -4,6 +4,12 @@ The design below records the original proposal and its acceptance scenarios. The
 
 ## Implemented Android contract (2026-11-28)
 
+### Related entities in Android task properties (2026-12-28)
+
+Choosing “This and all following tasks” on a Day card applies entity selection, creation and removal to that occurrence and later live occurrences of its series. The task template records typed `relatedEntities` (Orientation, Aspect or Workspace kind and exact ID) in dated Realizes defaults. Existing and newly materialized tasks own individual RELATED PlanningReferences. A single-day removal records an exclusion. Older local links retain their original scope. Direct properties entry defaults to one occurrence. SOURCE and participation retain their existing rules.
+
+### Themes and priorities
+
 Enabling Repeat on an existing task captures its selected active theme definitions and recurring priority series. Concrete links on the source day follow the replacement task ID. A one-off priority belongs only to its original day. Previously created series have no implied defaults. The author can set them explicitly from the Realizes tab.
 
 The task series carries its initial defaults and dated full replacements. Each occurrence resolves the latest replacement on or before its own civil date. A forward edit applies the selected targets to that date and subsequent replacements and reconciles existing live occurrences. This includes completed occurrences in that range. Earlier dates and unrelated properties retain their values. Priority series splits have a new identity and require explicit retargeting.

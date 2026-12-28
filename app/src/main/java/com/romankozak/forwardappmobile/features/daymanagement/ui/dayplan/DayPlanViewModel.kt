@@ -135,8 +135,6 @@ sealed class DayPlanUiEvent {
     data class NavigateToEditTask(val taskId: String) : DayPlanUiEvent()
 }
 
-enum class EditingMode { SINGLE, ALL_INSTANCES }
-
 internal fun RecurrenceRule.toCanonicalTaskRecurrenceRule(): CanonicalRecurrenceRule {
     require(frequency != RecurrenceFrequency.HOURLY) {
         "HOURLY recurrence is legacy-only and cannot be authored as canonical recurrence-v2"
@@ -462,7 +460,8 @@ class DayPlanViewModel
         private val _showEditConfirmationDialog = MutableStateFlow<DayTaskWithReminder?>(null)
         val showEditConfirmationDialog: StateFlow<DayTaskWithReminder?> = _showEditConfirmationDialog.asStateFlow()
 
-        private var editingMode: EditingMode = EditingMode.SINGLE
+        internal var editingMode: EditingMode = EditingMode.SINGLE
+            private set
 
         private val _uiEvent = Channel<DayPlanUiEvent>()
         val uiEvent = _uiEvent.receiveAsFlow()

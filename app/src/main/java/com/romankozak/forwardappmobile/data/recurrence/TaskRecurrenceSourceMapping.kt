@@ -8,6 +8,7 @@ import com.romankozak.forwardappmobile.shared.core.domain.recurrence.requireLoca
 import com.romankozak.forwardappmobile.shared.core.models.day.TaskPriority
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskPlanningSource
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskRealizesDefaults
+import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskRelatedEntity
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskSourceKind
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskTemplate
 
@@ -76,10 +77,20 @@ internal fun decodeTaskRecurrenceTemplate(json: String): RecurringTaskTemplate {
     )
 }
 
-private fun RecurringTaskRealizesDefaults.toJson(): JsonObject =
+internal fun RecurringTaskRealizesDefaults.toJson(): JsonObject =
     JsonObject().apply {
         add("themeDefinitionIds", themeDefinitionIds.sorted().toJsonArray())
         add("prioritySeriesIds", prioritySeriesIds.sorted().toJsonArray())
+        relatedEntities?.let { targets ->
+            val entries = JsonArray()
+            targets.sortedBy { it.key }.forEach { target ->
+                entries.add(JsonObject().apply {
+                    addProperty("kind", target.kind.name)
+                    addProperty("id", target.id)
+                })
+            }
+            add("relatedEntities", entries)
+        }
     }
 
 internal fun JsonElement.decodeTaskRealizesDefaults(): RecurringTaskRealizesDefaults {
@@ -87,6 +98,17 @@ internal fun JsonElement.decodeTaskRealizesDefaults(): RecurringTaskRealizesDefa
     return RecurringTaskRealizesDefaults(
         themeDefinitionIds = asJsonObject.get("themeDefinitionIds").stringList("themeDefinitionIds").toSet(),
         prioritySeriesIds = asJsonObject.get("prioritySeriesIds").stringList("prioritySeriesIds").toSet(),
+        relatedEntities = asJsonObject.get("relatedEntities")?.let { targets ->
+            require(targets.isJsonArray) { "Invalid recurring task relatedEntities" }
+            targets.asJsonArray.map { target ->
+                require(target.isJsonObject)
+                val kind = target.asJsonObject.get("kind")
+                val id = target.asJsonObject.get("id")
+                require(kind?.isJsonPrimitive == true && kind.asJsonPrimitive.isString)
+                require(id?.isJsonPrimitive == true && id.asJsonPrimitive.isString)
+                RecurringTaskRelatedEntity(RecurringTaskSourceKind.valueOf(kind.asString), id.asString)
+            }.toSet()
+        },
     )
 }
 

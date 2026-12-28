@@ -59,6 +59,53 @@ class RecurringTaskPlanningSourceRoomTest {
     private suspend fun occurrence(f: PlanningSourceRoomFixture, seriesId: String, planId: String) =
         f.db.canonicalRecurringSeriesDao().getTaskOccurrencesForSeries(seriesId).single { it.dayPlanId == planId }
 
+    @Test fun forwardRelatedEntitiesReachExistingAndNewOccurrences() = runBlocking<Unit> {
+        PlanningSourceRoomFixture().use { f ->
+            f.seed()
+            val first = convert(f, task(f))
+            val series = requireNotNull(first.recurrenceSeriesId)
+            val secondDay = nextDay(f)
+            val thirdDay = nextDay(f, "third", 2 * 86_400_000L)
+            val adapter = materializer(f)
+            adapter.materializeForDate(secondDay.date, 500)
+            adapter.materializeForDate(thirdDay.date, 501)
+            val second = occurrence(f, series, secondDay.id)
+            val third = occurrence(f, series, thirdDay.id)
+            val owner = PlanningReferenceOwner(PlanningReferenceOwnerKind.DAY_TASK, second.id)
+            val target = PlanningReferenceTarget(PlanningReferenceTargetKind.WORKSPACE, "workspace")
+            val local = PlanningReferenceTarget(PlanningReferenceTargetKind.ASPECT, f.base.aspect())
+            f.references.attachTaskRelated(owner, local, forward = false)
+            f.references.attachTaskRelated(owner, target, forward = true)
+            assertThat(refs(f, first.id).single().role).isEqualTo("SOURCE")
+            assertThat(refs(f, second.id).filter { it.role == "RELATED" }.map { it.targetId })
+                .containsExactly(target.id, local.id)
+            suspend fun related(id: String) = refs(f, id).filter { it.role == "RELATED" }
+            assertThat(related(third.id).single().targetId).isEqualTo(target.id)
+
+            val fourthDay = nextDay(f, "fourth", 3 * 86_400_000L)
+            adapter.materializeForDate(fourthDay.date, 502)
+            val fourth = occurrence(f, series, fourthDay.id)
+            val link = related(fourth.id).single()
+            assertThat(link.targetId).isEqualTo(target.id)
+            assertThat(link.targetKind).isEqualTo("WORKSPACE")
+            adapter.materializeForDate(fourthDay.date, 503)
+            assertThat(related(fourth.id)).containsExactly(link)
+            CanonicalPlanningReferenceSyncStore(f.db).merge(listOf(link.copy(updatedAt = 504)))
+            f.references.removeTaskRelated(related(third.id).single(), forward = false)
+            adapter.materializeForDate(thirdDay.date, 505)
+            assertThat(related(third.id)).isEmpty()
+            assertThat(related(fourth.id)).hasSize(1)
+
+            f.references.removeTaskRelated(related(second.id).single { it.targetId == target.id }, forward = true)
+            assertThat(related(second.id).single().targetId).isEqualTo(local.id)
+            assertThat(related(fourth.id)).isEmpty()
+            assertThat(refs(f, fourth.id).single().role).isEqualTo("SOURCE")
+            val fifthDay = nextDay(f, "fifth", 4 * 86_400_000L)
+            adapter.materializeForDate(fifthDay.date, 506)
+            assertThat(related(occurrence(f, series, fifthDay.id).id)).isEmpty()
+        }
+    }
+
     @Test fun `conversion preserves source and related retires old participation and keeps identity separate`() = runBlocking<Unit> {
         PlanningSourceRoomFixture().use { f ->
             f.seed(); val old = task(f)

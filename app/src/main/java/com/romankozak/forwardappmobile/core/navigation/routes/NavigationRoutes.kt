@@ -234,7 +234,11 @@ object NavigationRoutes {
         startTab: String? = null,
     ): String = "$DAY_MANAGEMENT/$date" + queryOf(listOf(ARG_START_TAB to startTab))
 
-    fun editTask(taskId: String): String = "$EDIT_TASK/$taskId"
+    const val ARG_EDIT_FUTURE = "editFuture"
+    const val EDIT_TASK_PATTERN = "$EDIT_TASK/{taskId}?$ARG_EDIT_FUTURE={$ARG_EDIT_FUTURE}"
+
+    fun editTask(taskId: String, editFuture: Boolean = false): String =
+        "$EDIT_TASK/$taskId" + if (editFuture) "?$ARG_EDIT_FUTURE=true" else ""
 
     fun scriptEditor(
         projectId: String? = null,

@@ -69,6 +69,14 @@ data class RecurringTaskTemplate(
     val realizesChanges: Map<LocalDayKey, RecurringTaskRealizesDefaults> = emptyMap(),
 )
 
+/** A typed RELATED target has the same identity across task occurrences. */
+@OptIn(kotlin.js.ExperimentalJsExport::class)
+@JsExport
+data class RecurringTaskRelatedEntity(val kind: RecurringTaskSourceKind, val id: String) {
+    init { require(id.isNotBlank()) }
+    val key: String get() = "${kind.name}:$id"
+}
+
 /** Stable target IDs resolved against each task's own DayPlan. */
 @OptIn(kotlin.js.ExperimentalJsExport::class)
 @JsExport
@@ -76,6 +84,8 @@ data class RecurringTaskRealizesDefaults(
     val themeDefinitionIds: Set<String> = emptySet(),
     /** Canonical FOCUS or RESPONSIBILITY series IDs. */
     val prioritySeriesIds: Set<String> = emptySet(),
+    /** Null denotes templates written before entity inheritance. Empty is an explicit reset. */
+    val relatedEntities: Set<RecurringTaskRelatedEntity>? = null,
 ) {
     init {
         require(themeDefinitionIds.none { it.isBlank() }) { "Invalid recurring task theme definition ID" }

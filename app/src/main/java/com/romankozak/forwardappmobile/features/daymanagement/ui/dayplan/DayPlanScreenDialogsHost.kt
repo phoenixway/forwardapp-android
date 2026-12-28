@@ -157,7 +157,7 @@ private fun SelectedTaskDialogs(
         val taskId = dialogState.selectedTask.dayTask.id
         val navController = state.navigator.navController
         LaunchedEffect(taskId, navController) {
-            if (navController != null) openDayTaskProperties(taskId,
+            if (navController != null) openDayTaskProperties(taskId, mode = viewModel.editingMode,
                 navigate = { target -> navController.navigate(NavTargetRouter.routeOf(target)) { launchSingleTop = true } },
                 clearSelection = { viewModel.dismissEditTaskDialog(); viewModel.clearSelectedTask() })
         }

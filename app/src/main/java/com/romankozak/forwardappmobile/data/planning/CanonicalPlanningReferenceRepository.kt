@@ -2,6 +2,7 @@ package com.romankozak.forwardappmobile.data.planning
 
 import androidx.room.withTransaction
 import com.romankozak.forwardappmobile.core.data.models.entities.planning.*
+import com.romankozak.forwardappmobile.data.recurrence.editTaskRelated
 import com.romankozak.forwardappmobile.database.AppDatabase
 import java.util.UUID
 import javax.inject.Inject
@@ -13,6 +14,21 @@ class CanonicalPlanningReferenceRepository @Inject constructor(private val db: A
     fun observeAll() = db.planningReferenceDao().observeAll()
     fun observeWorkspaceRelations(workspaceId: String) = db.planningReferenceDao().observeWorkspaceRelations(workspaceId)
     fun observeAspectRelations(aspectId: String) = db.planningReferenceDao().observeAspectRelations(aspectId)
+
+    suspend fun attachTaskRelated(owner: PlanningReferenceOwner, target: PlanningReferenceTarget, forward: Boolean) =
+        db.withTransaction {
+            require(owner.kind == PlanningReferenceOwnerKind.DAY_TASK)
+            requireTarget(target, live = true)
+            db.editTaskRelated(this@CanonicalPlanningReferenceRepository, owner.id, target, forward, selected = true)
+        }
+
+    suspend fun removeTaskRelated(row: PlanningReferenceEntity, forward: Boolean) = db.withTransaction {
+        require(row.ownerKind == PlanningReferenceOwnerKind.DAY_TASK.name && row.role == PlanningReferenceRole.RELATED.name)
+        val stored = requireNotNull(db.planningReferenceDao().get(row.id))
+        require(stored.copy(syncedAt = row.syncedAt) == row && !stored.isDeleted) { "Stale Planning reference" }
+        val target = PlanningReferenceTarget(PlanningReferenceTargetKind.valueOf(stored.targetKind), stored.targetId)
+        db.editTaskRelated(this@CanonicalPlanningReferenceRepository, stored.ownerId, target, forward, selected = false)
+    }
 
     suspend fun attach(
         owner: PlanningReferenceOwner,
@@ -61,24 +77,29 @@ class CanonicalPlanningReferenceRepository @Inject constructor(private val db: A
             PlanningReferenceOwnerKind.DAY_TASK -> "day_tasks" to "isDeleted"
             PlanningReferenceOwnerKind.DAY_FOCUS -> "day_focus_items" to "isDeleted"
         }
-        requireExists(table, "id", owner.id, if (live) "$deleted=0" else "1")
-    }
-
-    internal fun requireTarget(target: PlanningReferenceTarget, live: Boolean) {
-        if (target.kind == PlanningReferenceTargetKind.WORKSPACE) {
-            requireExists("workspaces", "id", target.id, if (live) "isDeleted=0" else "1")
-        } else {
-            val subtype = if (target.kind == PlanningReferenceTargetKind.ORIENTATION) "orientations" else "aspects"
-            requireExists("managed_subjects", "id", target.id,
-                "subjectType='${target.kind.name}'" + if (live) " AND isDeleted=0" else "")
-            requireExists(subtype, "subjectId", target.id, "1")
+        require(exists(table, "id", owner.id, if (live) "$deleted=0" else "1")) {
+            "Unavailable typed Planning endpoint: $table/${owner.id}"
         }
     }
 
-    private fun requireExists(table: String, column: String, id: String, predicate: String) {
+    internal fun requireTarget(target: PlanningReferenceTarget, live: Boolean) {
+        require(targetExists(target, live)) { "Unavailable typed Planning endpoint: ${target.kind}/${target.id}" }
+    }
+
+    internal fun targetExists(target: PlanningReferenceTarget, live: Boolean): Boolean {
+        if (target.kind == PlanningReferenceTargetKind.WORKSPACE) {
+            return exists("workspaces", "id", target.id, if (live) "isDeleted=0" else "1")
+        }
+        val subtype = if (target.kind == PlanningReferenceTargetKind.ORIENTATION) "orientations" else "aspects"
+        return exists("managed_subjects", "id", target.id,
+            "subjectType='${target.kind.name}'" + if (live) " AND isDeleted=0" else "") &&
+            exists(subtype, "subjectId", target.id, "1")
+    }
+
+    private fun exists(table: String, column: String, id: String, predicate: String): Boolean {
         // Identifiers/predicates are closed constants; IDs are always query parameters.
         db.openHelper.readableDatabase.query("SELECT 1 FROM $table WHERE $column=? AND $predicate", arrayOf(id)).use {
-            require(it.moveToFirst()) { "Unavailable typed Planning endpoint: $table/$id" }
+            return it.moveToFirst()
         }
     }
 }

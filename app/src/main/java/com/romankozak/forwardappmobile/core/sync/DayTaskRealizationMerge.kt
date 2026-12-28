@@ -21,6 +21,7 @@ internal fun mergeDayTaskRealizations(local: DayTask?, incoming: DayTaskSnapshot
         val merged = TaskRealizesOverride(
             mergeAppliedLinks(localOverride.themes, incomingOverride.themes),
             mergeAppliedLinks(localOverride.priorities, incomingOverride.priorities),
+            mergeAppliedLinks(localOverride.related, incomingOverride.related),
         )
         // Endpoints can arrive in separate exchanges. Reconciliation checks this provenance
         // against live endpoints and the winning template in the same merge.

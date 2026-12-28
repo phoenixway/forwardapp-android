@@ -7,6 +7,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.day_management.
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toEntity
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.CanonicalRecurringSeriesSnapshot
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringSeriesKind
+import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskRealizesDefaults
 
 /** Preserves template intent when a legacy peer sends a newer edit to the same series. */
 internal fun planCanonicalRecurringSeriesMerge(
@@ -48,6 +49,10 @@ internal fun planCanonicalRecurringSeriesMerge(
                 snapshot.copy(
                     template = incomingTemplate.deepCopy().apply(localIntent::writeInto),
                 ).toEntity()
+            freshness > 0 && localIntent.hasRelated && !incomingIntent.hasRelated ->
+                snapshot.copy(template = incomingTemplate.deepCopy().apply {
+                    incomingIntent.preserveRelatedFrom(localIntent, this)
+                }).toEntity()
             freshness > 0 -> snapshot.toEntity()
             !localIntent.isPresent && incomingIntent.isPresent ->
                 // A peer may already have received the same legacy revision without its intent.
@@ -64,6 +69,24 @@ private class TaskRealizesIntent(
     val defaults = defaultsJson?.decodeTaskRealizesDefaults()
     val changes = changesJson?.decodeTaskRealizesChanges().orEmpty()
     val isPresent = defaults != null || changes.isNotEmpty()
+    val hasRelated = defaults?.relatedEntities != null || changes.values.any { it.relatedEntities != null }
+
+    // Earlier writers knew themes and priorities but dropped the entity field on a template edit.
+    fun preserveRelatedFrom(local: TaskRealizesIntent, template: JsonObject) {
+        val empty = RecurringTaskRealizesDefaults()
+        local.defaults?.relatedEntities?.let { targets ->
+            template.add(TASK_REALIZES_DEFAULTS_KEY, (defaults ?: empty).copy(relatedEntities = targets).toJson())
+        }
+        var incoming = defaults ?: empty
+        var targets = local.defaults?.relatedEntities
+        val timeline = JsonObject()
+        for (day in (changes.keys + local.changes.keys).sorted()) {
+            changes[day]?.let { incoming = it }
+            local.changes[day]?.let { targets = it.relatedEntities }
+            if (day in changes || targets != null) timeline.add(day, incoming.copy(relatedEntities = targets).toJson())
+        }
+        if (timeline.size() > 0) template.add(TASK_REALIZES_CHANGES_KEY, timeline)
+    }
 
     fun writeInto(template: JsonObject) {
         defaultsJson?.let { template.add(TASK_REALIZES_DEFAULTS_KEY, it) }

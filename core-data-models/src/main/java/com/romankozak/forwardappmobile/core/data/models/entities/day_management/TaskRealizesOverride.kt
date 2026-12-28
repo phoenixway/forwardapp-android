@@ -15,6 +15,7 @@ import java.lang.reflect.Type
 data class TaskRealizesOverride(
     val themes: TaskRealizesTargetOverrides = TaskRealizesTargetOverrides(),
     val priorities: TaskRealizesTargetOverrides = TaskRealizesTargetOverrides(),
+    val related: TaskRealizesTargetOverrides = TaskRealizesTargetOverrides(),
 )
 
 data class TaskRealizesTargetOverrides(
@@ -40,6 +41,7 @@ class TaskRealizesOverrideJsonAdapter : JsonSerializer<TaskRealizesOverride>, Js
         addProperty("version", 1)
         add("themes", encode(source.themes, context))
         add("priorities", encode(source.priorities, context))
+        if (source.related != TaskRealizesTargetOverrides()) add("related", encode(source.related, context))
     }
 
     override fun deserialize(
@@ -47,12 +49,16 @@ class TaskRealizesOverrideJsonAdapter : JsonSerializer<TaskRealizesOverride>, Js
         type: Type,
         context: JsonDeserializationContext,
     ): TaskRealizesOverride {
-        val record = json.requireObject("Realizes override", setOf("version", "themes", "priorities"))
+        val record = json.requireObject("Realizes override", setOf("version", "themes", "priorities", "related"))
         val version = record["version"]?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive
         if (version == null || !version.isNumber || version.asString != "1") {
             throw JsonParseException("Unsupported Realizes override version")
         }
-        return TaskRealizesOverride(themes = decode(record["themes"]), priorities = decode(record["priorities"]))
+        return TaskRealizesOverride(
+            themes = decode(record["themes"]),
+            priorities = decode(record["priorities"]),
+            related = decode(record["related"]),
+        )
     }
 
     private fun encode(overrides: TaskRealizesTargetOverrides, context: JsonSerializationContext): JsonObject =

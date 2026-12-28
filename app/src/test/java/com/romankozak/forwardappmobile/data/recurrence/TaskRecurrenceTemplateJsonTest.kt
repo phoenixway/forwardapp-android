@@ -9,6 +9,7 @@ import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurrenceF
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurrenceRule
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskPlanningSource
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskRealizesDefaults
+import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskRelatedEntity
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskSeries
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskSourceKind
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskTemplate
@@ -80,6 +81,10 @@ class TaskRecurrenceTemplateJsonTest {
         val defaults = RecurringTaskRealizesDefaults(
             themeDefinitionIds = setOf("theme-b", "theme-a"),
             prioritySeriesIds = setOf("priority-b", "priority-a"),
+            relatedEntities = setOf(
+                RecurringTaskRelatedEntity(RecurringTaskSourceKind.ASPECT, "same:id"),
+                RecurringTaskRelatedEntity(RecurringTaskSourceKind.WORKSPACE, "same:id"),
+            ),
         )
         val emptyDefaults = RecurringTaskRealizesDefaults()
         val nextTemplate = template.copy(
@@ -108,6 +113,7 @@ class TaskRecurrenceTemplateJsonTest {
             "[]",
             """{"themeDefinitionIds":[]}""",
             """{"themeDefinitionIds":[],"prioritySeriesIds":[123]}""",
+            """{"themeDefinitionIds":[],"prioritySeriesIds":[],"relatedEntities":[{"kind":"TASK","id":"one"}]}""",
             """{"themeDefinitionIds":[" "],"prioritySeriesIds":[]}""",
         )
         malformedDefaults.forEach { defaults ->

@@ -135,6 +135,7 @@ sealed interface NavTarget {
 
     data class EditTask(
         val taskId: String,
+        val editFuture: Boolean = false,
     ) : NavTarget
 
     data class ScriptEditor(

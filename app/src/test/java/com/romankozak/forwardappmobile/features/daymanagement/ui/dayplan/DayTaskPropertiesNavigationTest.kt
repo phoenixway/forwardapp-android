@@ -11,6 +11,14 @@ class DayTaskPropertiesNavigationTest {
         assertThat(calls).containsExactly(NavTarget.EditTask("task/id:? ü"), "clear").inOrder()
     }
 
+    @Test fun `all future selection reaches the editor route while direct entry stays local`() {
+        val calls = mutableListOf<NavTarget>()
+        openDayTaskProperties("task", calls::add, {}, EditingMode.ALL_INSTANCES)
+        val router = com.romankozak.forwardappmobile.core.navigation.NavTargetRouter
+        assertThat(router.routeOf(calls.single())).isEqualTo("edit_task_screen/task?editFuture=true")
+        assertThat(router.routeOf(NavTarget.EditTask("task"))).isEqualTo("edit_task_screen/task")
+    }
+
     @Test fun `navigation failure does not discard selection`() {
         var cleared = false
         val result = runCatching { openDayTaskProperties("task", { error("Navigation unavailable") }, { cleared = true }) }

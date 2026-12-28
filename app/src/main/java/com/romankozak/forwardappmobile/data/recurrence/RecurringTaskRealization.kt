@@ -7,6 +7,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonical
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentDocumentSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentSnapshot
+import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
 import com.romankozak.forwardappmobile.data.planning.day.canonicalDayThemeCommitmentId
 import com.romankozak.forwardappmobile.database.AppDatabase
 import com.romankozak.forwardappmobile.shared.core.domain.planning.PlanningCommitmentStatus
@@ -82,6 +83,7 @@ internal suspend fun AppDatabase.reconcileRecurringTaskLinks(
     val original = document?.takeUnless { it.isDeleted }?.assignments.orEmpty()
         .associate { it.entityId to it.dayThemeIds.toSet() }
     val assignments = original.toMutableMap()
+    val references = CanonicalPlanningReferenceRepository(this)
     for ((task, defaults) in candidates) {
         val current = task.realizesOverride ?: TaskRealizesOverride()
         val themes = resolveRealization(assignments[task.id].orEmpty(), defaults?.themeDefinitionIds.orEmpty(),
@@ -89,7 +91,8 @@ internal suspend fun AppDatabase.reconcileRecurringTaskLinks(
         val priorities = resolveRealization(task.realizedDayFocusItemIds.toSet(), defaults?.prioritySeriesIds.orEmpty(),
             current.priorities, endpoints.priorities)
         if (themes.links.isEmpty()) assignments.remove(task.id) else assignments[task.id] = themes.links
-        val overrides = TaskRealizesOverride(themes.overrides, priorities.overrides)
+        val related = reconcileTaskRelated(references, task, defaults?.relatedEntities.orEmpty(), current.related, now)
+        val overrides = TaskRealizesOverride(themes.overrides, priorities.overrides, related)
         if (priorities.links != task.realizedDayFocusItemIds.toSet() || overrides != current) {
             dayTaskDao().update(task.copy(realizedDayFocusItemIds = priorities.links.sorted(), realizesOverride = overrides,
                 updatedAt = now, syncedAt = null, version = task.version + 1))

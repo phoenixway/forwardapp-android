@@ -6,6 +6,7 @@ import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonical
 import com.romankozak.forwardappmobile.core.data.models.sync.mappers.toCanonicalSnapshot
 import com.romankozak.forwardappmobile.core.data.models.sync.snapshots.day_management.DayThemeAssignmentSnapshot
 import com.romankozak.forwardappmobile.database.AppDatabase
+import com.romankozak.forwardappmobile.shared.core.domain.recurrence.changeRealizesFrom
 import com.romankozak.forwardappmobile.shared.core.domain.recurrence.realizesOn
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskRealizesDefaults
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskSeries
@@ -44,12 +45,9 @@ class RecurringTaskRealizesEditor @Inject constructor(private val db: AppDatabas
                 val updated = if (selected) ids + stable else ids - stable
                 return if (isTheme) previous.copy(themeDefinitionIds = updated) else previous.copy(prioritySeriesIds = updated)
             }
-            val template = series.template
-            val atDay = template.realizesOn(day) ?: RecurringTaskRealizesDefaults()
-            val after = template.realizesChanges.mapValues { (key, value) -> if (key >= day) change(value) else value } +
-                (day to change(atDay))
-            if (after != template.realizesChanges) seriesDao.update(series.copy(
-                template = template.copy(realizesChanges = after), updatedAt = now, syncedAt = null, version = series.version + 1,
+            val updated = series.template.changeRealizesFrom(day, ::change)
+            if (updated != series.template) seriesDao.update(series.copy(
+                template = updated, updatedAt = now, syncedAt = null, version = series.version + 1,
             ).toAndroidEntity())
         }
 

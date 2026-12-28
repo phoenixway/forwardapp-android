@@ -140,7 +140,7 @@ object NavTargetRouter {
                 )
 
             is NavTarget.EditTask ->
-                NavigationRoutes.editTask(target.taskId)
+                NavigationRoutes.editTask(target.taskId, target.editFuture)
 
             is NavTarget.ScriptEditor ->
                 NavigationRoutes.scriptEditor(

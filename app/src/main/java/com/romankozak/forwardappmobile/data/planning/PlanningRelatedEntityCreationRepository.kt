@@ -24,6 +24,7 @@ class PlanningRelatedEntityCreationRepository @Inject constructor(
         entityClass: CanonicalEntityClass,
         title: String,
         orientationKind: OrientationKind?,
+        forward: Boolean = false,
     ): String = db.withTransaction {
         require(owner.kind == PlanningReferenceOwnerKind.DAY_TASK) { "Expected a Day task" }
         references.requireOwner(owner, live = true)
@@ -38,7 +39,7 @@ class PlanningRelatedEntityCreationRepository @Inject constructor(
             CanonicalEntityClass.ASPECT -> PlanningReferenceTarget(PlanningReferenceTargetKind.ASPECT, aspects.create(name))
             CanonicalEntityClass.WORKSPACE -> PlanningReferenceTarget(PlanningReferenceTargetKind.WORKSPACE, workspaces.create(name))
         }
-        references.attach(owner, target, PlanningReferenceRole.RELATED)
+        references.attachTaskRelated(owner, target, forward)
         target.id
     }
 }

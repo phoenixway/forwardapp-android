@@ -1,5 +1,6 @@
 package com.romankozak.forwardappmobile.features.planning
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.romankozak.forwardappmobile.core.data.models.entities.planning.*
@@ -27,7 +28,8 @@ class PlanningReferencesViewModelTest {
     private val catalog = mockk<CanonicalEntityCatalogRepository> { every { observeCatalog() } returns entities }
     private val navigation = mockk<DefaultNavigationDispatcher>(relaxed = true)
     private val store = ViewModelStore()
-    private fun model() = PlanningReferencesViewModel(repository, catalog, navigation, dispatcher).also { store.put("model", it) }
+    private fun model(state: SavedStateHandle = SavedStateHandle()) =
+        PlanningReferencesViewModel(repository, catalog, navigation, dispatcher, state).also { store.put("model", it) }
     @Before fun before() { Dispatchers.setMain(dispatcher) }
     @After fun after() { store.clear(); Dispatchers.resetMain() }
 
@@ -63,16 +65,35 @@ class PlanningReferencesViewModelTest {
         collect.cancel()
     }
 
+    @Test fun `forward route applies only to the selected task and covers removal`() = runTest {
+        val model = model(SavedStateHandle(mapOf("taskId" to owner.id, "editFuture" to true)))
+        val ref = CanonicalEntityRef.Workspace("w")
+        val link = row("reference", "WORKSPACE", ref.id)
+        coEvery { repository.attachTaskRelated(any(), any(), any()) } just Runs
+        coEvery { repository.removeTaskRelated(any(), any()) } just Runs
+        model.selectOwner(owner)
+        model.attach(ref)
+        model.remove(link)
+        val other = owner.copy(id = "other")
+        model.selectOwner(other)
+        model.attach(ref)
+        coVerifyOrder {
+            repository.attachTaskRelated(owner, ref.toPlanningTarget(), true)
+            repository.removeTaskRelated(link, true)
+            repository.attachTaskRelated(other, ref.toPlanningTarget(), false)
+        }
+    }
+
     @Test fun `RELATED writes only reference authority and guards double submission`() = runTest {
         val model = model()
         model.selectOwner(owner)
         val gate = CompletableDeferred<Unit>()
         val ref = CanonicalEntityRef.Aspect("a")
-        coEvery { repository.attach(owner, ref.toPlanningTarget(), PlanningReferenceRole.RELATED, any()) } coAnswers { gate.await(); "reference" }
+        coEvery { repository.attachTaskRelated(owner, ref.toPlanningTarget(), false) } coAnswers { gate.await() }
         model.attach(ref)
         model.attach(ref)
         assertThat(model.busy.value).isTrue()
-        coVerify(exactly = 1) { repository.attach(owner, ref.toPlanningTarget(), PlanningReferenceRole.RELATED, any()) }
+        coVerify(exactly = 1) { repository.attachTaskRelated(owner, ref.toPlanningTarget(), false) }
         gate.complete(Unit)
         assertThat(model.busy.value).isFalse()
     }
@@ -80,12 +101,12 @@ class PlanningReferencesViewModelTest {
     @Test fun `failure is visible and recreation never replays a reference command`() = runTest {
         val model = model()
         model.selectOwner(owner)
-        coEvery { repository.attach(any(), any(), any(), any()) } throws IllegalStateException("Deleted target")
+        coEvery { repository.attachTaskRelated(any(), any(), any()) } throws IllegalStateException("Deleted target")
         model.attach(CanonicalEntityRef.Workspace("w"))
         assertThat(model.error.value).isEqualTo("Deleted target")
         assertThat(model.busy.value).isFalse()
         model()
-        coVerify(exactly = 1) { repository.attach(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { repository.attachTaskRelated(any(), any(), any()) }
     }
 
     @Test fun `reused picker admits three canonical classes single selection and creates nothing on cancellation`() {
@@ -95,7 +116,7 @@ class PlanningReferencesViewModelTest {
         assertThat(picker.request.allowedClasses).containsExactlyElementsIn(CanonicalEntityClass.entries)
         assertThat(picker.request.selectionMode).isEqualTo(CanonicalEntitySelectionMode.SINGLE)
         assertThat(picker.request.excludedRefs).isEmpty()
-        coVerify(exactly = 0) { repository.attach(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.attachTaskRelated(any(), any(), any()) }
     }
 
     private fun row(id: String, kind: String, target: String) =

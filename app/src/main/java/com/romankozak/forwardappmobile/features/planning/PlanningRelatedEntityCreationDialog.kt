@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +37,7 @@ internal data class RelatedEntityCreationState(
 @HiltViewModel
 internal class PlanningRelatedEntityCreationViewModel @Inject constructor(
     private val repository: PlanningRelatedEntityCreationRepository,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
     val state = MutableStateFlow(RelatedEntityCreationState())
     fun reset() { if (!state.value.busy) state.value = RelatedEntityCreationState() }
@@ -48,7 +50,10 @@ internal class PlanningRelatedEntityCreationViewModel @Inject constructor(
         state.value = request.copy(busy = true, error = null)
         viewModelScope.launch {
             try {
-                repository.createAndAttach(owner, request.entityClass, request.name, request.kind)
+                repository.createAndAttach(
+                    owner, request.entityClass, request.name, request.kind,
+                    forward = savedState.editFutureReferences(owner.id),
+                )
                 state.value = RelatedEntityCreationState()
                 onCreated()
             } catch (cancel: CancellationException) { throw cancel }

@@ -20,7 +20,7 @@ class PlanningRelatedEntityCreationViewModelTest {
     private val store = ViewModelStore()
     @Before fun before() { Dispatchers.setMain(dispatcher) }
     @After fun after() { store.clear(); Dispatchers.resetMain() }
-    private fun model() = PlanningRelatedEntityCreationViewModel(repository).also { store.put("create", it) }
+    private fun model() = PlanningRelatedEntityCreationViewModel(repository, androidx.lifecycle.SavedStateHandle()).also { store.put("create", it) }
 
     @Test fun `double submit is guarded and close waits for successful attachment`() = runTest {
         val gate = CompletableDeferred<String>()

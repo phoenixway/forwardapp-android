@@ -7,6 +7,7 @@ import com.romankozak.forwardappmobile.core.data.models.entities.planning.*
 import com.romankozak.forwardappmobile.core.di.DefaultDispatcher
 import com.romankozak.forwardappmobile.core.navigation.DefaultNavigationDispatcher
 import com.romankozak.forwardappmobile.core.navigation.NavTarget
+import com.romankozak.forwardappmobile.core.navigation.routes.NavigationRoutes
 import com.romankozak.forwardappmobile.data.entitybrowser.CanonicalEntityCatalogRepository
 import com.romankozak.forwardappmobile.data.planning.CanonicalPlanningReferenceRepository
 import com.romankozak.forwardappmobile.features.entitybrowser.*
@@ -43,12 +44,16 @@ fun projectPlanningReferences(rows: List<PlanningReferenceEntity>, catalog: List
         }.sortedWith(compareBy({ it.row.role }, { it.entity.title.lowercase(java.util.Locale.ROOT) }, { it.row.targetKind }, { it.row.targetId }))
 }
 
+internal fun SavedStateHandle.editFutureReferences(taskId: String): Boolean =
+    get<String>("taskId") == taskId && get<Boolean>(NavigationRoutes.ARG_EDIT_FUTURE) == true
+
 @HiltViewModel
 class PlanningReferencesViewModel @Inject constructor(
     private val references: CanonicalPlanningReferenceRepository,
     private val catalog: CanonicalEntityCatalogRepository,
     private val navigation: DefaultNavigationDispatcher,
     @DefaultDispatcher private val dispatcher: CoroutineDispatcher,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
     private val owner = MutableStateFlow<PlanningReferenceOwner?>(null)
     val error = MutableStateFlow<String?>(null)
@@ -65,9 +70,18 @@ class PlanningReferencesViewModel @Inject constructor(
     fun open(ref: CanonicalEntityRef) = navigation.navigate(ref.planningNavigationTarget())
     fun attach(ref: CanonicalEntityRef) {
         val selected = owner.value ?: return
-        command { references.attach(selected, ref.toPlanningTarget()) }
+        command {
+            if (selected.kind == PlanningReferenceOwnerKind.DAY_TASK) {
+                references.attachTaskRelated(selected, ref.toPlanningTarget(), savedState.editFutureReferences(selected.id))
+            } else references.attach(selected, ref.toPlanningTarget())
+        }
     }
-    fun remove(row: PlanningReferenceEntity) = command { references.remove(row.id, row.version) }
+
+    fun remove(row: PlanningReferenceEntity) = command {
+        if (row.ownerKind == PlanningReferenceOwnerKind.DAY_TASK.name) {
+            references.removeTaskRelated(row, savedState.editFutureReferences(row.ownerId))
+        } else references.remove(row.id, row.version)
+    }
 
     private fun command(action: suspend () -> Unit) {
         if (busy.value) return

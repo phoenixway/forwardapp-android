@@ -801,8 +801,14 @@ private fun NavGraphBuilder.mainGraph(
     }
 
     composable(
-        route = "${NavigationRoutes.EDIT_TASK}/{taskId}",
-        arguments = listOf(navArgument("taskId") { type = NavType.StringType }),
+        route = NavigationRoutes.EDIT_TASK_PATTERN,
+        arguments = listOf(
+            navArgument("taskId") { type = NavType.StringType },
+            navArgument(NavigationRoutes.ARG_EDIT_FUTURE) {
+                type = NavType.BoolType
+                defaultValue = false
+            },
+        ),
     ) {
         EditTaskScreen(
             onNavigateUp = { navController.navigateUp() },

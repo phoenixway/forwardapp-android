@@ -9,6 +9,8 @@ import com.romankozak.forwardappmobile.shared.core.models.day.TaskPriority
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurrenceFrequency
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurrenceRule
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskRealizesDefaults
+import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskRelatedEntity
+import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskSourceKind
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskSeries
 import com.romankozak.forwardappmobile.shared.core.models.recurrence.RecurringTaskTemplate
 import kotlinx.coroutines.runBlocking
@@ -94,6 +96,23 @@ class RecurringTaskRealizesMergeRoomTest {
             assertEquals(series.template.realizesDefaults, merged.template.realizesDefaults)
             assertEquals(series.template.realizesChanges, merged.template.realizesChanges)
             assertEquals(legacyCopy.version, merged.version)
+        }
+    }
+
+    @Test
+    fun legacyThemeChangesPreserveDatedRelatedSelections() = runBlocking {
+        PlanningSourceRoomFixture().use { fixture ->
+            val dao = fixture.db.canonicalRecurringSeriesDao()
+            val target = RecurringTaskRelatedEntity(RecurringTaskSourceKind.WORKSPACE, "workspace")
+            val related = empty.copy(relatedEntities = setOf(target))
+            val local = series.copy(template = legacyTemplate.copy(realizesChanges = mapOf("2026-11-25" to related)))
+            dao.insert(local.toAndroidEntity())
+            val merge = createRoomMergeSubject(fixture.db)
+            merge.applySnapshotBundle(series.copy(version = 2, updatedAt = 2).bundle())
+            val merged = requireNotNull(dao.getById(series.id)).toCanonicalSeries() as RecurringTaskSeries
+            assertEquals(populated, merged.template.realizesDefaults)
+            assertEquals(populated.copy(relatedEntities = setOf(target)), merged.template.realizesChanges["2026-11-25"])
+            assertEquals(related, merged.template.realizesChanges["2026-11-27"])
         }
     }
 

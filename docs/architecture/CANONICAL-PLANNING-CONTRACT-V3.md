@@ -360,8 +360,9 @@ No Workspace, semantic identity, binding, H1 or Context is inferred or created.
 Conversion, split and detach transfer live SOURCE/RELATED from each exact old
 Task ID to its explicit replacement. Old task metadata is retired/versioned/
 dirty; no live participation remains owned by a retired execution ID. Participation
-status/priority survive replacement. RELATED stays per occurrence, not global
-series content. Template edits preserve SOURCE. Delete/stop atomically retire
+status/priority survive replacement. RELATED stays per occurrence. Since 2026-12-28 an explicit
+forward edit in Day task properties also sets dated [entity defaults](../recurrence/TASK-REALIZES-SERIES-PROPOSAL.md#related-entities-in-android-task-properties-2026-12-28)
+that materialize these references. Template edits preserve SOURCE. Delete/stop atomically retire
 owned references/participation; tombstoned occurrences still prevent recurrence.
 All changed rows retain existing delta/changedSince/exact-version ACK conventions.
 
